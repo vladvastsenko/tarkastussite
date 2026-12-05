@@ -310,7 +310,7 @@ class MainActivity : Activity() {
             orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER
             minimumWidth=dp(48);minimumHeight=dp(48);isClickable=true;isFocusable=true
             contentDescription=t(3);background=background(if(screen==3)Color.rgb(210,233,222) else Color.WHITE)
-            addView(SiteModuleIcon(this,3,Color.rgb(35,101,93)),LinearLayout.LayoutParams(dp(26),dp(26)))
+            addView(SiteModuleIcon(this@MainActivity,3,Color.rgb(35,101,93)),LinearLayout.LayoutParams(dp(26),dp(26)))
             setOnClickListener{navigate(3)}
         },LinearLayout.LayoutParams(dp(48),dp(48)))
         root.addView(header)
@@ -430,7 +430,7 @@ class MainActivity : Activity() {
                 setOnClickListener {
                     // Legacy skip flag remains true for compatibility with existing logical backups.
                     if(!prefs.edit().putBoolean("onboarding_complete",true).putBoolean("skip_welcome",true).commit()){
-                        Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return@setOnClickListener
+                        Toast.makeText(this@MainActivity,t(18),Toast.LENGTH_LONG).show();return@setOnClickListener
                     }
                     firstWelcome=false;welcomeVisible=false
                     render()
