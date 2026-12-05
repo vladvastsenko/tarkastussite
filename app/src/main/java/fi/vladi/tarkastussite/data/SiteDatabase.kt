@@ -101,8 +101,21 @@ data class SafetyFinding(@PrimaryKey val id: String = newId(), val roundId: Stri
     val immediateDanger: Boolean, val closedDate: String? = null, val closureNote: String = "",
     val createdAt: String = now(), val modifiedAt: String = createdAt)
 
+@Entity(tableName="safety_photos",foreignKeys=[ForeignKey(entity=SafetyFinding::class,parentColumns=["id"],childColumns=["findingId"],onDelete=ForeignKey.RESTRICT)],indices=[Index("findingId")])
+data class SafetyPhoto(@PrimaryKey val id:String=newId(),val findingId:String,val phase:String,val jpeg:ByteArray,val createdAt:String=now())
+data class SafetyPhotoInfo(val id:String,val findingId:String,val phase:String,val createdAt:String)
+
 @Dao
 interface SiteDao {
+    @Query("SELECT id, findingId, phase, createdAt FROM safety_photos ORDER BY createdAt,id") fun safetyPhotos():List<SafetyPhotoInfo>
+    @Query("SELECT jpeg FROM safety_photos WHERE id=:id") fun safetyPhotoBytes(id:String):ByteArray?
+    @Insert(onConflict=OnConflictStrategy.ABORT) fun insertSafetyPhoto(value:SafetyPhoto)
+    @Query("DELETE FROM safety_photos WHERE id=:id AND findingId=:findingId") fun deleteSafetyPhoto(id:String,findingId:String):Int
+    @Transaction fun addSafetyPhoto(value:SafetyPhoto) {
+        require(value.phase in listOf("before","after") && value.jpeg.isNotEmpty() && value.jpeg.size<=350000)
+        require(safetyPhotos().count{it.findingId==value.findingId && it.phase==value.phase}<20)
+        insertSafetyPhoto(value)
+    }
     @Query("SELECT * FROM safety_rounds ORDER BY date DESC, createdAt DESC, id") fun safetyRounds(): List<SafetyRound>
     @Query("SELECT * FROM safety_counts ORDER BY zone, category, id") fun safetyCounts(): List<SafetyCount>
     @Query("SELECT * FROM safety_findings ORDER BY createdAt, id") fun safetyFindings(): List<SafetyFinding>
@@ -227,7 +240,7 @@ interface SiteDao {
     @Update fun updateProject(value: Project): Int
     @Update fun updateDiary(value: DiaryEntry): Int
 }
-@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class, Worker::class, WorkShift::class, SiteTask::class, TaskDependency::class, Estimate::class, EstimateLine::class, ChangeOrder::class, FinancialEntry::class, ReceiptImage::class, SafetyRound::class, SafetyCount::class, SafetyFinding::class], version = 10, exportSchema = true)
+@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class, Worker::class, WorkShift::class, SiteTask::class, TaskDependency::class, Estimate::class, EstimateLine::class, ChangeOrder::class, FinancialEntry::class, ReceiptImage::class, SafetyRound::class, SafetyCount::class, SafetyFinding::class, SafetyPhoto::class], version = 11, exportSchema = true)
 abstract class SiteDatabase : RoomDatabase() {
     abstract fun dao(): SiteDao
     companion object {
@@ -303,9 +316,15 @@ abstract class SiteDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_safety_findings_roundId ON safety_findings(roundId)")
             }
         }
+        internal val MIGRATION_10_11 = object : Migration(10,11) {
+            override fun migrate(db:SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS safety_photos (id TEXT NOT NULL PRIMARY KEY, findingId TEXT NOT NULL, phase TEXT NOT NULL, jpeg BLOB NOT NULL, createdAt TEXT NOT NULL, FOREIGN KEY(findingId) REFERENCES safety_findings(id) ON UPDATE NO ACTION ON DELETE RESTRICT)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_safety_photos_findingId ON safety_photos(findingId)")
+            }
+        }
         @Volatile private var instance: SiteDatabase? = null
         fun get(context: Context): SiteDatabase = instance ?: synchronized(this) {
-            instance ?: Room.databaseBuilder(context.applicationContext, SiteDatabase::class.java, "site.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).build().also { instance = it }
+            instance ?: Room.databaseBuilder(context.applicationContext, SiteDatabase::class.java, "site.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11).build().also { instance = it }
         }
     }
 }

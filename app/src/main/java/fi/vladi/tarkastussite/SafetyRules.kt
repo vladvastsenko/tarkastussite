@@ -29,5 +29,19 @@ internal object SafetyRules {
     data class Score(val correct:Long,val incorrect:Long) {
         val percent:BigDecimal? get()=if(correct+incorrect==0L) null else BigDecimal.valueOf(correct).multiply(BigDecimal("100")).divide(BigDecimal.valueOf(correct+incorrect),1,RoundingMode.HALF_UP)
     }
+    data class HistoryPoint(val round:SafetyRound,val score:Score)
+    fun history(rounds:List<SafetyRound>,counts:List<SafetyCount>,projectId:String,method:String):List<HistoryPoint> {
+        val byRound=counts.groupBy{it.roundId}
+        return rounds.filter{it.projectId==projectId && it.method==method}
+            .sortedWith(compareBy<SafetyRound>{it.date}.thenBy{it.createdAt}.thenBy{it.id})
+            .map{HistoryPoint(it,score(byRound[it.id].orEmpty()))}
+    }
+    fun openFindings(rounds:List<SafetyRound>,findings:List<SafetyFinding>,projectId:String?):List<SafetyFinding> {
+        val ids=rounds.filter{projectId==null || it.projectId==projectId}.map{it.id}.toSet()
+        return findings.filter{it.roundId in ids && it.closedDate==null}
+            .sortedWith(compareByDescending<SafetyFinding>{it.immediateDanger}.thenBy{it.dueDate==null}.thenBy{it.dueDate}.thenBy{it.createdAt})
+    }
+    fun overdue(value:SafetyFinding,today:LocalDate):Boolean =
+        value.closedDate==null && value.dueDate?.let{date(it)?.isBefore(today)}==true
     fun score(values:List<SafetyCount>)=Score(values.sumOf{it.correct.toLong()},values.sumOf{it.incorrect.toLong()})
 }

@@ -10,7 +10,8 @@ import android.text.TextPaint
 import java.io.File
 
 internal object EstimatePdf {
-    fun write(file:File,blocks:List<String>) {
+    data class PhotoPage(val caption:String,val load:()->ByteArray)
+    fun write(file:File,blocks:List<String>,photos:List<PhotoPage> = emptyList()) {
         require(blocks.isNotEmpty())
         val document=PdfDocument()
         val paint=TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize=12f; color=Color.rgb(24,43,39) }
@@ -43,6 +44,21 @@ internal object EstimatePdf {
                     y+=height+6; line=end
                     if(line<layout.lineCount) start()
                 }
+            }
+            for(photo in photos) {
+                start()
+                val caption=photo.caption.take(500)
+                val layout=StaticLayout.Builder.obtain(caption,0,caption.length,paint,523).setMaxLines(8).setEllipsize(android.text.TextUtils.TruncateAt.END).build()
+                val canvas=page!!.canvas
+                canvas.save();canvas.translate(36f,y);layout.draw(canvas);canvas.restore()
+                y+=layout.height+12
+                val bytes=photo.load()
+                val bitmap=requireNotNull(android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size))
+                try {
+                    val scale=minOf(523f/bitmap.width,(785f-y)/bitmap.height,1f)
+                    canvas.drawBitmap(bitmap,null,android.graphics.RectF(36f,y,36f+bitmap.width*scale,y+bitmap.height*scale),Paint(Paint.FILTER_BITMAP_FLAG))
+                    finish()
+                } finally {bitmap.recycle()}
             }
             finish()
             file.outputStream().use { document.writeTo(it); it.fd.sync() }

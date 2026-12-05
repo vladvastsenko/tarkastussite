@@ -62,6 +62,10 @@ class MainActivity : Activity() {
     private var safetyCounts = emptyList<SafetyCount>()
     private var safetyFindings = emptyList<SafetyFinding>()
     private var selectedSafetyId: String? = null
+    private var safetyPhotos = emptyList<SafetyPhotoInfo>()
+    private var safetyProjectId: String? = null
+    private var pendingSafetyFinding: String? = null
+    private var pendingSafetyPhase: String? = null
     private var ready = false
     private var busy = false
     private var savingDialog: AlertDialog? = null
@@ -97,6 +101,9 @@ class MainActivity : Activity() {
         pendingScanProjectId=state?.getString("pendingScanProjectId")
         pendingScanCurrency=state?.getString("pendingScanCurrency")
         selectedSafetyId=state?.getString("selectedSafetyId")
+        safetyProjectId=state?.getString("safetyProjectId")
+        pendingSafetyFinding=state?.getString("pendingSafetyFinding")
+        pendingSafetyPhase=state?.getString("pendingSafetyPhase")
         dao = SiteDatabase.get(this).dao()
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(241,245,243)) }
         root.setOnApplyWindowInsetsListener { view, insets ->
@@ -109,19 +116,19 @@ class MainActivity : Activity() {
         render()
         refresh()
     }
-    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("welcomeSkip",welcomeSkip); outState.putString("selectedSafetyId",selectedSafetyId); super.onSaveInstanceState(outState) }
+    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("welcomeSkip",welcomeSkip); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); super.onSaveInstanceState(outState) }
     override fun onDestroy() { worker.shutdown(); super.onDestroy() }
     private fun refresh(write: (() -> Unit)? = null) {
         if (busy) return
         busy = true
         worker.execute {
-            val result = runCatching { write?.invoke(); Triple(Triple(dao.clients(), dao.projects(), dao.diary()), dao.photos(), Triple(dao.workers(), dao.shifts(), Triple(dao.tasks(),dao.dependencies(),Triple(dao.estimates(),dao.estimateLines(),Triple(dao.changes(),dao.financialEntries(),Pair(dao.receipts(),Triple(dao.safetyRounds(),dao.safetyCounts(),dao.safetyFindings()))))))) }
+            val result = runCatching { write?.invoke(); Triple(Triple(dao.clients(), dao.projects(), dao.diary()), dao.photos(), Triple(dao.workers(), dao.shifts(), Triple(dao.tasks(),dao.dependencies(),Triple(dao.estimates(),dao.estimateLines(),Triple(dao.changes(),dao.financialEntries(),Pair(dao.receipts(),Triple(dao.safetyRounds(),dao.safetyCounts(),Pair(dao.safetyFindings(),dao.safetyPhotos())))))))) }
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 busy = false
                 result.onSuccess { (records,images,time) ->
                     val (c,p,d)=records
-                    clients=c; projects=p; diary=d; photos=images; workers=time.first; shifts=time.second; tasks=time.third.first; taskDependencies=time.third.second; estimates=time.third.third.first; estimateLines=time.third.third.second; changes=time.third.third.third.first; financialEntries=time.third.third.third.second; receipts=time.third.third.third.third.first; safetyRounds=time.third.third.third.third.second.first; safetyCounts=time.third.third.third.third.second.second; safetyFindings=time.third.third.third.third.second.third; ready=true
+                    clients=c; projects=p; diary=d; photos=images; workers=time.first; shifts=time.second; tasks=time.third.first; taskDependencies=time.third.second; estimates=time.third.third.first; estimateLines=time.third.third.second; changes=time.third.third.third.first; financialEntries=time.third.third.third.second; receipts=time.third.third.third.third.first; safetyRounds=time.third.third.third.third.second.first; safetyCounts=time.third.third.third.third.second.second; safetyFindings=time.third.third.third.third.second.third.first; safetyPhotos=time.third.third.third.third.second.third.second; ready=true
                     savingDialog?.dismiss()
                 }.onFailure {
                     savingDialog?.let { dialog ->
@@ -372,6 +379,23 @@ class MainActivity : Activity() {
             pendingScanProjectId=null; pendingScanCurrency=null
             val uri=data?.data
             if(resultCode==RESULT_OK && projectId!=null && currency!=null && uri!=null) scanReceipt(projectId,currency,uri)
+        }
+        if(requestCode==105) {
+            val finding=pendingSafetyFinding; val phase=pendingSafetyPhase
+            pendingSafetyFinding=null; pendingSafetyPhase=null
+            val uri=data?.data
+            if(resultCode==RESULT_OK && finding!=null && phase!=null && uri!=null) {
+                busy=true
+                worker.execute {
+                    val result=runCatching { dao.addSafetyPhoto(SafetyPhoto(findingId=finding,phase=phase,jpeg=DiaryPhotoCodec.read(contentResolver,uri))) }
+                    runOnUiThread {
+                        if(isDestroyed || isFinishing) return@runOnUiThread
+                        busy=false
+                        if(result.isFailure) Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
+                        refresh()
+                    }
+                }
+            }
         }
         if(requestCode==102) {
             val name=pendingPdf; pendingPdf=null
@@ -1039,8 +1063,20 @@ class MainActivity : Activity() {
         val round=safetyRounds.find{it.id==selectedSafetyId}
         if(round==null) {
             body.addView(button(t(154)) { safetyRoundDialog(null) })
-            if(safetyRounds.isEmpty()) body.addView(label(t(15)))
-            safetyRounds.forEach { r ->
+            body.addView(button(projects.find{it.id==safetyProjectId}?.name ?: t(31)) {
+                AlertDialog.Builder(this).setTitle(t(1)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()){_,i->
+                    safetyProjectId=projects.getOrNull(i-1)?.id; render()
+                }.show()
+            })
+            val shown=safetyRounds.filter{safetyProjectId==null || it.projectId==safetyProjectId}
+            val open=SafetyRules.openFindings(safetyRounds,safetyFindings,safetyProjectId)
+            body.addView(button(t(189)+" ("+open.size+")") { showOpenSafety(open) })
+            if(safetyProjectId!=null) for(method in SafetyRules.methods) {
+                val history=SafetyRules.history(safetyRounds,safetyCounts,requireNotNull(safetyProjectId),method)
+                if(history.isNotEmpty()) body.addView(button(t(188)+" · "+method) { showSafetyHistory(history) })
+            }
+            if(shown.isEmpty()) body.addView(label(t(15)))
+            shown.forEach { r ->
                 val score=SafetyRules.score(safetyCounts.filter{it.roundId==r.id})
                 card(r.method+" · "+r.date,listOf(projects.find{it.id==r.projectId}?.name.orEmpty(),r.scope,score.percent?.toPlainString()?.plus("%") ?: "—").joinToString("\n")) { selectedSafetyId=r.id; render() }
             }
@@ -1066,13 +1102,15 @@ class MainActivity : Activity() {
         }
         body.addView(label(t(173)+" ("+findings.count{it.closedDate==null}+")",20f))
         findings.forEach { finding ->
-            card(finding.description,listOf(finding.zone,t(SafetyRules.categoryKey(round.method,finding.category)),finding.responsible,finding.action,finding.dueDate.orEmpty(),if(finding.immediateDanger) t(179) else "",finding.closedDate?.let{t(180)+": "+it} ?: t(182),finding.closureNote).filter{it.isNotBlank()}.joinToString("\n")) { safetyFindingDialog(round,finding) }
+            card(finding.description,listOf(finding.zone,t(SafetyRules.categoryKey(round.method,finding.category)),finding.responsible,finding.action,finding.dueDate.orEmpty(),if(finding.immediateDanger) t(179) else "",if(SafetyRules.overdue(finding,LocalDate.now())) t(74) else "",finding.closedDate?.let{t(180)+": "+it} ?: t(182),finding.closureNote).filter{it.isNotBlank()}.joinToString("\n")) { safetyFindingDialog(round,finding) }
+            body.addView(button(t(186)+" ("+safetyPhotos.count{it.findingId==finding.id && it.phase=="before"}+")") { safetyPhotoDialog(finding,"before") })
+            body.addView(button(t(187)+" ("+safetyPhotos.count{it.findingId==finding.id && it.phase=="after"}+")") { safetyPhotoDialog(finding,"after") })
         }
     }
     private fun safetyRoundDialog(old:SafetyRound?) {
         if(projects.isEmpty()) { Toast.makeText(this,t(16),Toast.LENGTH_LONG).show(); return }
         val f=form()
-        val p=spinner(f,1,projects.map{it.name+" · "+it.street},projects.indexOfFirst{it.id==old?.projectId})
+        val p=spinner(f,1,projects.map{it.name+" · "+it.street},projects.indexOfFirst{it.id==(old?.projectId ?: safetyProjectId)})
         val method=spinner(f,183,SafetyRules.methods,SafetyRules.methods.indexOf(old?.method ?: "TR2010"))
         if(old!=null) { p.isEnabled=false; method.isEnabled=false }
         val date=field(f,12,old?.date ?: LocalDate.now().toString())
@@ -1132,13 +1170,75 @@ class MainActivity : Activity() {
             if(!SafetyRules.validFinding(round,value)) invalid() else {refresh{dao.saveSafetyFinding(value,old!=null)};true}
         }
     }
+    private fun showOpenSafety(values:List<SafetyFinding>) {
+        val f=form()
+        if(values.isEmpty()) f.addView(label(t(15)))
+        for(value in values) {
+            val round=safetyRounds.find{it.id==value.roundId} ?: continue
+            val site=projects.find{it.id==round.projectId}?.name.orEmpty()
+            f.addView(label(listOf(site,round.method+" · "+round.date,value.zone,value.description,value.responsible,value.dueDate.orEmpty(),if(value.immediateDanger)t(179) else "",if(SafetyRules.overdue(value,LocalDate.now()))t(74) else "").filter{it.isNotBlank()}.joinToString("\n")))
+            f.addView(button(t(172)) {
+                selectedSafetyId=round.id
+                render()
+                safetyFindingDialog(round,value)
+            })
+        }
+        AlertDialog.Builder(this).setTitle(t(189)).setView(ScrollView(this).apply{addView(f)}).setPositiveButton(t(14),null).show()
+    }
+    private fun showSafetyHistory(history:List<SafetyRules.HistoryPoint>) {
+        val f=form()
+        val latest=history.takeLast(52)
+        f.addView(label(t(184),14f))
+        f.addView(SafetyTrendView(this,latest),LinearLayout.LayoutParams(-1,dp(230)))
+        for(point in latest.asReversed()) {
+            f.addView(label(point.round.date+" · "+point.round.scope+" · "+(point.score.percent?.toPlainString()?.plus("%") ?: "—")+" ("+point.score.correct+" / "+point.score.incorrect+")"))
+        }
+        AlertDialog.Builder(this).setTitle(t(188)+" · "+history.first().round.method).setView(ScrollView(this).apply{addView(f)}).setPositiveButton(t(14),null).show()
+    }
+    private fun safetyPhotoDialog(finding:SafetyFinding,phase:String) {
+        val key=if(phase=="before") 186 else 187
+        val existing=safetyPhotos.filter{it.findingId==finding.id && it.phase==phase}
+        AlertDialog.Builder(this).setTitle(t(key)).setItems((listOf(t(33))+existing.mapIndexed{i,p->t(key)+" "+(i+1)+" · "+p.createdAt.take(10)}).toTypedArray()){_,i->
+            if(i==0) {
+                if(existing.size>=20) {Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return@setItems}
+                pendingSafetyFinding=finding.id; pendingSafetyPhase=phase
+                try {startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="image/*";addCategory(Intent.CATEGORY_OPENABLE)},105)}
+                catch(e:Exception) {pendingSafetyFinding=null;pendingSafetyPhase=null;Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+            } else showSafetyPhoto(existing[i-1])
+        }.setNegativeButton(t(14),null).show()
+    }
+    private fun showSafetyPhoto(info:SafetyPhotoInfo) {
+        busy=true
+        worker.execute {
+            val result=runCatching {val bytes=requireNotNull(dao.safetyPhotoBytes(info.id));requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size))}
+            runOnUiThread {
+                busy=false
+                if(isDestroyed || isFinishing) {result.getOrNull()?.recycle();return@runOnUiThread}
+                result.onSuccess { bitmap ->
+                    val img=ImageView(this).apply{setImageBitmap(bitmap);adjustViewBounds=true;contentDescription=t(if(info.phase=="before")186 else 187)}
+                    val dlg=AlertDialog.Builder(this).setTitle(img.contentDescription).setView(img).setNegativeButton(t(14),null).setNeutralButton(t(34)){_,_->
+                        AlertDialog.Builder(this).setMessage(t(35)).setNegativeButton(t(14),null).setPositiveButton(t(34)){_,_->refresh{check(dao.deleteSafetyPhoto(info.id,info.findingId)==1)}}.show()
+                    }.create()
+                    dlg.setOnDismissListener{img.setImageDrawable(null);bitmap.recycle()};dlg.show()
+                }.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+            }
+        }
+    }
     private fun exportSafety(round:SafetyRound,counts:List<SafetyCount>,findings:List<SafetyFinding>) {
         val project=projects.find{it.id==round.projectId} ?: return
         val lang=prefs.getString("document_language","en") ?: "en"
         val file=File(cacheDir,"safety-"+java.util.UUID.randomUUID()+".pdf")
         busy=true
         worker.execute {
-            val result=runCatching { EstimatePdf.write(file,SafetyDocument.create(project,round,counts,findings,lang)) }
+            val result=runCatching {
+                val byId=findings.associateBy{it.id}
+                val attached=dao.safetyPhotos().filter{it.findingId in byId}.sortedWith(compareBy<SafetyPhotoInfo>{it.findingId}.thenBy{if(it.phase=="before")0 else 1}.thenBy{it.createdAt})
+                val images=attached.map { photo ->
+                    val finding=byId.getValue(photo.findingId)
+                    EstimatePdf.PhotoPage(Labels.text(lang,if(photo.phase=="before")186 else 187)+" · "+finding.zone+" · "+finding.description.take(300)+" · "+photo.createdAt.take(10)+" · "+finding.id) { requireNotNull(dao.safetyPhotoBytes(photo.id)) }
+                }
+                EstimatePdf.write(file,SafetyDocument.create(project,round,counts,findings,lang),images)
+            }
             runOnUiThread {
                 busy=false
                 if(isDestroyed || isFinishing) { file.delete();return@runOnUiThread }
