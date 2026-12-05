@@ -18,8 +18,9 @@ internal object DiaryPdf {
         var pageNumber=0
         var page: PdfDocument.Page?=null
         var y=0f
+        val pageBitmaps=mutableListOf<Bitmap>()
         fun t(key:Int)=Labels.text(language,key)
-        fun finish() { page?.let { document.finishPage(it) }; page=null }
+        fun finish() { page?.let { document.finishPage(it) }; page=null; pageBitmaps.forEach { it.recycle() }; pageBitmaps.clear() }
         fun start() {
             finish(); pageNumber++
             page=document.startPage(PdfDocument.PageInfo.Builder(595,842,pageNumber).create())
@@ -63,10 +64,11 @@ internal object DiaryPdf {
                         val h=bitmap.height*scale
                         if(y+h+35>785) start()
                         text(t(32)+" "+(i+1))
+                        pageBitmaps.add(bitmap)
                         val w=bitmap.width*scale
                         page!!.canvas.drawBitmap(bitmap,null,RectF(36f,y,36f+w,y+h),Paint(Paint.FILTER_BITMAP_FLAG))
                         y+=h+12
-                    } finally { bitmap.recycle() }
+                    } finally { if(bitmap !in pageBitmaps) bitmap.recycle() }
                 }
             }
             finish()
