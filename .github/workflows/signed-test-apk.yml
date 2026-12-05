@@ -43,8 +43,8 @@ jobs:
       - name: Validate inputs and signing configuration
         shell: bash
         env:
-          SITE_VERSION_NAME: ${{ github.event_name == 'push' && '0.1.1' || inputs.version_name }}
-          SITE_VERSION_CODE: ${{ github.event_name == 'push' && '2' || inputs.version_code }}
+          SITE_VERSION_NAME: ${{ github.event_name == 'push' && '0.1.2' || inputs.version_name }}
+          SITE_VERSION_CODE: ${{ github.event_name == 'push' && '3' || inputs.version_code }}
           SITE_KEYSTORE_B64: ${{ secrets.SITE_KEYSTORE_B64 }}
           SITE_KEYSTORE_PASSWORD: ${{ secrets.SITE_KEYSTORE_PASSWORD }}
           SITE_KEY_ALIAS: ${{ secrets.SITE_KEY_ALIAS }}
@@ -75,8 +75,8 @@ jobs:
         run: python3 scripts/prepare-site-firebase.py
       - name: Tests and unsigned ARM64 build
         env:
-          SITE_VERSION_NAME: ${{ github.event_name == 'push' && '0.1.1' || inputs.version_name }}
-          SITE_VERSION_CODE: ${{ github.event_name == 'push' && '2' || inputs.version_code }}
+          SITE_VERSION_NAME: ${{ github.event_name == 'push' && '0.1.2' || inputs.version_name }}
+          SITE_VERSION_CODE: ${{ github.event_name == 'push' && '3' || inputs.version_code }}
           SITE_DEVELOPER: ${{ github.event_name == 'push' && 'true' || format('{0}', inputs.developer_test) }}
         run: |
           set -euo pipefail
@@ -90,8 +90,8 @@ jobs:
       - name: Align, sign and verify
         shell: bash
         env:
-          SITE_VERSION_NAME: ${{ github.event_name == 'push' && '0.1.1' || inputs.version_name }}
-          SITE_VERSION_CODE: ${{ github.event_name == 'push' && '2' || inputs.version_code }}
+          SITE_VERSION_NAME: ${{ github.event_name == 'push' && '0.1.2' || inputs.version_name }}
+          SITE_VERSION_CODE: ${{ github.event_name == 'push' && '3' || inputs.version_code }}
           SITE_KEYSTORE_B64: ${{ secrets.SITE_KEYSTORE_B64 }}
           SITE_KEYSTORE_PASSWORD: ${{ secrets.SITE_KEYSTORE_PASSWORD }}
           SITE_KEY_ALIAS: ${{ secrets.SITE_KEY_ALIAS }}
@@ -135,7 +135,7 @@ jobs:
       - name: Upload signed test APK
         uses: actions/upload-artifact@v4
         with:
-          name: TarkastusSite-${{ github.event_name == 'push' && '0.1.1' || inputs.version_name }}-${{ github.event_name == 'push' && '2' || inputs.version_code }}-ARM64-developer-${{ github.event_name == 'push' && 'true' || format('{0}', inputs.developer_test) }}
+          name: TarkastusSite-${{ github.event_name == 'push' && '0.1.2' || inputs.version_name }}-${{ github.event_name == 'push' && '3' || inputs.version_code }}-ARM64-developer-${{ github.event_name == 'push' && 'true' || format('{0}', inputs.developer_test) }}
           path: dist/
           if-no-files-found: error
           retention-days: 30
