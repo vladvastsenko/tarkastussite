@@ -11,7 +11,7 @@ import java.io.File
 
 internal object EstimatePdf {
     data class PhotoPage(val caption:String,val load:()->android.graphics.Bitmap)
-    fun write(file:File,blocks:List<String>,photos:List<PhotoPage> = emptyList()) {
+    fun write(file:File,blocks:List<String>,photos:List<PhotoPage> = emptyList(),profile:PdfProfile=PdfProfile()) {
         require(blocks.isNotEmpty())
         val budget=PdfBudget()
         val document=PdfDocument()
@@ -24,9 +24,7 @@ internal object EstimatePdf {
         fun start() {
             finish(); budget.page(); number++
             page=document.startPage(PdfDocument.PageInfo.Builder(595,842,number).create())
-            page!!.canvas.drawText("Tarkastus Site",36f,36f,header)
-            page!!.canvas.drawText(number.toString(),535f,810f,paint)
-            y=56f
+            y=profile.start(page!!.canvas,number)
         }
         try {
             for(value in blocks) {
@@ -38,7 +36,7 @@ internal object EstimatePdf {
                     if(page==null) start()
                     val top=layout.getLineTop(line)
                     var end=line
-                    while(end<layout.lineCount && y+layout.getLineBottom(end)-top<=785f) end++
+                    while(end<layout.lineCount && y+layout.getLineBottom(end)-top<=profile.bodyBottom) end++
                     if(end==line) { start(); continue }
                     val height=(layout.getLineBottom(end-1)-top).toFloat()
                     val canvas=page!!.canvas
@@ -47,7 +45,7 @@ internal object EstimatePdf {
                     if(line<layout.lineCount) start()
                 }
             }
-            for(photo in photos) {
+            for((photoIndex,photo) in photos.withIndex()) {
                 budget.photo();start()
                 val caption=photo.caption.take(500)
                 val layout=StaticLayout.Builder.obtain(caption,0,caption.length,paint,523).setMaxLines(8).setEllipsize(android.text.TextUtils.TruncateAt.END).build()
@@ -56,11 +54,13 @@ internal object EstimatePdf {
                 y+=layout.height+12
                 val bitmap=photo.load()
                 try {
-                    val scale=minOf(523f/bitmap.width,(785f-y)/bitmap.height,1f)
+                    val scale=minOf(523f/bitmap.width,(profile.bodyBottom-y)/bitmap.height,1f)
                     canvas.drawBitmap(bitmap,null,android.graphics.RectF(36f,y,36f+bitmap.width*scale,y+bitmap.height*scale),Paint(Paint.FILTER_BITMAP_FLAG))
+                    if(photoIndex==photos.lastIndex)profile.sign(canvas)
                     finish()
                 } finally {bitmap.recycle()}
             }
+            page?.let { profile.sign(it.canvas) }
             finish()
             file.outputStream().use { document.writeTo(it); it.fd.sync() }
         } catch(e:Throwable){file.delete();throw e} finally { try{finish()}finally{document.close()} }

@@ -6,7 +6,7 @@ import java.time.Instant
 import java.util.Locale
 
 internal object BundleExporter {
-    fun write(file:File,s:SiteSnapshot,p:Project,internal:Boolean,selected:Set<String>,lang:String,dao:SiteDao) {
+    fun write(file:File,s:SiteSnapshot,p:Project,internal:Boolean,selected:Set<String>,lang:String,dao:SiteDao,profile:PdfProfile=PdfProfile()) {
         val catalog=BundleCatalog.create(s,p,internal,lang)
         val items=catalog.filter{it.key in selected}
         require(items.size==selected.size && items.size in 1..200)
@@ -30,12 +30,12 @@ internal object BundleExporter {
             val name=String.format(Locale.ROOT,"%03d-%s.pdf",index+1,item.kind)
             val generate:(File)->Unit={out->
                 when(item.kind) {
-                    "handover"->{val v=s.handovers.first{it.id==item.id};val rows=s.handoverDefects.filter{it.handoverId==v.id};EstimatePdf.write(out,HandoverDocument.create(p,client,v,rows,lang),HandoverEvidence.pages(rows,s.handoverPhotos,lang){PhotoMarkupRenderer.renderBitmap(dao,"handover",it)})}
-                    "warranty"->{val v=s.warranties.first{it.id==item.id};val rows=s.warrantyEvents.filter{it.warrantyId==v.id};EstimatePdf.write(out,WarrantyDocument.create(p,v,rows,lang),photosWarranty(rows))}
-                    "offer","estimate"->{val v=s.estimates.first{it.id==item.id};EstimatePdf.write(out,EstimateDocument.create(v,s.estimateLines.filter{it.estimateId==v.id},p,client,lang,item.kind=="offer"))}
-                    "change"->{val v=s.changes.first{it.id==item.id};val e=s.estimates.first{it.id==v.estimateId};EstimatePdf.write(out,ChangeDocument.create(e,v,p,client,lang))}
-                    "diary"->DiaryPdf.write(out,p,client,s.diary.filter{it.projectId==p.id},lang,dao)
-                    "time"->TimePdf.write(out,TimeReport.create(s.shifts.filter{it.projectId==p.id},s.workers,s.projects,lang,null,null))
+                    "handover"->{val v=s.handovers.first{it.id==item.id};val rows=s.handoverDefects.filter{it.handoverId==v.id};EstimatePdf.write(out,HandoverDocument.create(p,client,v,rows,lang),HandoverEvidence.pages(rows,s.handoverPhotos,lang){PhotoMarkupRenderer.renderBitmap(dao,"handover",it)},profile=profile)}
+                    "warranty"->{val v=s.warranties.first{it.id==item.id};val rows=s.warrantyEvents.filter{it.warrantyId==v.id};EstimatePdf.write(out,WarrantyDocument.create(p,v,rows,lang),photosWarranty(rows),profile=profile)}
+                    "offer","estimate"->{val v=s.estimates.first{it.id==item.id};EstimatePdf.write(out,EstimateDocument.create(v,s.estimateLines.filter{it.estimateId==v.id},p,client,lang,item.kind=="offer"),profile=profile)}
+                    "change"->{val v=s.changes.first{it.id==item.id};val e=s.estimates.first{it.id==v.estimateId};EstimatePdf.write(out,ChangeDocument.create(e,v,p,client,lang),profile=profile)}
+                    "diary"->DiaryPdf.write(out,p,client,s.diary.filter{it.projectId==p.id},lang,dao,profile=profile)
+                    "time"->TimePdf.write(out,TimeReport.create(s.shifts.filter{it.projectId==p.id},s.workers,s.projects,lang,null,null),profile=profile)
                     "tasks"->EstimatePdf.write(out,buildList {
                         add(t(63)+" — "+p.name)
                         val rows=s.tasks.filter{it.projectId==p.id}
@@ -47,10 +47,10 @@ internal object BundleExporter {
                             val predecessors=s.taskDependencies.filter{it.taskId==v.id}.mapNotNull{d->rows.find{it.id==d.predecessorId}?.title}
                             if(predecessors.isNotEmpty())add(t(83)+": "+predecessors.joinToString(", "))
                         }
-                    })
-                    "safety"->{val v=s.safetyRounds.first{it.id==item.id};val rows=s.safetyFindings.filter{it.roundId==v.id};EstimatePdf.write(out,SafetyDocument.create(p,v,s.safetyCounts.filter{it.roundId==v.id},rows,lang),photosSafety(rows))}
-                    "purchase"->{val v=s.purchases.first{it.id==item.id};EstimatePdf.write(out,PurchaseDocument.create(p,s.suppliers.first{it.id==v.supplierId},v,s.purchaseDeliveries.filter{it.purchaseId==v.id},lang))}
-                    "finance"->EstimatePdf.write(out,FinanceDocument.create(p,item.id,s.financialEntries,null,s.estimateLines,s.changes,lang))
+                    },profile=profile)
+                    "safety"->{val v=s.safetyRounds.first{it.id==item.id};val rows=s.safetyFindings.filter{it.roundId==v.id};EstimatePdf.write(out,SafetyDocument.create(p,v,s.safetyCounts.filter{it.roundId==v.id},rows,lang),photosSafety(rows),profile=profile)}
+                    "purchase"->{val v=s.purchases.first{it.id==item.id};EstimatePdf.write(out,PurchaseDocument.create(p,s.suppliers.first{it.id==v.supplierId},v,s.purchaseDeliveries.filter{it.purchaseId==v.id},lang),profile=profile)}
+                    "finance"->EstimatePdf.write(out,FinanceDocument.create(p,item.id,s.financialEntries,null,s.estimateLines,s.changes,lang),profile=profile)
                     else->error("Unsupported document")
                 }
             }
@@ -62,7 +62,7 @@ internal object BundleExporter {
                 add(t(228));add(t(if(internal)230 else 229));add(p.name+" · "+p.street+" "+p.city);client?.let{add(t(0)+": "+it.name)}
                 add(created);add(t(236));add(t(231))
                 entries.zip(items).forEach{(entry,item)->add(entry.name+" — "+item.title+" · "+entry.size+" B")}
-            })
+            },profile=profile)
         }
     }
 }

@@ -10,7 +10,7 @@ import android.text.TextPaint
 import java.io.File
 
 internal object TimePdf {
-    fun write(file:File,report:TimeReport) {
+    fun write(file:File,report:TimeReport,profile:PdfProfile=PdfProfile()) {
         val budget=PdfBudget()
         val document=PdfDocument()
         val paint=TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize=12f; color=Color.rgb(24,43,39) }
@@ -22,9 +22,7 @@ internal object TimePdf {
         fun start() {
             finish(); budget.page(); number++
             page=document.startPage(PdfDocument.PageInfo.Builder(595,842,number).create())
-            page!!.canvas.drawText("Tarkastus Site",36f,36f,header)
-            page!!.canvas.drawText(number.toString(),535f,810f,paint)
-            y=56f
+            y=profile.start(page!!.canvas,number)
         }
         fun text(value:String) {
             budget.text(value)
@@ -34,7 +32,7 @@ internal object TimePdf {
                 if(page==null) start()
                 val top=layout.getLineTop(line)
                 var end=line
-                while(end<layout.lineCount && y+layout.getLineBottom(end)-top<=785f) end++
+                while(end<layout.lineCount && y+layout.getLineBottom(end)-top<=profile.bodyBottom) end++
                 if(end==line) { start(); continue }
                 val height=(layout.getLineBottom(end-1)-top).toFloat()
                 val canvas=page!!.canvas
@@ -47,11 +45,12 @@ internal object TimePdf {
             text(report.title); text(report.period)
             text(report.totalLabel+": "+WorkTime.formatDuration(report.totalMinutes))
             for(row in report.rows) {
-                if(y>700) start()
+                if(y>profile.bodyBottom-85) start()
                 val values=listOf(row.date,row.worker,row.employer,row.project,row.start,row.end,row.pause.toString(),WorkTime.formatDuration(row.minutes.toLong()),row.notes)
                 text(report.headings.zip(values).filter { it.second.isNotBlank() }.joinToString("\n") { (k,v)->"$k: $v" })
                 y+=8
             }
+            page?.let { profile.sign(it.canvas) }
             finish()
             file.outputStream().use { document.writeTo(it); it.fd.sync() }
         } catch(e:Throwable){file.delete();throw e} finally { try{finish()}finally{document.close()} }

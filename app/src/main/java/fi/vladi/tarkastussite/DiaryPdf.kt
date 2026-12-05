@@ -9,7 +9,7 @@ import fi.vladi.tarkastussite.data.*
 import java.io.File
 
 internal object DiaryPdf {
-    fun write(file: File, project: Project, client: Client?, records: List<DiaryEntry>, language: String, dao: SiteDao) {
+    fun write(file: File, project: Project, client: Client?, records: List<DiaryEntry>, language: String, dao: SiteDao, profile:PdfProfile=PdfProfile()) {
         require(records.isNotEmpty() && records.all { it.projectId==project.id })
         val budget=PdfBudget()
         val document=PdfDocument()
@@ -25,9 +25,7 @@ internal object DiaryPdf {
         fun start() {
             finish(); budget.page(); pageNumber++
             page=document.startPage(PdfDocument.PageInfo.Builder(595,842,pageNumber).create())
-            page!!.canvas.drawText("Tarkastus Site",36f,36f,title)
-            page!!.canvas.drawText(pageNumber.toString(),535f,810f,footer)
-            y=56f
+            y=profile.start(page!!.canvas,pageNumber)
         }
         fun text(value:String) {
             budget.text(value)
@@ -38,7 +36,7 @@ internal object DiaryPdf {
                 if(page==null) start()
                 val top=layout.getLineTop(line)
                 var end=line
-                while(end<layout.lineCount && y+layout.getLineBottom(end)-top<=785f) end++
+                while(end<layout.lineCount && y+layout.getLineBottom(end)-top<=profile.bodyBottom) end++
                 if(end==line) { start(); continue }
                 val height=(layout.getLineBottom(end-1)-top).toFloat()
                 val canvas=page!!.canvas
@@ -64,7 +62,7 @@ internal object DiaryPdf {
                     try {
                         val scale=minOf(523f/bitmap.width,310f/bitmap.height,1f)
                         val h=bitmap.height*scale
-                        if(y+h+35>785) start()
+                        if(y+h+35>profile.bodyBottom) start()
                         text(t(32)+" "+(i+1))
                         pageBitmaps.add(bitmap)
                         val w=bitmap.width*scale
@@ -73,6 +71,7 @@ internal object DiaryPdf {
                     } finally { if(bitmap !in pageBitmaps) bitmap.recycle() }
                 }
             }
+            page?.let { profile.sign(it.canvas) }
             finish()
             file.outputStream().use { document.writeTo(it); it.fd.sync() }
         } catch(e:Throwable){file.delete();throw e} finally { try{finish()}finally{document.close()} }

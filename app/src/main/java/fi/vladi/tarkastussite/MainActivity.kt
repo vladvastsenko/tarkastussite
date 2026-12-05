@@ -843,6 +843,10 @@ class MainActivity : Activity() {
     @Deprecated("Activity result API compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode==1901 || requestCode==1902){
+            if(resultCode==RESULT_OK)data?.data?.let{saveProfileImage(if(requestCode==1901)"logo" else "signature",it)}
+            return
+        }
         if(requestCode==PhotoCapture.REQUEST) {
             val name=pendingCameraName;val target=pendingCameraTarget
             pendingCameraName=null;pendingCameraTarget=0
@@ -925,7 +929,7 @@ class MainActivity : Activity() {
         val file=File(cacheDir,"diary-"+java.util.UUID.randomUUID()+".pdf")
         busy=true
         worker.execute {
-            val result=runCatching { DiaryPdf.write(file,project,client,records,language,dao) }
+            val result=runCatching { DiaryPdf.write(file,project,client,records,language,dao,PdfProfile.read(prefs,language)) }
             runOnUiThread {
                 busy=false
                 if(isDestroyed || isFinishing) { file.delete(); return@runOnUiThread }
@@ -1039,7 +1043,7 @@ class MainActivity : Activity() {
         busy=true
         worker.execute {
             val result=runCatching {
-                if(xlsx) TimeXlsx.write(file,snapshot) else TimePdf.write(file,snapshot)
+                if(xlsx) TimeXlsx.write(file,snapshot) else TimePdf.write(file,snapshot,PdfProfile.read(prefs,documentLanguage))
             }
             runOnUiThread {
                 busy=false
@@ -1335,7 +1339,7 @@ class MainActivity : Activity() {
         val file=File(cacheDir,(if(offer) "offer-" else "estimate-")+java.util.UUID.randomUUID()+".pdf")
         busy=true
         worker.execute {
-            val result=runCatching { EstimatePdf.write(file,EstimateDocument.create(estimate,lines,project,client,lang,offer)) }
+            val result=runCatching { EstimatePdf.write(file,EstimateDocument.create(estimate,lines,project,client,lang,offer),profile=PdfProfile.read(prefs,lang)) }
             runOnUiThread {
                 busy=false
                 if(isDestroyed || isFinishing) { file.delete(); return@runOnUiThread }
@@ -1425,7 +1429,7 @@ class MainActivity : Activity() {
         val file=File(cacheDir,"change-"+java.util.UUID.randomUUID()+".pdf")
         busy=true
         worker.execute {
-            val result=runCatching { EstimatePdf.write(file,ChangeDocument.create(estimate,value,project,client,lang)) }
+            val result=runCatching { EstimatePdf.write(file,ChangeDocument.create(estimate,value,project,client,lang),profile=PdfProfile.read(prefs,lang)) }
             runOnUiThread {
                 busy=false
                 if(isDestroyed || isFinishing) { file.delete(); return@runOnUiThread }
@@ -1558,7 +1562,7 @@ class MainActivity : Activity() {
         val file=File(cacheDir,"finance-"+java.util.UUID.randomUUID()+".pdf")
         busy=true
         worker.execute {
-            val result=runCatching { EstimatePdf.write(file,FinanceDocument.create(project,currency,selected,estimate,lines,orders,lang)) }
+            val result=runCatching { EstimatePdf.write(file,FinanceDocument.create(project,currency,selected,estimate,lines,orders,lang),profile=PdfProfile.read(prefs,lang)) }
             runOnUiThread {
                 busy=false
                 if(isDestroyed || isFinishing) { file.delete(); return@runOnUiThread }
@@ -1747,7 +1751,7 @@ class MainActivity : Activity() {
                     val finding=byId.getValue(photo.findingId)
                     EstimatePdf.PhotoPage(Labels.text(lang,if(photo.phase=="before")186 else 187)+" · "+finding.zone+" · "+finding.description.take(300)+" · "+photo.createdAt.take(10)+" · "+finding.id) { PhotoMarkupRenderer.renderBitmap(dao,"safety",photo.id) }
                 }
-                EstimatePdf.write(file,SafetyDocument.create(project,round,counts,findings,lang),images)
+                EstimatePdf.write(file,SafetyDocument.create(project,round,counts,findings,lang),images,profile=PdfProfile.read(prefs,lang))
             }
             runOnUiThread {
                 busy=false
@@ -1856,7 +1860,7 @@ class MainActivity : Activity() {
         val file=File(cacheDir,"purchase-"+java.util.UUID.randomUUID()+".pdf")
         busy=true
         worker.execute {
-            val result=runCatching{EstimatePdf.write(file,PurchaseDocument.create(project,supplier,v,rows,lang))}
+            val result=runCatching{EstimatePdf.write(file,PurchaseDocument.create(project,supplier,v,rows,lang),profile=PdfProfile.read(prefs,lang))}
             runOnUiThread {
                 busy=false
                 if(isDestroyed || isFinishing){file.delete();return@runOnUiThread}
@@ -1977,7 +1981,7 @@ class MainActivity : Activity() {
         worker.execute {
             val result=runCatching{
                 val images=HandoverEvidence.pages(rows,dao.handoverPhotos(),lang){PhotoMarkupRenderer.renderBitmap(dao,"handover",it)}
-                EstimatePdf.write(file,HandoverDocument.create(project,client,h,rows,lang),images)
+                EstimatePdf.write(file,HandoverDocument.create(project,client,h,rows,lang),images,profile=PdfProfile.read(prefs,lang))
             }
             runOnUiThread {
                 busy=false
@@ -2085,7 +2089,7 @@ class MainActivity : Activity() {
                 val byId=rows.associateBy{it.id}
                 val attached=dao.warrantyPhotos().filter{it.eventId in byId}.sortedWith(compareBy<WarrantyPhotoInfo>{it.eventId}.thenBy{if(it.phase=="before")0 else 1}.thenBy{it.createdAt})
                 val images=attached.map{photo->val event=byId.getValue(photo.eventId);EstimatePdf.PhotoPage(Labels.text(lang,if(photo.phase=="before")186 else 187)+" · "+event.location+" · "+event.description.take(300)+" · "+photo.createdAt.take(10)+" · "+event.id){PhotoMarkupRenderer.renderBitmap(dao,"warranty",photo.id)}}
-                EstimatePdf.write(file,WarrantyDocument.create(project,w,rows,lang),images)
+                EstimatePdf.write(file,WarrantyDocument.create(project,w,rows,lang),images,profile=PdfProfile.read(prefs,lang))
             }
             runOnUiThread {
                 busy=false
@@ -2138,7 +2142,7 @@ class MainActivity : Activity() {
             val result=runCatching {
                 val snapshot=SiteSnapshot.read(dao)
                 val project=requireNotNull(snapshot.projects.find{it.id==projectId})
-                BundleExporter.write(file,snapshot,project,internal,selected,lang,dao)
+                BundleExporter.write(file,snapshot,project,internal,selected,lang,dao,PdfProfile.read(prefs,lang))
             }
             runOnUiThread {
                 busy=false
@@ -2219,6 +2223,83 @@ class MainActivity : Activity() {
         panel.addView(label(t(21)+": "+(Labels.names[language] ?: "English")))
         panel.addView(editEntryButton(t(323)){editPersonalSettings()})
         body.addView(panel,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
+        pdfProfileSettings()
+    }
+    private fun pdfProfileSettings(){
+        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=background(Color.WHITE);setPadding(dp(12),dp(10),dp(12),dp(10))}
+        panel.addView(label(t(332),20f).apply{setTypeface(null,Typeface.BOLD)})
+        fun saved(key:String)=prefs.getString(PdfProfile.PREFIX+key,"").orEmpty()
+        fun show(key:String,labelKey:Int){
+            panel.addView(CheckBox(this).apply{
+                text=t(338)+" · "+t(labelKey)
+                isChecked=PdfProfile.enabled(prefs,key)
+                setOnCheckedChangeListener{_,checked->
+                    if(!prefs.edit().putBoolean(PdfProfile.PREFIX+"show_"+key,checked).commit())Toast.makeText(this@MainActivity,t(18),Toast.LENGTH_LONG).show()
+                }
+            })
+        }
+        show("name",330)
+        for((key,k) in listOf("position" to 333,"header" to 336,"footer" to 337)){
+            panel.addView(label(t(k)+": "+saved(key).ifBlank{"—"}))
+            show(key,k)
+        }
+        panel.addView(editEntryButton(t(323)){editPdfText()})
+        for((key,k,request) in listOf(Triple("logo",335,1901),Triple("signature",334,1902))){
+            panel.addView(fieldLabel(t(k)))
+            ProfileImages.preview(saved(key))?.let{bitmap->
+                panel.addView(ImageView(this).apply{setImageBitmap(bitmap);scaleType=ImageView.ScaleType.FIT_CENTER;contentDescription=t(k)},LinearLayout.LayoutParams(-1,dp(100)))
+            }
+            panel.addView(button(t(339)){
+                try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="image/*";addCategory(Intent.CATEGORY_OPENABLE)},request)}
+                catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+            })
+            if(key=="signature")panel.addView(button(t(340)){drawProfileSignature()})
+            if(saved(key).isNotBlank())panel.addView(button(t(34)){
+                if(prefs.edit().remove(PdfProfile.PREFIX+key).putBoolean(PdfProfile.PREFIX+"show_"+key,false).commit())render()
+                else Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
+            })
+            show(key,k)
+        }
+        panel.addView(label(t(341),14f))
+        body.addView(panel,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
+    }
+    private fun editPdfText(){
+        val f=form()
+        val keys=listOf(Triple("position",333,100),Triple("header",336,240),Triple("footer",337,240))
+        val fields=keys.map{(key,k,limit)->field(f,k,prefs.getString(PdfProfile.PREFIX+key,"").orEmpty(),key!="position").apply{
+            filters=arrayOf(android.text.InputFilter.LengthFilter(limit))
+        }}
+        dialog(332,f){
+            val values=fields.map{it.text.toString().trim()}
+            if(values.any{v->v.any{it.isISOControl() && it!='\n'}}){invalid();false}
+            else {
+                val editor=prefs.edit()
+                keys.zip(values).forEach{(key,value)->editor.putString(PdfProfile.PREFIX+key.first,value)}
+                if(editor.commit()){render();true}else{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();false}
+            }
+        }
+    }
+    private fun saveProfileImage(key:String,uri:Uri){
+        busy=true
+        worker.execute{
+            val result=runCatching{check(prefs.edit().putString(PdfProfile.PREFIX+key,ProfileImages.read(this,uri)).commit())}
+            runOnUiThread{
+                busy=false
+                if(isDestroyed || isFinishing)return@runOnUiThread
+                if(result.isSuccess)render() else Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    private fun drawProfileSignature(){
+        val f=form()
+        val pad=ProfileSignatureView(this)
+        f.addView(pad,LinearLayout.LayoutParams(-1,dp(180)))
+        f.addView(button(t(235)){pad.clear()})
+        dialog(334,f){
+            if(!pad.hasInk){invalid();false}
+            else if(runCatching{prefs.edit().putString(PdfProfile.PREFIX+"signature",pad.encoded()).commit()}.getOrDefault(false)){render();true}
+            else{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();false}
+        }
     }
     private fun editPersonalSettings(){
         val f=form()
