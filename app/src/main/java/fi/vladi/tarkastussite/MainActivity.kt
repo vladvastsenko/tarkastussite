@@ -85,6 +85,9 @@ class MainActivity : Activity() {
     private var bundleProjectId:String?=null
     private var bundleInternal=false
     private var bundleSelection=linkedSetOf<String>()
+    private var pendingWorkspaceProject:String?=null
+    private var pendingWorkspaceKind:String?=null
+    private var pendingWorkspaceTitle:String?=null
     private var ready = false
     private var busy = false
     private var savingDialog: AlertDialog? = null
@@ -127,6 +130,9 @@ class MainActivity : Activity() {
         selectedPurchaseId=state?.getString("selectedPurchaseId")
         selectedHandoverId=state?.getString("selectedHandoverId")
         handoverProjectId=state?.getString("handoverProjectId")
+        pendingWorkspaceProject=state?.getString("pendingWorkspaceProject")
+        pendingWorkspaceKind=state?.getString("pendingWorkspaceKind")
+        pendingWorkspaceTitle=state?.getString("pendingWorkspaceTitle")
         bundleProjectId=state?.getString("bundleProjectId")
         bundleInternal=state?.getBoolean("bundleInternal") ?: false
         bundleSelection.addAll(state?.getStringArrayList("bundleSelection").orEmpty())
@@ -146,7 +152,7 @@ class MainActivity : Activity() {
         render()
         refresh()
     }
-    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("welcomeSkip",welcomeSkip); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); outState.putString("selectedHandoverId",selectedHandoverId); outState.putString("handoverProjectId",handoverProjectId); outState.putString("selectedWarrantyId",selectedWarrantyId); outState.putString("warrantyProjectId",warrantyProjectId); outState.putString("pendingWarrantyEvent",pendingWarrantyEvent); outState.putString("pendingWarrantyPhase",pendingWarrantyPhase); outState.putString("bundleProjectId",bundleProjectId);outState.putBoolean("bundleInternal",bundleInternal);outState.putStringArrayList("bundleSelection",ArrayList(bundleSelection)); super.onSaveInstanceState(outState) }
+    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("welcomeSkip",welcomeSkip); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); outState.putString("selectedHandoverId",selectedHandoverId); outState.putString("handoverProjectId",handoverProjectId); outState.putString("selectedWarrantyId",selectedWarrantyId); outState.putString("warrantyProjectId",warrantyProjectId); outState.putString("pendingWarrantyEvent",pendingWarrantyEvent); outState.putString("pendingWarrantyPhase",pendingWarrantyPhase); outState.putString("bundleProjectId",bundleProjectId);outState.putBoolean("bundleInternal",bundleInternal);outState.putStringArrayList("bundleSelection",ArrayList(bundleSelection)); outState.putString("pendingWorkspaceProject",pendingWorkspaceProject);outState.putString("pendingWorkspaceKind",pendingWorkspaceKind);outState.putString("pendingWorkspaceTitle",pendingWorkspaceTitle); super.onSaveInstanceState(outState) }
     override fun onDestroy() { worker.shutdown(); super.onDestroy() }
     private fun refresh(write: (() -> Unit)? = null) {
         if (busy) return
@@ -477,10 +483,16 @@ class MainActivity : Activity() {
         }
         if(requestCode==107 && resultCode==RESULT_OK) data?.data?.let{readTep(it)}
         if(requestCode==108 && resultCode==RESULT_OK) data?.data?.let{connectWorkspace(it,data.flags)}
+        if(requestCode==109) {
+            val project=pendingWorkspaceProject;val kind=pendingWorkspaceKind;val title=pendingWorkspaceTitle
+            pendingWorkspaceProject=null;pendingWorkspaceKind=null;pendingWorkspaceTitle=null
+            val uri=data?.data
+            if(resultCode==RESULT_OK && uri!=null && project!=null && kind!=null && title!=null) confirmWorkspacePdf(project,kind,title,uri)
+        }
         if(requestCode==102) {
             val name=pendingPdf; pendingPdf=null
             val uri=data?.data
-            if(name!=null && name.matches(Regex("(diary|time|estimate|offer|change|finance|safety|purchase|handover|warranty)-[a-f0-9-]+[.](pdf|xlsx)|(bundle|tep)-[a-f0-9-]+[.]zip"))) {
+            if(name!=null && name.matches(Regex("(diary|time|estimate|offer|change|finance|safety|purchase|handover|warranty|shared)-[a-f0-9-]+[.](pdf|xlsx)|(bundle|tep)-[a-f0-9-]+[.]zip"))) {
                 val file=File(cacheDir,name)
                 if(resultCode==RESULT_OK && uri!=null) {
                     busy=true
@@ -551,7 +563,8 @@ class MainActivity : Activity() {
             val nav=LinearLayout(this)
             fun renderPage() {
                 val next=renderer.openPage(index).use { page ->
-                    Bitmap.createBitmap(page.width*2,page.height*2,Bitmap.Config.ARGB_8888).also { b -> b.eraseColor(Color.WHITE); page.render(b,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY) }
+                    val scale=minOf(2f,1600f/maxOf(page.width,page.height))
+                    Bitmap.createBitmap((page.width*scale).toInt().coerceAtLeast(1),(page.height*scale).toInt().coerceAtLeast(1),Bitmap.Config.ARGB_8888).also { b -> b.eraseColor(Color.WHITE); page.render(b,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY) }
                 }
                 image.setImageBitmap(next); bitmap?.recycle(); bitmap=next
                 status.text="${index+1} / ${renderer.pageCount}"
@@ -1698,15 +1711,141 @@ class MainActivity : Activity() {
         if(folder!=null){
             body.addView(button(t(249)){publishWorkspaceProject()})
             body.addView(button(t(250)){browseWorkspace()})
+            body.addView(button(t(254)){chooseWorkspaceDocumentProject()})
             body.addView(button(t(251)){disconnectWorkspace()})
         }
         body.addView(label(t(252),14f))
+        body.addView(button(t(258)){chooseLocalDocumentProject()})
+        body.addView(button(t(259)){showWorkspaceLog()})
         body.addView(button(t(238)){chooseTepProject()})
         body.addView(button(t(239)){
             if(workspace==null){workspaceDialog();return@button}
             try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="*/*";addCategory(Intent.CATEGORY_OPENABLE)},107)}
             catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
         })
+    }
+    private fun logWorkspace(operation:String,success:Boolean,reference:String="") {
+        // Never store personal data or provider URIs in the diagnostic log.
+        runCatching { dao.insertWorkspaceLog(WorkspaceLog(operation=operation,success=success,reference=reference.take(36))) }
+    }
+    private fun chooseWorkspaceDocumentProject() {
+        if(projects.isEmpty()){Toast.makeText(this,t(16),Toast.LENGTH_LONG).show();return}
+        AlertDialog.Builder(this).setTitle(t(254)).setItems(projects.map{it.name+" · "+it.street}.toTypedArray()){_,i->
+            val project=projects[i]
+            AlertDialog.Builder(this).setTitle(project.name).setItems(arrayOf(t(255),t(256),t(257))){_,action->
+                if(action==2)browseWorkspaceDocuments(project.id)
+                else {
+                    val f=form();val title=field(f,7,"")
+                    AlertDialog.Builder(this).setTitle(t(if(action==0)255 else 256)).setView(f)
+                        .setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
+                            val n=title.text.toString().trim()
+                            if(n.isBlank() || n.length>200 || n.any{it.code<32}){invalid();return@setPositiveButton}
+                            pendingWorkspaceProject=project.id;pendingWorkspaceKind=if(action==0)"plan" else "report";pendingWorkspaceTitle=n
+                            try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="application/pdf";addCategory(Intent.CATEGORY_OPENABLE)},109)}
+                            catch(e:Exception){pendingWorkspaceProject=null;pendingWorkspaceKind=null;pendingWorkspaceTitle=null;Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+                        }.show()
+                }
+            }.show()
+        }.show()
+    }
+    private fun confirmWorkspacePdf(project:String,kind:String,title:String,uri:Uri) {
+        val workspace=prefs.getString("tep_workspace",null) ?: return
+        val folder=prefs.getString("tep_tree",null) ?: return
+        AlertDialog.Builder(this).setTitle(t(if(kind=="plan")255 else 256)).setMessage(title+"\n"+t(231))
+            .setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
+                busy=true;worker.execute{
+                    val result=runCatching {
+                        require(dao.projects().any{it.id==project})
+                        val bytes=requireNotNull(contentResolver.openInputStream(uri)).use{SafWorkspace.bounded(it,WorkspaceDocuments.LIMIT)}
+                        WorkspaceDocuments.checkPdf(bytes)
+                        val temp=File.createTempFile("validate-",".pdf",cacheDir)
+                        try {temp.writeBytes(bytes);WorkspaceLocalPdf.validate(temp)} finally {temp.delete()}
+                        WorkspaceDocuments.publish(SafWorkspace(contentResolver,Uri.parse(folder)),workspace,project,kind,title,bytes)
+                    }
+                    logWorkspace("pdf_publish",result.isSuccess,result.getOrNull()?.id.orEmpty())
+                    runOnUiThread{
+                        busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
+                        result.onSuccess{Toast.makeText(this,t(253)+" · "+it.id.take(8),Toast.LENGTH_LONG).show()}
+                            .onFailure{Toast.makeText(this,t(242),Toast.LENGTH_LONG).show()}
+                    }
+                }
+            }.show()
+    }
+    private fun browseWorkspaceDocuments(project:String) {
+        val workspace=prefs.getString("tep_workspace",null) ?: return
+        val folder=prefs.getString("tep_tree",null) ?: return
+        busy=true;worker.execute{
+            val result=runCatching{WorkspaceDocuments.list(SafWorkspace(contentResolver,Uri.parse(folder)),workspace,project)}
+            runOnUiThread{
+                busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
+                result.onSuccess{rows->
+                    if(rows.isEmpty()){Toast.makeText(this,t(15),Toast.LENGTH_LONG).show();return@onSuccess}
+                    AlertDialog.Builder(this).setTitle(t(257)).setItems(rows.map{documentLabel(it.value)}.toTypedArray()){_,i->
+                        val ref=rows[i]
+                        AlertDialog.Builder(this).setTitle(t(258)).setMessage(documentLabel(ref.value)).setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
+                            busy=true;worker.execute{
+                                val loaded=runCatching{
+                                    val bytes=WorkspaceDocuments.fetch(SafWorkspace(contentResolver,Uri.parse(folder)),ref)
+                                    WorkspaceLocalPdf.save(filesDir,dao,ref.value,bytes)
+                                }
+                                logWorkspace("pdf_import",loaded.isSuccess,ref.value.id)
+                                runOnUiThread{
+                                    busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
+                                    if(loaded.isSuccess)Toast.makeText(this,t(258),Toast.LENGTH_LONG).show()
+                                    else Toast.makeText(this,t(242),Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }.show()
+                    }.show()
+                }.onFailure{Toast.makeText(this,t(242),Toast.LENGTH_LONG).show()}
+            }
+        }
+    }
+    private fun documentLabel(v:WorkspaceDocument)=v.title+" · "+v.sourceApp+" · "+v.createdAt.take(10)+" · "+v.bytes+" B"
+    private fun chooseLocalDocumentProject() {
+        val workspace=prefs.getString("tep_workspace",null) ?: return
+        AlertDialog.Builder(this).setTitle(t(258)).setItems(projects.map{it.name+" · "+it.street}.toTypedArray()){_,i->
+            val project=projects[i].id;busy=true;worker.execute{
+                val result=runCatching{dao.workspaceDocuments(project,workspace)}
+                runOnUiThread{
+                    busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
+                    result.onSuccess{rows->
+                        if(rows.isEmpty()){Toast.makeText(this,t(15),Toast.LENGTH_LONG).show();return@onSuccess}
+                        AlertDialog.Builder(this).setTitle(t(258)).setItems(rows.map{documentLabel(it)}.toTypedArray()){_,j->openWorkspacePdf(rows[j])}.show()
+                    }.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+                }
+            }
+        }.show()
+    }
+    private fun openWorkspacePdf(v:WorkspaceDocument) {
+        busy=true;worker.execute{
+            val result=runCatching {
+                val original=WorkspaceLocalPdf.verified(filesDir,v)
+                val temp=File(cacheDir,"shared-"+java.util.UUID.randomUUID()+".pdf")
+                try{original.copyTo(temp,overwrite=false);temp}catch(e:Exception){temp.delete();throw e}
+            }
+            runOnUiThread{
+                busy=false;if(isDestroyed || isFinishing){result.getOrNull()?.delete();return@runOnUiThread}
+                result.onSuccess{previewPdf(it)}.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+            }
+        }
+    }
+    private fun showWorkspaceLog() {
+        busy=true;worker.execute{
+            val result=runCatching{dao.workspaceLog()}
+            runOnUiThread{
+                busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
+                result.onSuccess{rows->
+                    val f=form()
+                    if(rows.isEmpty())f.addView(label(t(15)))
+                    for(v in rows) {
+                        val key=when(v.operation){"pdf_publish"->256;"pdf_import"->258;"tep_publish"->249;"tep_import"->239;else->254}
+                        f.addView(label(v.createdAt+" · "+t(key)+" · "+t(if(v.success)260 else 261)+" "+v.reference))
+                    }
+                    AlertDialog.Builder(this).setTitle(t(259)).setView(ScrollView(this).apply{addView(f)}).setPositiveButton(t(14),null).show()
+                }.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+            }
+        }
     }
     private fun connectWorkspace(uri:Uri,flags:Int) {
         val id=prefs.getString("tep_workspace",null) ?: return
@@ -1755,6 +1894,7 @@ class MainActivity : Activity() {
                             fi.vladi.tarkastussite.tep.Tep.write(out,id,"site","0.1.0",rows)
                             WorkspaceProtocol.publish(transport,id,out.toByteArray())
                         }
+                        logWorkspace("tep_publish",result.isSuccess,result.getOrNull()?.packageId.orEmpty())
                         runOnUiThread{
                             busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
                             result.onSuccess{Toast.makeText(this,t(253)+" · "+it.packageId.take(8),Toast.LENGTH_LONG).show()}
@@ -1814,7 +1954,7 @@ class MainActivity : Activity() {
             if(!SiteTep.validId(id)){invalid();return@setPositiveButton}
             busy=true;worker.execute{
                 val result=runCatching{
-                    require(dao.tepRoots().all{it.workspaceId==id})
+                    require(dao.tepRoots().all{it.workspaceId==id} && dao.documentWorkspaces().all{it==id})
                     val folder=prefs.getString("tep_tree",null)
                     if(folder!=null)WorkspaceProtocol.check(SafWorkspace(contentResolver,Uri.parse(folder)),id)
                 }
@@ -1868,6 +2008,7 @@ class MainActivity : Activity() {
             .setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
                 busy=true;worker.execute{
                     val imported=runCatching{dao.importTep(workspace,pack)}
+                    logWorkspace("tep_import",imported.isSuccess)
                     runOnUiThread{
                         busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
                         imported.onSuccess{Toast.makeText(this,t(243)+": "+it,Toast.LENGTH_LONG).show()}

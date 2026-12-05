@@ -149,8 +149,21 @@ data class TepRoot(@PrimaryKey val entityId:String,val entityType:String,val wor
 @Entity(tableName="tep_revisions",indices=[Index("entityId")])
 data class TepRevision(@PrimaryKey val revisionId:String,val entityId:String,val workspaceId:String,val sha256:String,val raw:ByteArray)
 
+@Entity(tableName="workspace_documents",foreignKeys=[ForeignKey(entity=Project::class,parentColumns=["id"],childColumns=["projectId"],onDelete=ForeignKey.RESTRICT)],indices=[Index("projectId")])
+data class WorkspaceDocument(@PrimaryKey val id:String,val workspaceId:String,val projectId:String,val kind:String,val sourceApp:String,
+    val title:String,val bytes:Int,val sha256:String,val createdAt:String,val descriptorHash:String,val importedAt:String=now())
+
+@Entity(tableName="workspace_log")
+data class WorkspaceLog(@PrimaryKey val id:String=newId(),val operation:String,val success:Boolean,val reference:String="",val createdAt:String=now())
+
 @Dao
 interface SiteDao {
+    @Query("SELECT * FROM workspace_documents WHERE projectId=:projectId AND workspaceId=:workspaceId ORDER BY createdAt DESC,id") fun workspaceDocuments(projectId:String,workspaceId:String):List<WorkspaceDocument>
+    @Query("SELECT * FROM workspace_documents WHERE id=:id") fun workspaceDocument(id:String):WorkspaceDocument?
+    @Query("SELECT DISTINCT workspaceId FROM workspace_documents") fun documentWorkspaces():List<String>
+    @Insert(onConflict=OnConflictStrategy.ABORT) fun insertWorkspaceDocument(value:WorkspaceDocument)
+    @Query("SELECT * FROM workspace_log ORDER BY createdAt DESC,id LIMIT 200") fun workspaceLog():List<WorkspaceLog>
+    @Insert(onConflict=OnConflictStrategy.ABORT) fun insertWorkspaceLog(value:WorkspaceLog)
     @Query("SELECT * FROM tep_revisions WHERE entityId=:entityId") fun tepRevisions(entityId:String):List<TepRevision>
     @Query("SELECT * FROM tep_revisions WHERE revisionId=:revisionId") fun tepRevision(revisionId:String):TepRevision?
     @Insert(onConflict=OnConflictStrategy.ABORT) fun insertTepRevision(value:TepRevision)
@@ -371,7 +384,7 @@ interface SiteDao {
     @Update fun updateProject(value: Project): Int
     @Update fun updateDiary(value: DiaryEntry): Int
 }
-@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class, Worker::class, WorkShift::class, SiteTask::class, TaskDependency::class, Estimate::class, EstimateLine::class, ChangeOrder::class, FinancialEntry::class, ReceiptImage::class, SafetyRound::class, SafetyCount::class, SafetyFinding::class, SafetyPhoto::class, Supplier::class, PurchaseItem::class, PurchaseDelivery::class, Handover::class, HandoverDefect::class, Warranty::class, WarrantyEvent::class, WarrantyPhoto::class, TepRoot::class, TepRevision::class], version = 16, exportSchema = true)
+@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class, Worker::class, WorkShift::class, SiteTask::class, TaskDependency::class, Estimate::class, EstimateLine::class, ChangeOrder::class, FinancialEntry::class, ReceiptImage::class, SafetyRound::class, SafetyCount::class, SafetyFinding::class, SafetyPhoto::class, Supplier::class, PurchaseItem::class, PurchaseDelivery::class, Handover::class, HandoverDefect::class, Warranty::class, WarrantyEvent::class, WarrantyPhoto::class, TepRoot::class, TepRevision::class, WorkspaceDocument::class, WorkspaceLog::class], version = 17, exportSchema = true)
 abstract class SiteDatabase : RoomDatabase() {
     abstract fun dao(): SiteDao
     companion object {
@@ -494,9 +507,16 @@ abstract class SiteDatabase : RoomDatabase() {
                 db.execSQL("INSERT INTO tep_revisions (revisionId,entityId,workspaceId,sha256,raw) SELECT revisionId,entityId,workspaceId,sha256,raw FROM tep_roots")
             }
         }
+        internal val MIGRATION_16_17=object:Migration(16,17) {
+            override fun migrate(db:SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS workspace_documents (id TEXT NOT NULL PRIMARY KEY, workspaceId TEXT NOT NULL, projectId TEXT NOT NULL, kind TEXT NOT NULL, sourceApp TEXT NOT NULL, title TEXT NOT NULL, bytes INTEGER NOT NULL, sha256 TEXT NOT NULL, createdAt TEXT NOT NULL, descriptorHash TEXT NOT NULL, importedAt TEXT NOT NULL, FOREIGN KEY(projectId) REFERENCES projects(id) ON UPDATE NO ACTION ON DELETE RESTRICT)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_workspace_documents_projectId ON workspace_documents(projectId)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS workspace_log (id TEXT NOT NULL PRIMARY KEY, operation TEXT NOT NULL, success INTEGER NOT NULL, reference TEXT NOT NULL, createdAt TEXT NOT NULL)")
+            }
+        }
         @Volatile private var instance: SiteDatabase? = null
         fun get(context: Context): SiteDatabase = instance ?: synchronized(this) {
-            instance ?: Room.databaseBuilder(context.applicationContext, SiteDatabase::class.java, "site.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16).build().also { instance = it }
+            instance ?: Room.databaseBuilder(context.applicationContext, SiteDatabase::class.java, "site.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17).build().also { instance = it }
         }
     }
 }
