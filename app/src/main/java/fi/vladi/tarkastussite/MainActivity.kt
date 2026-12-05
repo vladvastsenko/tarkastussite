@@ -476,6 +476,7 @@ class MainActivity : Activity() {
             }
         }
         if(requestCode==107 && resultCode==RESULT_OK) data?.data?.let{readTep(it)}
+        if(requestCode==108 && resultCode==RESULT_OK) data?.data?.let{connectWorkspace(it,data.flags)}
         if(requestCode==102) {
             val name=pendingPdf; pendingPdf=null
             val uri=data?.data
@@ -1686,12 +1687,104 @@ class MainActivity : Activity() {
         body.addView(label(t(241),14f))
         body.addView(button(t(237)){workspaceDialog()})
         body.addView(button(t(244)){showTepHistory()})
+        val folder=prefs.getString("tep_tree",null)
+        body.addView(label(t(245)+": "+t(if(folder==null)246 else 247)))
+        body.addView(button(t(248)){
+            if(workspace==null){workspaceDialog();return@button}
+            try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply{
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
+            },108)}catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+        })
+        if(folder!=null){
+            body.addView(button(t(249)){publishWorkspaceProject()})
+            body.addView(button(t(250)){browseWorkspace()})
+            body.addView(button(t(251)){disconnectWorkspace()})
+        }
+        body.addView(label(t(252),14f))
         body.addView(button(t(238)){chooseTepProject()})
         body.addView(button(t(239)){
             if(workspace==null){workspaceDialog();return@button}
             try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="*/*";addCategory(Intent.CATEGORY_OPENABLE)},107)}
             catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
         })
+    }
+    private fun connectWorkspace(uri:Uri,flags:Int) {
+        val id=prefs.getString("tep_workspace",null) ?: return
+        val grant=Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        val previous=prefs.getString("tep_tree",null)
+        if((flags and grant)!=grant){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return}
+        busy=true
+        worker.execute{
+            val result=runCatching{
+                contentResolver.takePersistableUriPermission(uri,grant)
+                try{WorkspaceProtocol.check(SafWorkspace(contentResolver,uri),id,true)}
+                catch(e:Exception){if(previous!=uri.toString())runCatching{contentResolver.releasePersistableUriPermission(uri,grant)};throw e}
+                check(prefs.edit().putString("tep_tree",uri.toString()).commit())
+                if(previous!=null && previous!=uri.toString())runCatching{contentResolver.releasePersistableUriPermission(Uri.parse(previous),grant)}
+            }
+            runOnUiThread{
+                busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
+                if(result.isFailure)Toast.makeText(this,t(242),Toast.LENGTH_LONG).show()
+                render()
+            }
+        }
+    }
+    private fun disconnectWorkspace() {
+        AlertDialog.Builder(this).setTitle(t(251)).setMessage(t(252)).setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
+            val old=prefs.getString("tep_tree",null)
+            prefs.edit().remove("tep_tree").apply()
+            if(old!=null)runCatching{contentResolver.releasePersistableUriPermission(Uri.parse(old),Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)}
+            render()
+        }.show()
+    }
+    private fun publishWorkspaceProject() {
+        val id=prefs.getString("tep_workspace",null) ?: return
+        val folder=prefs.getString("tep_tree",null) ?: return
+        if(projects.isEmpty()){Toast.makeText(this,t(16),Toast.LENGTH_LONG).show();return}
+        AlertDialog.Builder(this).setTitle(t(249)).setItems(projects.map{it.name+" · "+it.street}.toTypedArray()){_,i->
+            val project=projects[i]
+            AlertDialog.Builder(this).setTitle(t(249)).setMessage(project.name+"\n"+t(252)+"\n"+t(231))
+                .setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
+                    val device=prefs.getString("tep_device",null) ?: java.util.UUID.randomUUID().toString().also{prefs.edit().putString("tep_device",it).commit()}
+                    busy=true;worker.execute{
+                        val result=runCatching{
+                            val transport=SafWorkspace(contentResolver,Uri.parse(folder))
+                            WorkspaceProtocol.check(transport,id)
+                            val rows=dao.exportTepRoots(id,device,project.id)
+                            val out=java.io.ByteArrayOutputStream()
+                            fi.vladi.tarkastussite.tep.Tep.write(out,id,"site","0.1.0",rows)
+                            WorkspaceProtocol.publish(transport,id,out.toByteArray())
+                        }
+                        runOnUiThread{
+                            busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
+                            result.onSuccess{Toast.makeText(this,t(253)+" · "+it.packageId.take(8),Toast.LENGTH_LONG).show()}
+                                .onFailure{Toast.makeText(this,t(242),Toast.LENGTH_LONG).show()}
+                        }
+                    }
+                }.show()
+        }.show()
+    }
+    private fun browseWorkspace() {
+        val id=prefs.getString("tep_workspace",null) ?: return
+        val folder=prefs.getString("tep_tree",null) ?: return
+        busy=true;worker.execute{
+            val result=runCatching{WorkspaceProtocol.list(SafWorkspace(contentResolver,Uri.parse(folder)),id)}
+            runOnUiThread{
+                busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
+                result.onSuccess{rows->
+                    if(rows.isEmpty()){Toast.makeText(this,t(15),Toast.LENGTH_LONG).show();return@onSuccess}
+                    AlertDialog.Builder(this).setTitle(t(250)).setItems(rows.map{it.createdAt+" · "+it.packageId.take(8)+" · "+it.bytes+" B"}.toTypedArray()){_,i->
+                        busy=true;worker.execute{
+                            val loaded=runCatching{WorkspaceProtocol.fetch(SafWorkspace(contentResolver,Uri.parse(folder)),id,rows[i])}
+                            runOnUiThread{
+                                busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
+                                loaded.onSuccess{confirmTepImport(id,it)}.onFailure{Toast.makeText(this,t(242),Toast.LENGTH_LONG).show()}
+                            }
+                        }
+                    }.setNegativeButton(t(14),null).show()
+                }.onFailure{Toast.makeText(this,t(242),Toast.LENGTH_LONG).show()}
+            }
+        }
     }
     private fun showTepHistory() {
         busy=true
@@ -1720,7 +1813,11 @@ class MainActivity : Activity() {
             val id=value.text.toString().trim()
             if(!SiteTep.validId(id)){invalid();return@setPositiveButton}
             busy=true;worker.execute{
-                val result=runCatching{require(dao.tepRoots().all{it.workspaceId==id})}
+                val result=runCatching{
+                    require(dao.tepRoots().all{it.workspaceId==id})
+                    val folder=prefs.getString("tep_tree",null)
+                    if(folder!=null)WorkspaceProtocol.check(SafWorkspace(contentResolver,Uri.parse(folder)),id)
+                }
                 runOnUiThread{
                     busy=false
                     if(isDestroyed || isFinishing)return@runOnUiThread
@@ -1762,23 +1859,23 @@ class MainActivity : Activity() {
             runOnUiThread{
                 busy=false
                 if(isDestroyed || isFinishing)return@runOnUiThread
-                result.onSuccess{pack->
-                    AlertDialog.Builder(this).setTitle(t(239)).setMessage(t(241)+"\n"+t(237)+": "+workspace+"\n"+t(240)+": "+pack.records.size)
-                        .setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
-                            busy=true;worker.execute{
-                                val imported=runCatching{dao.importTep(workspace,pack)}
-                                runOnUiThread{
-                                    busy=false
-                                    if(isDestroyed || isFinishing)return@runOnUiThread
-                                    imported.onSuccess{Toast.makeText(this,t(243)+": "+it,Toast.LENGTH_LONG).show()}
-                                        .onFailure{Toast.makeText(this,t(242),Toast.LENGTH_LONG).show()}
-                                    refresh()
-                                }
-                            }
-                        }.show()
-                }.onFailure{Toast.makeText(this,t(242),Toast.LENGTH_LONG).show()}
+                result.onSuccess{confirmTepImport(workspace,it)}.onFailure{Toast.makeText(this,t(242),Toast.LENGTH_LONG).show()}
             }
         }
+    }
+    private fun confirmTepImport(workspace:String,pack:fi.vladi.tarkastussite.tep.Tep.Package) {
+        AlertDialog.Builder(this).setTitle(t(239)).setMessage(t(241)+"\n"+t(237)+": "+workspace+"\n"+t(240)+": "+pack.records.size)
+            .setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
+                busy=true;worker.execute{
+                    val imported=runCatching{dao.importTep(workspace,pack)}
+                    runOnUiThread{
+                        busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
+                        imported.onSuccess{Toast.makeText(this,t(243)+": "+it,Toast.LENGTH_LONG).show()}
+                            .onFailure{Toast.makeText(this,t(242),Toast.LENGTH_LONG).show()}
+                        refresh()
+                    }
+                }
+            }.show()
     }
     private fun chooseLanguage(key: String, title: Int) {
         val codes=Labels.names.keys.toList()
