@@ -19,3 +19,5 @@ JDK 17, Android SDK 36, Gradle 8.11.1.
 - Android tests on a running emulator/device: `gradle :app:connectedDebugAndroidTest`
 - CI instrumentation uses API 26 and 36 emulators; debug application and test APKs are generated internally for emulator execution only. No distributable APK/AAB is uploaded by these workflows.
 - Do not use destructive migrations; preserve schema exports. See docs/architecture.md and docs/test-plan.md.
+
+Manual ARM64 test APK workflow is documented in docs/signing.md. Requires a persistent repository signing key and expected certificate fingerprint; no fallback generated key.

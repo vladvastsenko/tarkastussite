@@ -20,3 +20,5 @@ Use synthetic project/client data only; preserve existing user data and do not c
 
 ## Known release gaps
 No stable release signing/build pipeline, no wrapper checked in, no device tests yet. Same-day closure history ambiguity in finalized acceptance decisions requires a snapshot fix. Cross-schema backup compatibility and persistent conflict inbox/merge are future work. No automatic Drive sync, direct API authorization, monetization, or server. Check Google Play policies before publication.
+
+First instrumentation attempt 47518040953 failed at KVM setup on both APIs before tests. Software-emulation fallback added; it may still be unsupported or time out. Do not mark Android tests passed based on runner setup. Manual signed ARM64 test workflow requires repository signing configuration and explicit dispatch after CI review.

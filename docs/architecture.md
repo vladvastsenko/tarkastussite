@@ -105,3 +105,6 @@ Stored photo decode checks compressed length and dimensions before allocation (i
 
 ## Android instrumentation CI
 Separate push/manual workflow tests minimum API 26 and target API 36 on GitHub Ubuntu/KVM with pinned emulator-runner commit. Uses connectedDebugAndroidTest, so internal debug/test APK compilation and emulator installation are necessary; only test reports uploaded, no installable release artifact. Failures are not suppressed and matrix continues independently. Actual results pending; no claim of device, camera, Android 17, or Drive coverage. Updated README and physical acceptance plan.
+
+## Test release preparation
+First emulator run failed before tests at KVM availability check. Workflow now attempts software emulation if KVM is unavailable (longer boot timeout, no suppressed failures). Added explicit manual ARM64 release APK workflow using externally provisioned persistent Site key in repository Actions secrets and public expected SHA-256 fingerprint; verifies signature, package, SDK, ABI and checksum before upload. No key generated or committed, no AAB, no change to other projects. Actual build requires signing configuration and manual dispatch; emulator results remain unresolved.

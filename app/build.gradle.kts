@@ -10,8 +10,11 @@ android {
         applicationId = "fi.vladi.tarkastussite"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = providers.gradleProperty("siteVersionCode").orNull?.toInt() ?: 1
+        versionName = providers.gradleProperty("siteVersionName").orNull ?: "0.1.0"
+        if (providers.gradleProperty("siteArm64").orNull == "true") {
+            ndk { abiFilters.add("arm64-v8a") }
+        }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
