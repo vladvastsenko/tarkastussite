@@ -2151,10 +2151,11 @@ class MainActivity : Activity() {
             }
         }
     }
+    private fun defaultDocumentLanguage()=SiteProfile.documentLanguage(prefs.getString("document_language",null),language)
     private fun chooseDocumentLanguage(format:String,generate:(String)->Unit){
         if(busy)return
         val codes=Labels.names.keys.toList()
-        var selected=codes.indexOf(language).coerceAtLeast(0)
+        var selected=codes.indexOf(defaultDocumentLanguage()).coerceAtLeast(0)
         AlertDialog.Builder(this).setTitle(t(331)+" · "+format)
             .setSingleChoiceItems(codes.map{Labels.names.getValue(it)}.toTypedArray(),selected){_,i->selected=i}
             .setNegativeButton(t(14),null)
@@ -2163,6 +2164,7 @@ class MainActivity : Activity() {
     }
     private fun settings() {
         body.addView(label(t(3),22f))
+        languageSettings()
         personalSettings()
         val accountStatus=if(account.enabled)account.status() else null
         if(accountStatus!=null)accountSettings(accountStatus)
@@ -2210,6 +2212,17 @@ class MainActivity : Activity() {
         })
         if(accountStatus?.available==true && accountStatus.signedIn)accountActions()
     }
+    private fun languageSettings(){
+        val panel=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL;background=background(Color.WHITE)
+            setPadding(dp(12),dp(10),dp(12),dp(10))
+        }
+        panel.addView(fieldLabel(t(21)))
+        panel.addView(editEntryButton(Labels.names[language] ?: "English"){chooseLanguage("ui_language",21)})
+        panel.addView(fieldLabel(t(22)))
+        panel.addView(editEntryButton(Labels.names[defaultDocumentLanguage()] ?: "English"){chooseLanguage("document_language",22)})
+        body.addView(panel,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
+    }
     private fun personalSettings(){
         val first=prefs.getString("profile_first_name","").orEmpty()
         val last=prefs.getString("profile_last_name","").orEmpty()
@@ -2220,7 +2233,6 @@ class MainActivity : Activity() {
         panel.addView(label(t(320),20f).apply{setTypeface(null,Typeface.BOLD)})
         panel.addView(label(t(321)+": "+first.ifBlank{"—"}))
         panel.addView(label(t(322)+": "+last.ifBlank{"—"}))
-        panel.addView(label(t(21)+": "+(Labels.names[language] ?: "English")))
         panel.addView(editEntryButton(t(323)){editPersonalSettings()})
         body.addView(panel,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
         pdfProfileSettings()
@@ -2305,8 +2317,6 @@ class MainActivity : Activity() {
         val f=form()
         val first=field(f,321,prefs.getString("profile_first_name","").orEmpty())
         val last=field(f,322,prefs.getString("profile_last_name","").orEmpty())
-        val codes=Labels.names.keys.toList()
-        val ui=spinner(f,21,codes.map{Labels.names.getValue(it)},codes.indexOf(language))
         listOf(first,last).forEach{it.inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS or android.text.InputType.TYPE_TEXT_VARIATION_PERSON_NAME
             it.filters=arrayOf(android.text.InputFilter.LengthFilter(100));it.setSingleLine(true)}
         val d=AlertDialog.Builder(this).setTitle(t(320)).setView(f)
@@ -2315,11 +2325,9 @@ class MainActivity : Activity() {
             d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
                 val a=first.text.toString().trim();val b=last.text.toString().trim()
                 if(!SiteProfile.validName(a)||!SiteProfile.validName(b)){invalid();return@setOnClickListener}
-                val chosen=codes.getOrNull(ui.selectedItemPosition) ?: language
-                if(!prefs.edit().putString("profile_first_name",a).putString("profile_last_name",b).putString("ui_language",chosen).commit()){
+                if(!prefs.edit().putString("profile_first_name",a).putString("profile_last_name",b).commit()){
                     Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return@setOnClickListener
                 }
-                language=chosen
                 d.dismiss();render()
             }
         }
@@ -2379,7 +2387,7 @@ class MainActivity : Activity() {
     }
     private fun createSiteBackup() {
         AlertDialog.Builder(this).setTitle(t(263)).setMessage(t(265)).setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
-            val settings=SiteBackup.Settings(language,language,prefs.getBoolean("onboarding_complete",false),prefs.getString("tep_workspace",null))
+            val settings=SiteBackup.Settings(language,defaultDocumentLanguage(),prefs.getBoolean("onboarding_complete",false),prefs.getString("tep_workspace",null))
             val file=File(cacheDir,"backup-"+java.util.UUID.randomUUID()+".zip")
             busy=true;worker.execute{
                 val result=runCatching{SiteBackup.write(file,SiteDatabase.get(this),filesDir,settings)}
@@ -2396,7 +2404,7 @@ class MainActivity : Activity() {
             val result=runCatching{
                 val restored=requireNotNull(contentResolver.openInputStream(uri)).use{SiteBackup.restore(it,SiteDatabase.get(this),filesDir,cacheDir)}
                 val old=prefs.getString("tep_tree",null)
-                val edit=prefs.edit().putString("ui_language",restored.ui).remove("document_language").putBoolean("skip_welcome",true).putBoolean("onboarding_complete",true)
+                val edit=prefs.edit().putString("ui_language",restored.ui).putString("document_language",restored.document).putBoolean("skip_welcome",true).putBoolean("onboarding_complete",true)
                     .remove("tep_tree").remove("tep_device")
                 if(restored.workspace==null)edit.remove("tep_workspace") else edit.putString("tep_workspace",restored.workspace)
                 val settingsSaved=edit.commit()
@@ -2715,8 +2723,10 @@ class MainActivity : Activity() {
     }
     private fun chooseLanguage(key: String, title: Int) {
         val codes=Labels.names.keys.toList()
-        AlertDialog.Builder(this).setTitle(t(title)).setSingleChoiceItems(Labels.names.values.toTypedArray(),codes.indexOf(prefs.getString(key,"en"))) { d,index ->
-            prefs.edit().putString(key,codes[index]).apply(); if(key=="ui_language") language=codes[index]; d.dismiss(); render()
+        val current=if(key=="document_language")defaultDocumentLanguage() else language
+        AlertDialog.Builder(this).setTitle(t(title)).setSingleChoiceItems(Labels.names.values.toTypedArray(),codes.indexOf(current).coerceAtLeast(0)) { d,index ->
+            if(!prefs.edit().putString(key,codes[index]).commit()){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return@setSingleChoiceItems}
+            if(key=="ui_language") language=codes[index]; d.dismiss(); render()
         }.setNegativeButton(t(14),null).show()
     }
 }
