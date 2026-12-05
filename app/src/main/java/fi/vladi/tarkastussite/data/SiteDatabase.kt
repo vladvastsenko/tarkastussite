@@ -72,8 +72,25 @@ data class EstimateLine(@PrimaryKey val id: String = newId(), val estimateId: St
     val quantity: String, val unit: String, val costPerUnit: String, val markupPercent: String, val vatPercent: String,
     val createdAt: String = now(), val modifiedAt: String = createdAt)
 
+@Entity(tableName = "change_orders", foreignKeys = [ForeignKey(entity = Estimate::class, parentColumns = ["id"], childColumns = ["estimateId"], onDelete = ForeignKey.RESTRICT)], indices = [Index("estimateId")])
+data class ChangeOrder(@PrimaryKey val id: String = newId(), val estimateId: String, val title: String, val description: String,
+    val kind: String, val date: String, val net: String, val vatPercent: String, val currency: String,
+    val status: String = "draft", val decisionDate: String? = null, val decidedBy: String = "", val decisionReference: String = "",
+    val createdAt: String = now(), val modifiedAt: String = createdAt)
+
 @Dao
 interface SiteDao {
+    @Query("SELECT * FROM change_orders ORDER BY date DESC, createdAt DESC, id") fun changes(): List<ChangeOrder>
+    @Insert(onConflict = OnConflictStrategy.ABORT) fun insertChange(value: ChangeOrder)
+    @Update fun updateChange(value: ChangeOrder): Int
+    @Transaction fun saveChange(value: ChangeOrder, existing: Boolean) {
+        val estimate=requireNotNull(estimates().find { it.id==value.estimateId })
+        require(estimate.currency==value.currency)
+        val old=changes().find { it.id==value.id }
+        require(existing==(old!=null))
+        require(fi.vladi.tarkastussite.ChangeRules.valid(value) && fi.vladi.tarkastussite.ChangeRules.transition(old,value))
+        if(existing) check(updateChange(value)==1) else insertChange(value)
+    }
     @Query("SELECT * FROM estimates ORDER BY date DESC, createdAt DESC, id") fun estimates(): List<Estimate>
     @Query("SELECT * FROM estimate_lines ORDER BY createdAt, id") fun estimateLines(): List<EstimateLine>
     @Insert(onConflict = OnConflictStrategy.ABORT) fun insertEstimate(value: Estimate)
@@ -86,7 +103,8 @@ interface SiteDao {
         val old=estimates().find { it.id==value.id }
         if(existing) {
             require(old!=null)
-            require(old.currency==value.currency || estimateLines().none { it.estimateId==value.id })
+            require(old.currency==value.currency || (estimateLines().none { it.estimateId==value.id } && changes().none { it.estimateId==value.id }))
+            require(old.projectId==value.projectId || changes().none { it.estimateId==value.id })
             check(updateEstimate(value)==1)
         } else insertEstimate(value)
     }
@@ -134,7 +152,7 @@ interface SiteDao {
     @Update fun updateProject(value: Project): Int
     @Update fun updateDiary(value: DiaryEntry): Int
 }
-@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class, Worker::class, WorkShift::class, SiteTask::class, TaskDependency::class, Estimate::class, EstimateLine::class], version = 7, exportSchema = true)
+@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class, Worker::class, WorkShift::class, SiteTask::class, TaskDependency::class, Estimate::class, EstimateLine::class, ChangeOrder::class], version = 8, exportSchema = true)
 abstract class SiteDatabase : RoomDatabase() {
     abstract fun dao(): SiteDao
     companion object {
@@ -186,9 +204,15 @@ abstract class SiteDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_estimate_lines_estimateId ON estimate_lines(estimateId)")
             }
         }
+        internal val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS change_orders (id TEXT NOT NULL PRIMARY KEY, estimateId TEXT NOT NULL, title TEXT NOT NULL, description TEXT NOT NULL, kind TEXT NOT NULL, date TEXT NOT NULL, net TEXT NOT NULL, vatPercent TEXT NOT NULL, currency TEXT NOT NULL, status TEXT NOT NULL, decisionDate TEXT, decidedBy TEXT NOT NULL, decisionReference TEXT NOT NULL, createdAt TEXT NOT NULL, modifiedAt TEXT NOT NULL, FOREIGN KEY(estimateId) REFERENCES estimates(id) ON UPDATE NO ACTION ON DELETE RESTRICT)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_change_orders_estimateId ON change_orders(estimateId)")
+            }
+        }
         @Volatile private var instance: SiteDatabase? = null
         fun get(context: Context): SiteDatabase = instance ?: synchronized(this) {
-            instance ?: Room.databaseBuilder(context.applicationContext, SiteDatabase::class.java, "site.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).build().also { instance = it }
+            instance ?: Room.databaseBuilder(context.applicationContext, SiteDatabase::class.java, "site.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8).build().also { instance = it }
         }
     }
 }

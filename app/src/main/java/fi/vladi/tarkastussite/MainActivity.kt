@@ -46,6 +46,8 @@ class MainActivity : Activity() {
     private var estimates = emptyList<Estimate>()
     private var estimateLines = emptyList<EstimateLine>()
     private var selectedEstimateId: String? = null
+    private var changes = emptyList<ChangeOrder>()
+    private var changeEstimateId: String? = null
     private var ready = false
     private var busy = false
     private var savingDialog: AlertDialog? = null
@@ -71,6 +73,7 @@ class MainActivity : Activity() {
         taskProjectId = state?.getString("taskProjectId")
         taskStatus = state?.getString("taskStatus")
         selectedEstimateId=state?.getString("selectedEstimateId")
+        changeEstimateId=state?.getString("changeEstimateId")
         dao = SiteDatabase.get(this).dao()
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(241,245,243)) }
         root.setOnApplyWindowInsetsListener { view, insets ->
@@ -83,19 +86,19 @@ class MainActivity : Activity() {
         render()
         refresh()
     }
-    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); super.onSaveInstanceState(outState) }
+    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); super.onSaveInstanceState(outState) }
     override fun onDestroy() { worker.shutdown(); super.onDestroy() }
     private fun refresh(write: (() -> Unit)? = null) {
         if (busy) return
         busy = true
         worker.execute {
-            val result = runCatching { write?.invoke(); Triple(Triple(dao.clients(), dao.projects(), dao.diary()), dao.photos(), Triple(dao.workers(), dao.shifts(), Triple(dao.tasks(),dao.dependencies(),Pair(dao.estimates(),dao.estimateLines())))) }
+            val result = runCatching { write?.invoke(); Triple(Triple(dao.clients(), dao.projects(), dao.diary()), dao.photos(), Triple(dao.workers(), dao.shifts(), Triple(dao.tasks(),dao.dependencies(),Triple(dao.estimates(),dao.estimateLines(),dao.changes())))) }
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 busy = false
                 result.onSuccess { (records,images,time) ->
                     val (c,p,d)=records
-                    clients=c; projects=p; diary=d; photos=images; workers=time.first; shifts=time.second; tasks=time.third.first; taskDependencies=time.third.second; estimates=time.third.third.first; estimateLines=time.third.third.second; ready=true
+                    clients=c; projects=p; diary=d; photos=images; workers=time.first; shifts=time.second; tasks=time.third.first; taskDependencies=time.third.second; estimates=time.third.third.first; estimateLines=time.third.third.second; changes=time.third.third.third; ready=true
                     savingDialog?.dismiss()
                 }.onFailure {
                     savingDialog?.let { dialog ->
@@ -115,7 +118,7 @@ class MainActivity : Activity() {
         root.removeAllViews()
         root.addView(label("Tarkastus Site", 26f).apply { setTypeface(null, Typeface.BOLD) })
         val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val sections=listOf(0 to 0,1 to 1,2 to 2,4 to 42,5 to 63,6 to 86,3 to 3)
+        val sections=listOf(0 to 0,1 to 1,2 to 2,4 to 42,5 to 63,6 to 86,7 to 110,3 to 3)
         val navScroll=HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled=false }
         sections.forEach { (id,key) -> nav.addView(button(t(key)) { screen=id; render() }) }
         navScroll.addView(nav)
@@ -133,6 +136,7 @@ class MainActivity : Activity() {
             4 -> timeScreen()
             5 -> taskScreen()
             6 -> estimateScreen()
+            7 -> changeScreen()
         }
     }
     private fun card(title: String, subtitle: String, action: () -> Unit) {
@@ -291,7 +295,7 @@ class MainActivity : Activity() {
         if(requestCode==102) {
             val name=pendingPdf; pendingPdf=null
             val uri=data?.data
-            if(name!=null && name.matches(Regex("(diary|time|estimate|offer)-[a-f0-9-]+[.](pdf|xlsx)"))) {
+            if(name!=null && name.matches(Regex("(diary|time|estimate|offer|change)-[a-f0-9-]+[.](pdf|xlsx)"))) {
                 val file=File(cacheDir,name)
                 if(resultCode==RESULT_OK && uri!=null) {
                     busy=true
@@ -626,6 +630,7 @@ class MainActivity : Activity() {
         body.addView(label(selected.title,22f))
         body.addView(button(t(87)) { estimateDialog(selected) })
         body.addView(button(t(88)) { estimateLineDialog(selected,null) })
+        body.addView(button(t(110)) { changeEstimateId=selected.id; screen=7; render() })
         val lines=estimateLines.filter { it.estimateId==selected.id }
         val sum=EstimateMath.total(lines,selected.currency)
         fun amount(value:java.math.BigDecimal)=EstimateMath.money(value,selected.currency)
@@ -648,7 +653,8 @@ class MainActivity : Activity() {
         val f=form(); val p=spinner(f,1,projects.map { it.name+" · "+it.street },projects.indexOfFirst { it.id==old?.projectId })
         val name=field(f,7,old?.title.orEmpty())
         val currency=spinner(f,106,EstimateMath.currencies,EstimateMath.currencies.indexOf(old?.currency ?: "EUR"))
-        if(old!=null && estimateLines.any{it.estimateId==old.id}) currency.isEnabled=false
+        if(old!=null && (estimateLines.any{it.estimateId==old.id} || changes.any{it.estimateId==old.id})) currency.isEnabled=false
+        if(old!=null && changes.any{it.estimateId==old.id}) p.isEnabled=false
         val date=field(f,12,old?.date ?: LocalDate.now().toString())
         val valid=field(f,107,old?.validUntil.orEmpty())
         val terms=field(f,108,old?.terms.orEmpty(),true)
@@ -704,6 +710,92 @@ class MainActivity : Activity() {
         busy=true
         worker.execute {
             val result=runCatching { EstimatePdf.write(file,EstimateDocument.create(estimate,lines,project,client,lang,offer)) }
+            runOnUiThread {
+                busy=false
+                if(isDestroyed || isFinishing) { file.delete(); return@runOnUiThread }
+                if(result.isSuccess) previewPdf(file) else { file.delete(); Toast.makeText(this,t(18),Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+    private fun changeScreen() {
+        body.addView(label(t(110),22f))
+        val estimate=estimates.find { it.id==changeEstimateId }
+        if(estimate==null) {
+            if(estimates.isEmpty()) body.addView(label(t(15)))
+            estimates.forEach { e -> card(e.title,projects.find{it.id==e.projectId}?.name.orEmpty()) { changeEstimateId=e.id; render() } }
+            return
+        }
+        body.addView(button("‹ "+t(86)) { changeEstimateId=null; render() })
+        body.addView(label(estimate.title,20f))
+        val baseline=EstimateMath.total(estimateLines.filter{it.estimateId==estimate.id},estimate.currency)
+        val approved=ChangeRules.total(changes,estimate.id,estimate.currency,"approved")
+        val proposed=ChangeRules.total(changes,estimate.id,estimate.currency,"proposed")
+        fun money(v:java.math.BigDecimal)=EstimateMath.money(v,estimate.currency)
+        body.addView(label(t(123)+": "+money(baseline.gross)))
+        body.addView(label(t(124)+": "+money(approved.gross)))
+        body.addView(label(t(125)+": "+money(proposed.gross)))
+        body.addView(label(t(126)+": "+money(baseline.gross+approved.gross),20f))
+        body.addView(button(t(111)) { changeDialog(estimate,null) })
+        val shown=changes.filter{it.estimateId==estimate.id}
+        if(shown.isEmpty()) body.addView(label(t(15)))
+        shown.forEach { value ->
+            val a=requireNotNull(ChangeRules.amount(value))
+            card(value.title,listOf(t(112+ChangeRules.kinds.indexOf(value.kind)),t(114+ChangeRules.statuses.indexOf(value.status)),value.date,money(a.gross),value.description,value.decidedBy,value.decisionReference).filter{it.isNotBlank()}.joinToString("\n")) {
+                if(ChangeRules.next(value).isNotEmpty()) changeDialog(estimate,value) else exportChange(estimate,value)
+            }
+            body.addView(button("PDF") { exportChange(estimate,value) })
+        }
+    }
+    private fun changeDialog(estimate:Estimate,old:ChangeOrder?) {
+        val allowed=ChangeRules.next(old)
+        if(allowed.isEmpty()) return
+        val f=form()
+        val title=field(f,7,old?.title.orEmpty())
+        val description=field(f,118,old?.description.orEmpty(),true)
+        val kind=spinner(f,109,ChangeRules.kinds.indices.map { t(112+it) },ChangeRules.kinds.indexOf(old?.kind ?: "extra"))
+        val date=field(f,12,old?.date ?: LocalDate.now().toString())
+        val net=field(f,119,old?.net.orEmpty())
+        val vat=field(f,98,old?.vatPercent.orEmpty())
+        val status=spinner(f,65,allowed.map { t(114+ChangeRules.statuses.indexOf(it)) },0)
+        val decision=field(f,120,old?.decisionDate.orEmpty())
+        val person=field(f,121,old?.decidedBy.orEmpty())
+        val reference=field(f,122,old?.decisionReference.orEmpty(),true)
+        if(old?.status=="proposed") { listOf(title,description,kind,date,net,vat).forEach { it.isEnabled=false } }
+        fun candidate():ChangeOrder? {
+            val price=ChangeRules.signed(net.text.toString())?.toPlainString() ?: return null
+            val rate=EstimateMath.decimal(vat.text.toString())?.toPlainString() ?: return null
+            val st=allowed.getOrNull(status.selectedItemPosition) ?: return null
+            val k=ChangeRules.kinds.getOrNull(kind.selectedItemPosition) ?: return null
+            val n=title.text.toString().trim(); val d=description.text.toString().trim(); val day=date.text.toString().trim()
+            val final=st in listOf("approved","rejected")
+            return (old ?: ChangeOrder(estimateId=estimate.id,title=n,description=d,kind=k,date=day,net=price,vatPercent=rate,currency=estimate.currency)).copy(
+                title=n,description=d,kind=k,date=day,net=price,vatPercent=rate,status=st,
+                decisionDate=if(final) decision.text.toString().trim().ifBlank { null } else null,
+                decidedBy=if(final) person.text.toString().trim() else "",decisionReference=if(final) reference.text.toString().trim() else "",modifiedAt=Instant.now().toString())
+        }
+        val sum=label("—",18f); f.addView(sum)
+        fun update() { sum.text=candidate()?.let(ChangeRules::amount)?.let { t(101)+": "+EstimateMath.money(it.gross,estimate.currency) } ?: "—" }
+        val watcher=object:android.text.TextWatcher {
+            override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
+            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) { update() }
+            override fun afterTextChanged(s:android.text.Editable?) {}
+        }
+        listOf(net,vat).forEach { it.addTextChangedListener(watcher) }
+        sum.post { update() }
+        dialog(111,f) {
+            val value=candidate()
+            if(value==null || !ChangeRules.valid(value) || !ChangeRules.transition(old,value)) invalid()
+            else { refresh { dao.saveChange(value,old!=null) }; true }
+        }
+    }
+    private fun exportChange(estimate:Estimate,value:ChangeOrder) {
+        val project=projects.find { it.id==estimate.projectId } ?: return
+        val client=clients.find { it.id==project.clientId }
+        val lang=prefs.getString("document_language","en") ?: "en"
+        val file=File(cacheDir,"change-"+java.util.UUID.randomUUID()+".pdf")
+        busy=true
+        worker.execute {
+            val result=runCatching { EstimatePdf.write(file,ChangeDocument.create(estimate,value,project,client,lang)) }
             runOnUiThread {
                 busy=false
                 if(isDestroyed || isFinishing) { file.delete(); return@runOnUiThread }
