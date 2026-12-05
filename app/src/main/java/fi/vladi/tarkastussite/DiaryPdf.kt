@@ -11,21 +11,23 @@ import java.io.File
 internal object DiaryPdf {
     fun write(file: File, project: Project, client: Client?, records: List<DiaryEntry>, language: String, dao: SiteDao, profile:PdfProfile=PdfProfile()) {
         require(records.isNotEmpty() && records.all { it.projectId==project.id })
+        fun render(document:PdfDocument?,total:Int):Int {
         val budget=PdfBudget()
-        val document=PdfDocument()
         val paint=TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.rgb(24,43,39); textSize=12f }
         val title=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.rgb(35,101,93); textSize=17f; typeface=Typeface.DEFAULT_BOLD }
         val footer=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.DKGRAY; textSize=10f }
         var pageNumber=0
         var page: PdfDocument.Page?=null
         var y=0f
+        var active=false
         val pageBitmaps=mutableListOf<Bitmap>()
         fun t(key:Int)=Labels.text(language,key)
-        fun finish() { page?.let { document.finishPage(it) }; page=null; pageBitmaps.forEach { it.recycle() }; pageBitmaps.clear() }
+        fun finish() { page?.let { document?.finishPage(it) }; page=null; active=false; pageBitmaps.forEach { it.recycle() }; pageBitmaps.clear() }
         fun start() {
             finish(); budget.page(); pageNumber++
-            page=document.startPage(PdfDocument.PageInfo.Builder(595,842,pageNumber).create())
-            y=profile.start(page!!.canvas,pageNumber)
+            page=document?.startPage(PdfDocument.PageInfo.Builder(595,842,pageNumber).create())
+            active=true
+            y=profile.start(page?.canvas,pageNumber,total)
         }
         fun text(value:String) {
             budget.text(value)
@@ -33,14 +35,13 @@ internal object DiaryPdf {
             val layout=StaticLayout.Builder.obtain(value,0,value.length,paint,523).setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(false).build()
             var line=0
             while(line<layout.lineCount) {
-                if(page==null) start()
+                if(!active) start()
                 val top=layout.getLineTop(line)
                 var end=line
                 while(end<layout.lineCount && y+layout.getLineBottom(end)-top<=profile.bodyBottom) end++
                 if(end==line) { start(); continue }
                 val height=(layout.getLineBottom(end-1)-top).toFloat()
-                val canvas=page!!.canvas
-                canvas.save(); canvas.clipRect(36f,y,559f,y+height); canvas.translate(36f,y-top); layout.draw(canvas); canvas.restore()
+                page?.canvas?.let{canvas->canvas.save(); canvas.clipRect(36f,y,559f,y+height); canvas.translate(36f,y-top); layout.draw(canvas); canvas.restore()}
                 y+=height+5f; line=end
                 if(line<layout.lineCount) start()
             }
@@ -64,16 +65,29 @@ internal object DiaryPdf {
                         val h=bitmap.height*scale
                         if(y+h+35>profile.bodyBottom) start()
                         text(t(32)+" "+(i+1))
-                        pageBitmaps.add(bitmap)
-                        val w=bitmap.width*scale
-                        page!!.canvas.drawBitmap(bitmap,null,RectF(36f,y,36f+w,y+h),Paint(Paint.FILTER_BITMAP_FLAG))
+                        page?.canvas?.let{canvas->
+                            pageBitmaps.add(bitmap)
+                            val w=bitmap.width*scale
+                            canvas.drawBitmap(bitmap,null,RectF(36f,y,36f+w,y+h),Paint(Paint.FILTER_BITMAP_FLAG))
+                        }
                         y+=h+12
                     } finally { if(bitmap !in pageBitmaps) bitmap.recycle() }
                 }
             }
             page?.let { profile.sign(it.canvas) }
             finish()
-            file.outputStream().use { document.writeTo(it); it.fd.sync() }
-        } catch(e:Throwable){file.delete();throw e} finally { try{finish()}finally{document.close()} }
+            return pageNumber
+        } finally { finish() }
+        }
+        try {
+            // First pass only computes page breaks; the final pass writes vector text and images.
+            val total=render(null,0)
+            require(total>0)
+            val document=PdfDocument()
+            try {
+                check(render(document,total)==total){"PDF page count changed"}
+                file.outputStream().use { document.writeTo(it); it.fd.sync() }
+            } finally {document.close()}
+        } catch(e:Throwable){file.delete();throw e}
     }
 }
