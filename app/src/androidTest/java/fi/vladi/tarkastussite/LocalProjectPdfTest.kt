@@ -19,13 +19,14 @@ import org.junit.runner.RunWith
 class LocalProjectPdfTest {
     private fun pdf(label:String):ByteArray {
         val out=ByteArrayOutputStream()
-        PdfDocument().use{doc->
+        val doc=PdfDocument()
+        try{
             val page=doc.startPage(PdfDocument.PageInfo.Builder(210,297,1).create())
             page.canvas.drawColor(Color.WHITE)
             page.canvas.drawText(label,20f,20f,Paint())
             doc.finishPage(page)
             doc.writeTo(out)
-        }
+        }finally{doc.close()}
         return out.toByteArray()
     }
 
