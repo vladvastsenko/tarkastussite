@@ -96,6 +96,11 @@ class MainActivity : Activity() {
     private var handoverPhotos=emptyList<HandoverPhotoInfo>()
     private var pendingHandoverDefect:String?=null
     private var pendingHandoverPhase:String?=null
+    private var markupDraftName:String?=null
+    private var markupKind:String?=null
+    private var markupId:String?=null
+    private var markupView:PhotoMarkupView?=null
+    private var restoreMarkup=false
     private var ready = false
     private var busy = false
     private var savingDialog: AlertDialog? = null
@@ -155,6 +160,10 @@ class MainActivity : Activity() {
         pendingWarrantyPhase=state?.getString("pendingWarrantyPhase")
         pendingHandoverDefect=state?.getString("pendingHandoverDefect")
         pendingHandoverPhase=state?.getString("pendingHandoverPhase")
+        markupDraftName=state?.getString("markupDraftName")
+        markupKind=state?.getString("markupKind")
+        markupId=state?.getString("markupId")
+        restoreMarkup=markupDraftName!=null && markupKind!=null && markupId!=null
         dao = SiteDatabase.get(this).dao()
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(241,245,243)) }
         root.setOnApplyWindowInsetsListener { view, insets ->
@@ -167,7 +176,11 @@ class MainActivity : Activity() {
         render()
         refresh()
     }
-    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("welcomeSkip",welcomeSkip); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); outState.putString("selectedHandoverId",selectedHandoverId); outState.putString("handoverProjectId",handoverProjectId); outState.putString("selectedWarrantyId",selectedWarrantyId); outState.putString("warrantyProjectId",warrantyProjectId); outState.putString("pendingWarrantyEvent",pendingWarrantyEvent); outState.putString("pendingWarrantyPhase",pendingWarrantyPhase); outState.putString("bundleProjectId",bundleProjectId);outState.putBoolean("bundleInternal",bundleInternal);outState.putStringArrayList("bundleSelection",ArrayList(bundleSelection)); outState.putString("pendingWorkspaceProject",pendingWorkspaceProject);outState.putString("pendingWorkspaceKind",pendingWorkspaceKind);outState.putString("pendingWorkspaceTitle",pendingWorkspaceTitle); outState.putString("homeProjectId",homeProjectId);outState.putString("estimateProjectId",estimateProjectId); outState.putString("pendingCameraName",pendingCameraName);outState.putInt("pendingCameraTarget",pendingCameraTarget);outState.putString("pendingHandoverDefect",pendingHandoverDefect);outState.putString("pendingHandoverPhase",pendingHandoverPhase);super.onSaveInstanceState(outState) }
+    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("welcomeSkip",welcomeSkip); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); outState.putString("selectedHandoverId",selectedHandoverId); outState.putString("handoverProjectId",handoverProjectId); outState.putString("selectedWarrantyId",selectedWarrantyId); outState.putString("warrantyProjectId",warrantyProjectId); outState.putString("pendingWarrantyEvent",pendingWarrantyEvent); outState.putString("pendingWarrantyPhase",pendingWarrantyPhase); outState.putString("bundleProjectId",bundleProjectId);outState.putBoolean("bundleInternal",bundleInternal);outState.putStringArrayList("bundleSelection",ArrayList(bundleSelection)); outState.putString("pendingWorkspaceProject",pendingWorkspaceProject);outState.putString("pendingWorkspaceKind",pendingWorkspaceKind);outState.putString("pendingWorkspaceTitle",pendingWorkspaceTitle); outState.putString("homeProjectId",homeProjectId);outState.putString("estimateProjectId",estimateProjectId); outState.putString("pendingCameraName",pendingCameraName);outState.putInt("pendingCameraTarget",pendingCameraTarget);outState.putString("pendingHandoverDefect",pendingHandoverDefect);outState.putString("pendingHandoverPhase",pendingHandoverPhase);markupView?.let{view->
+            val name=markupDraftName ?: PhotoDraft.newName().also{markupDraftName=it}
+            if(runCatching{PhotoDraft.write(cacheDir,name,view.values())}.isFailure)Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
+        }
+        outState.putString("markupDraftName",markupDraftName);outState.putString("markupKind",markupKind);outState.putString("markupId",markupId);super.onSaveInstanceState(outState) }
     override fun onDestroy() { worker.shutdown(); super.onDestroy() }
     private fun refresh(write: (() -> Unit)? = null) {
         if (busy) return
@@ -220,6 +233,11 @@ class MainActivity : Activity() {
                 }
                 savingDialog = null
                 render()
+                if(restoreMarkup && ready && !busy){
+                    restoreMarkup=false
+                    val kind=markupKind;val id=markupId
+                    if(kind!=null && id!=null)editPhoto(kind,id,markupDraftName)
+                }
             }
         }
     }
@@ -618,23 +636,30 @@ class MainActivity : Activity() {
             } else showPhoto(existing[index-1])
         }.setNegativeButton(t(14),null).show()
     }
-    private fun editPhoto(kind:String,id:String) {
+    private fun clearMarkupDraft(){
+        markupDraftName?.let{PhotoDraft.delete(cacheDir,it)}
+        markupDraftName=null;markupKind=null;markupId=null;markupView=null
+    }
+    private fun editPhoto(kind:String,id:String,draftName:String?=null) {
         if(busy)return
         busy=true
         worker.execute{
             val result=runCatching{
                 val bytes=PhotoMarkupRenderer.original(dao,kind,id)
-                val marks=dao.photoMarkup(kind,id)?.let{PhotoMarks.decode(it.marks)}.orEmpty()
-                requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size)) to marks
+                val saved=dao.photoMarkup(kind,id)?.let{PhotoMarks.decode(it.marks)}.orEmpty()
+                val marks=if(draftName==null)saved else PhotoDraft.read(cacheDir,draftName)
+                Triple(requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size)),marks,saved)
             }
             runOnUiThread{
                 busy=false
                 if(isDestroyed || isFinishing){result.getOrNull()?.first?.recycle();return@runOnUiThread}
-                result.onSuccess{(bitmap,marks)->
+                result.onSuccess{(bitmap,marks,saved)->
+                    markupDraftName=draftName ?: PhotoDraft.newName();markupKind=kind;markupId=id
                     val f=form()
-                    val tools=PhotoMarks.tools+listOf("pan")
-                    val tool=spinner(f,288,listOf(t(289),t(290),t(291),t(292),t(293),t(294),t(295)),0)
+                    val tools=PhotoMarks.tools+listOf("pan","select")
+                    val tool=spinner(f,288,listOf(t(289),t(290),t(291),t(292),t(293),t(294),t(295),t(302)),0)
                     val view=PhotoMarkupView(this,bitmap,marks)
+                    markupView=view
                     view.contentDescription=t(287)
                     view.onRejected={Toast.makeText(this,t(17),Toast.LENGTH_SHORT).show()}
                     tool.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
@@ -650,20 +675,40 @@ class MainActivity : Activity() {
                     }
                     f.addView(label(t(296),14f));f.addView(colors)
                     f.addView(label(t(297),14f))
-                    f.addView(SeekBar(this).apply{max=18;progress=3;setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+                    val widthBar=SeekBar(this).apply{max=18;progress=3;setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
                         override fun onProgressChanged(bar:SeekBar?,p:Int,user:Boolean){view.lineWidth=0.002f+p*0.002f}
                         override fun onStartTrackingTouch(bar:SeekBar?){};override fun onStopTrackingTouch(bar:SeekBar?){}
-                    })})
+                    })}
+                    f.addView(widthBar)
                     val text=field(f,294,"").apply{filters=arrayOf(android.text.InputFilter.LengthFilter(120))}
                     text.addTextChangedListener(object:android.text.TextWatcher{
                         override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
                         override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){view.caption=s?.toString().orEmpty()}
                         override fun afterTextChanged(s:android.text.Editable?){}
                     })
-                    f.addView(label(t(298),14f));f.addView(SeekBar(this).apply{max=6;setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
-                        override fun onProgressChanged(bar:SeekBar?,p:Int,user:Boolean){view.setZoom(1f+p*0.5f)}
+                    f.addView(label(t(298),14f))
+                    val zoomBar=SeekBar(this).apply{max=60;setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+                        override fun onProgressChanged(bar:SeekBar?,p:Int,user:Boolean){if(user)view.setZoom(1f+p*0.05f)}
                         override fun onStartTrackingTouch(bar:SeekBar?){};override fun onStopTrackingTouch(bar:SeekBar?){}
-                    })})
+                    })}
+                    f.addView(zoomBar);view.onZoom={zoomBar.progress=((it-1f)*20).toInt().coerceIn(0,60)}
+                    val selectedLabel=label(t(303),14f)
+                    val editRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+                    val apply=button(t(304)){view.updateSelected(view.color,view.lineWidth,text.text.toString())}
+                    val remove=button(t(34)){view.deleteSelected()}
+                    apply.isEnabled=false;remove.isEnabled=false
+                    editRow.addView(apply,LinearLayout.LayoutParams(0,-2,1f));editRow.addView(remove,LinearLayout.LayoutParams(0,-2,1f))
+                    view.onSelection={m->
+                        apply.isEnabled=m!=null;remove.isEnabled=m!=null
+                        selectedLabel.text=if(m==null)t(303)else t(302)+" · "+t(289+PhotoMarks.tools.indexOf(m.tool))
+                        if(m!=null){view.color=m.color;view.lineWidth=m.width;widthBar.progress=((m.width-0.002f)/0.002f).toInt().coerceIn(0,18);text.setText(m.text)}
+                    }
+                    f.addView(selectedLabel);f.addView(editRow)
+                    f.addView(button(t(302)){
+                        val rows=view.values()
+                        if(rows.isEmpty()){Toast.makeText(this,t(15),Toast.LENGTH_SHORT).show();return@button}
+                        AlertDialog.Builder(this).setTitle(t(302)).setItems(rows.mapIndexed{i,m->(i+1).toString()+" · "+t(289+PhotoMarks.tools.indexOf(m.tool))+" "+m.text}.toTypedArray()){_,i->tool.setSelection(7);view.select(i)}.show()
+                    })
                     val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
                     actions.addView(button(t(299)){view.undo()},LinearLayout.LayoutParams(0,-2,1f))
                     actions.addView(button(t(300)){view.redo()},LinearLayout.LayoutParams(0,-2,1f))
@@ -672,15 +717,32 @@ class MainActivity : Activity() {
                     f.addView(label(t(301),14f))
                     val dlg=AlertDialog.Builder(this).setTitle(t(287)).setView(ScrollView(this).apply{addView(f)})
                         .setNegativeButton(t(14),null).setPositiveButton(t(13),null).create()
-                    dlg.setOnDismissListener{bitmap.recycle()}
+                    dlg.setCancelable(false);dlg.setCanceledOnTouchOutside(false)
+                    dlg.setOnDismissListener{if(markupView===view)markupView=null;bitmap.recycle()}
                     dlg.show()
+                    dlg.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener{
+                        fun discard(){clearMarkupDraft();dlg.dismiss()}
+                        if(view.values()==saved)discard()
+                        else AlertDialog.Builder(this).setTitle(t(305)).setMessage(t(306)).setNegativeButton(t(14),null).setPositiveButton(t(305)){_,_->discard()}.show()
+                    }
                     dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+                        if(busy)return@setOnClickListener
                         val data=runCatching{PhotoMarks.encode(view.values())}.getOrElse{invalid();return@setOnClickListener}
-                        dlg.dismiss()
-                        refresh{dao.savePhotoMarkup(kind,id,data)}
+                        val name=requireNotNull(markupDraftName)
+                        if(runCatching{PhotoDraft.write(cacheDir,name,view.values())}.isFailure){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return@setOnClickListener}
+                        busy=true;dlg.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled=false;dlg.getButton(AlertDialog.BUTTON_NEGATIVE).isEnabled=false
+                        worker.execute{
+                            val write=runCatching{dao.savePhotoMarkup(kind,id,data)}
+                            runOnUiThread{
+                                busy=false
+                                if(isDestroyed || isFinishing)return@runOnUiThread
+                                if(write.isSuccess){clearMarkupDraft();dlg.dismiss();refresh()}
+                                else{dlg.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled=true;dlg.getButton(AlertDialog.BUTTON_NEGATIVE).isEnabled=true;Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+                            }
+                        }
                     }
                     if(resources.configuration.screenWidthDp>=600)dlg.window?.setLayout(dp(minOf(resources.configuration.screenWidthDp-24,800)),-1)
-                }.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+                }.onFailure{clearMarkupDraft();Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
             }
         }
     }

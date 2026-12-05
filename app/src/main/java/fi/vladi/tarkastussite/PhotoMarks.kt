@@ -40,15 +40,27 @@ internal object PhotoMarks {
                 .also{require(valid(it))}
         }
     }
+    fun moved(mark:Mark,dx:Float,dy:Float):Mark {
+        require(dx.isFinite() && dy.isFinite())
+        val x=dx.coerceIn(-mark.points.minOf{it.x},1f-mark.points.maxOf{it.x})
+        val y=dy.coerceIn(-mark.points.minOf{it.y},1f-mark.points.maxOf{it.y})
+        return mark.copy(points=mark.points.map{Point((it.x+x).coerceIn(0f,1f),(it.y+y).coerceIn(0f,1f))})
+    }
     class History(initial:List<Mark>){
-        private val past=initial.toMutableList()
-        private val future=mutableListOf<Mark>()
-        fun values():List<Mark> = past.toList()
-        fun add(m:Mark):Boolean {
-            if(past.size>=128 || !valid(m) || runCatching{encode(past+listOf(m))}.isFailure)return false
-            past.add(m);future.clear();return true
+        private var current=initial.toList()
+        private val past=mutableListOf<List<Mark>>()
+        private val future=mutableListOf<List<Mark>>()
+        fun values():List<Mark> = current
+        private fun change(next:List<Mark>):Boolean{
+            if(runCatching{encode(next)}.isFailure)return false
+            if(next==current)return true
+            past.add(current);if(past.size>40)past.removeAt(0)
+            current=next;future.clear();return true
         }
-        fun undo(){if(past.isNotEmpty())future.add(past.removeAt(past.lastIndex))}
-        fun redo(){if(future.isNotEmpty())past.add(future.removeAt(future.lastIndex))}
+        fun add(m:Mark)=change(current+listOf(m))
+        fun remove(index:Int):Boolean=if(index in current.indices)change(current.filterIndexed{i,_->i!=index})else false
+        fun replace(index:Int,m:Mark):Boolean=if(index in current.indices)change(current.mapIndexed{i,v->if(i==index)m else v})else false
+        fun undo(){if(past.isNotEmpty()){future.add(current);current=past.removeAt(past.lastIndex)}}
+        fun redo(){if(future.isNotEmpty()){past.add(current);current=future.removeAt(future.lastIndex)}}
     }
 }
