@@ -52,7 +52,7 @@ internal object SiteBackup {
             }
         }}
     private fun workspace(db:SupportSQLiteDatabase):Set<String> =
-        db.query("SELECT workspaceId FROM tep_roots UNION SELECT workspaceId FROM tep_revisions UNION SELECT workspaceId FROM workspace_documents").use{c->buildSet{while(c.moveToNext())add(c.getString(0))}}
+        db.query("SELECT workspaceId FROM tep_roots UNION SELECT workspaceId FROM tep_revisions UNION SELECT workspaceId FROM workspace_documents WHERE workspaceId <> '${LocalProjectPdf.SCOPE}'").use{c->buildSet{while(c.moveToNext())add(c.getString(0))}}
     fun write(output:File,room:SiteDatabase,root:File,settings:Settings) {
         settings.validate()
         val stage=kotlin.io.path.createTempDirectory(output.parentFile!!.toPath(),"site-backup-").toFile()
