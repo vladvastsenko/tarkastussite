@@ -16,12 +16,15 @@ internal data class PdfProfile(
     companion object {
         const val PREFIX="pdf_profile_"
         val keys=listOf("name","position","signature","logo","header","footer")
-        fun enabled(prefs:SharedPreferences,key:String)=prefs.getBoolean(PREFIX+"show_"+key,false)
+        fun enabled(prefs:SharedPreferences,key:String):Boolean {
+            val legacyName=key=="first_name" || key=="last_name"
+            return prefs.getBoolean(PREFIX+"show_"+key,legacyName && prefs.getBoolean(PREFIX+"show_name",false))
+        }
         fun select(value:String,enabled:Boolean)=if(enabled)value.trim() else ""
         fun read(prefs:SharedPreferences,language:String):PdfProfile {
             fun value(key:String,raw:String=prefs.getString(PREFIX+key,"").orEmpty())=select(raw,enabled(prefs,key))
-            val fullName=listOf("profile_first_name","profile_last_name").map{prefs.getString(it,"").orEmpty().trim()}.filter{it.isNotBlank()}.joinToString(" ")
-            return PdfProfile(value("name",fullName),value("position"),value("header"),value("footer"),value("logo"),value("signature"),language)
+            val fullName=listOf("first_name","last_name").map{value(it,prefs.getString("profile_"+it,"").orEmpty())}.filter{it.isNotBlank()}.joinToString(" ")
+            return PdfProfile(fullName,value("position"),value("header"),value("footer"),value("logo"),value("signature"),language)
         }
     }
     private val logoBitmap by lazy { decode(logo) }
