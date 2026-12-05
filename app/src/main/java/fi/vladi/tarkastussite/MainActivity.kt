@@ -39,6 +39,9 @@ class MainActivity : Activity() {
     private var timeWorkerId: String? = null
     private var timeFrom: LocalDate? = null
     private var timeTo: LocalDate? = null
+    private var tasks = emptyList<SiteTask>()
+    private var taskProjectId: String? = null
+    private var taskStatus: String? = null
     private var ready = false
     private var busy = false
     private var savingDialog: AlertDialog? = null
@@ -61,6 +64,8 @@ class MainActivity : Activity() {
         timeWorkerId = state?.getString("timeWorkerId")
         timeFrom = state?.getString("timeFrom")?.let(LocalDate::parse)
         timeTo = state?.getString("timeTo")?.let(LocalDate::parse)
+        taskProjectId = state?.getString("taskProjectId")
+        taskStatus = state?.getString("taskStatus")
         dao = SiteDatabase.get(this).dao()
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(241,245,243)) }
         root.setOnApplyWindowInsetsListener { view, insets ->
@@ -73,19 +78,19 @@ class MainActivity : Activity() {
         render()
         refresh()
     }
-    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); super.onSaveInstanceState(outState) }
+    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); super.onSaveInstanceState(outState) }
     override fun onDestroy() { worker.shutdown(); super.onDestroy() }
     private fun refresh(write: (() -> Unit)? = null) {
         if (busy) return
         busy = true
         worker.execute {
-            val result = runCatching { write?.invoke(); Triple(Triple(dao.clients(), dao.projects(), dao.diary()), dao.photos(), Pair(dao.workers(), dao.shifts())) }
+            val result = runCatching { write?.invoke(); Triple(Triple(dao.clients(), dao.projects(), dao.diary()), dao.photos(), Triple(dao.workers(), dao.shifts(), dao.tasks())) }
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 busy = false
                 result.onSuccess { (records,images,time) ->
                     val (c,p,d)=records
-                    clients=c; projects=p; diary=d; photos=images; workers=time.first; shifts=time.second; ready=true
+                    clients=c; projects=p; diary=d; photos=images; workers=time.first; shifts=time.second; tasks=time.third; ready=true
                     savingDialog?.dismiss()
                 }.onFailure {
                     savingDialog?.let { dialog ->
@@ -105,7 +110,7 @@ class MainActivity : Activity() {
         root.removeAllViews()
         root.addView(label("Tarkastus Site", 26f).apply { setTypeface(null, Typeface.BOLD) })
         val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val sections=listOf(0 to 0,1 to 1,2 to 2,4 to 42,3 to 3)
+        val sections=listOf(0 to 0,1 to 1,2 to 2,4 to 42,5 to 63,3 to 3)
         val navScroll=HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled=false }
         sections.forEach { (id,key) -> nav.addView(button(t(key)) { screen=id; render() }) }
         navScroll.addView(nav)
@@ -121,6 +126,7 @@ class MainActivity : Activity() {
             2 -> diaryScreen()
             3 -> settings()
             4 -> timeScreen()
+            5 -> taskScreen()
         }
     }
     private fun card(title: String, subtitle: String, action: () -> Unit) {
@@ -512,6 +518,57 @@ class MainActivity : Activity() {
             val end=runCatching { if(b.isBlank()) null else LocalDate.parse(b) }
             if(start.isFailure || end.isFailure || (start.getOrNull()!=null && end.getOrNull()!=null && start.getOrNull()!!.isAfter(end.getOrNull()!!))) invalid()
             else { timeFrom=start.getOrNull(); timeTo=end.getOrNull(); render(); true }
+        }
+    }
+    private fun taskScreen() {
+        body.addView(label(t(63),22f))
+        body.addView(button(t(64)) { taskDialog(null) })
+        body.addView(button(projects.find { it.id==taskProjectId }?.name ?: t(31)) {
+            AlertDialog.Builder(this).setTitle(t(1)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()) { _,i ->
+                taskProjectId=projects.getOrNull(i-1)?.id; render()
+            }.show()
+        })
+        body.addView(button(taskStatus?.let { statusLabel(it) } ?: t(70)) {
+            AlertDialog.Builder(this).setTitle(t(65)).setItems((listOf(t(70))+TaskRules.statuses.map(::statusLabel)).toTypedArray()) { _,i ->
+                taskStatus=TaskRules.statuses.getOrNull(i-1); render()
+            }.show()
+        })
+        val shown=TaskRules.selected(tasks,taskProjectId,taskStatus)
+        val today=LocalDate.now()
+        body.addView(label(t(69)+": "+shown.count{it.status=="done"}+" / "+shown.size+" · "+t(74)+": "+shown.count{TaskRules.overdue(it,today)}))
+        if(shown.isEmpty()) body.addView(label(t(15)))
+        shown.forEach { value ->
+            val summary=listOf(projects.find{it.id==value.projectId}?.name.orEmpty(),
+                workers.find{it.id==value.workerId}?.name ?: t(71),
+                value.startDate+" – "+value.endDate,statusLabel(value.status),
+                if(TaskRules.overdue(value,today)) t(74) else "",value.notes).filter{it.isNotBlank()}.joinToString("\n")
+            card(value.title,summary) { taskDialog(value) }
+        }
+    }
+    private fun statusLabel(status:String):String=t(66+TaskRules.statuses.indexOf(status).coerceAtLeast(0))
+    private fun taskDialog(old: SiteTask?) {
+        if(projects.isEmpty()) { Toast.makeText(this,t(16),Toast.LENGTH_LONG).show(); return }
+        val f=form()
+        val p=spinner(f,1,projects.map{it.name+" · "+it.street},projects.indexOfFirst{it.id==(old?.projectId ?: taskProjectId)})
+        val title=field(f,7,old?.title.orEmpty())
+        val w=spinner(f,30,listOf(t(71))+workers.map{it.name+" · "+it.employer},workers.indexOfFirst{it.id==old?.workerId}+1)
+        val start=field(f,72,old?.startDate ?: LocalDate.now().toString()).apply { isFocusable=false; isClickable=true }
+        val end=field(f,73,old?.endDate ?: LocalDate.now().toString()).apply { isFocusable=false; isClickable=true }
+        for(input in listOf(start,end)) input.setOnClickListener {
+            val initial=runCatching{LocalDate.parse(input.text.toString())}.getOrDefault(LocalDate.now())
+            android.app.DatePickerDialog(this,{_,y,m,d->input.setText(LocalDate.of(y,m+1,d).toString())},initial.year,initial.monthValue-1,initial.dayOfMonth).show()
+        }
+        val state=spinner(f,65,TaskRules.statuses.map(::statusLabel),TaskRules.statuses.indexOf(old?.status ?: "planned"))
+        val notes=field(f,20,old?.notes.orEmpty(),true)
+        dialog(64,f) {
+            val project=projects[p.selectedItemPosition].id
+            val name=title.text.toString().trim()
+            val a=start.text.toString(); val b=end.text.toString()
+            val value=(old ?: SiteTask(projectId=project,title=name,startDate=a,endDate=b)).copy(
+                projectId=project,workerId=workers.getOrNull(w.selectedItemPosition-1)?.id,title=name,
+                startDate=a,endDate=b,status=TaskRules.statuses[state.selectedItemPosition],notes=notes.text.toString().trim(),modifiedAt=Instant.now().toString())
+            if(!TaskRules.valid(value)) invalid()
+            else { refresh { dao.saveTask(value,old!=null) }; true }
         }
     }
     private fun settings() {

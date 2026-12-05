@@ -21,3 +21,6 @@ Worker and WorkShift use stable UUIDs and retain project/worker foreign keys. Mi
 
 ## Work-time exports
 The current filtered shift selection is snapshotted for PDF and XLSX, independently of UI language. XLSX uses inline strings rather than formulas for user text and numeric Excel durations formatted [h]:mm; the total is computed from integer minutes. PDFs are generated locally and previewed. Both formats use the system create-document picker and SHA-256 readback verification. No payroll rules or DST correction. XLSX uses a minimal OOXML package, pending external Excel/LibreOffice testing.
+
+## Task planning v5
+Local task records link project and optional worker UUID, title, planned start/end, stable status keys and notes. Migration 4→5 adds a table and indexes without changing old data. Overdue is derived from the local calendar and not stored. This is basic task scheduling, not a full Finnish task plan, dependency graph or Gantt editor. Risks, materials, resources, actual dates, completion percentages and exchange/export follow later.

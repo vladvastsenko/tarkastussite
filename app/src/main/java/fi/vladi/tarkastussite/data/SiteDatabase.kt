@@ -43,8 +43,23 @@ data class WorkShift(@PrimaryKey val id: String = newId(), val workerId: String,
     val date: String, val startMinute: Int, val endMinute: Int, val overnight: Boolean, val breakMinutes: Int,
     val notes: String = "", val createdAt: String = now(), val modifiedAt: String = createdAt)
 
+@Entity(tableName = "site_tasks", foreignKeys = [
+    ForeignKey(entity = Project::class, parentColumns = ["id"], childColumns = ["projectId"], onDelete = ForeignKey.RESTRICT),
+    ForeignKey(entity = Worker::class, parentColumns = ["id"], childColumns = ["workerId"], onDelete = ForeignKey.RESTRICT)
+], indices = [Index("projectId"), Index("workerId")])
+data class SiteTask(@PrimaryKey val id: String = newId(), val projectId: String, val workerId: String? = null,
+    val title: String, val startDate: String, val endDate: String, val status: String = "planned",
+    val notes: String = "", val createdAt: String = now(), val modifiedAt: String = createdAt)
+
 @Dao
 interface SiteDao {
+    @Query("SELECT * FROM site_tasks ORDER BY startDate, endDate, id") fun tasks(): List<SiteTask>
+    @Insert(onConflict = OnConflictStrategy.ABORT) fun insertTask(value: SiteTask)
+    @Update fun updateTask(value: SiteTask): Int
+    @Transaction fun saveTask(value: SiteTask, existing: Boolean) {
+        require(fi.vladi.tarkastussite.TaskRules.valid(value))
+        if(existing) check(updateTask(value)==1) else insertTask(value)
+    }
     @Query("SELECT * FROM workers ORDER BY name, id") fun workers(): List<Worker>
     @Query("SELECT * FROM work_shifts ORDER BY date DESC, startMinute DESC, id") fun shifts(): List<WorkShift>
     @Insert(onConflict = OnConflictStrategy.ABORT) fun insertWorker(value: Worker)
@@ -70,7 +85,7 @@ interface SiteDao {
     @Update fun updateProject(value: Project): Int
     @Update fun updateDiary(value: DiaryEntry): Int
 }
-@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class, Worker::class, WorkShift::class], version = 4, exportSchema = true)
+@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class, Worker::class, WorkShift::class, SiteTask::class], version = 5, exportSchema = true)
 abstract class SiteDatabase : RoomDatabase() {
     abstract fun dao(): SiteDao
     companion object {
@@ -96,9 +111,16 @@ abstract class SiteDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_work_shifts_projectId ON work_shifts(projectId)")
             }
         }
+        internal val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS site_tasks (id TEXT NOT NULL PRIMARY KEY, projectId TEXT NOT NULL, workerId TEXT, title TEXT NOT NULL, startDate TEXT NOT NULL, endDate TEXT NOT NULL, status TEXT NOT NULL, notes TEXT NOT NULL, createdAt TEXT NOT NULL, modifiedAt TEXT NOT NULL, FOREIGN KEY(projectId) REFERENCES projects(id) ON UPDATE NO ACTION ON DELETE RESTRICT, FOREIGN KEY(workerId) REFERENCES workers(id) ON UPDATE NO ACTION ON DELETE RESTRICT)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_site_tasks_projectId ON site_tasks(projectId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_site_tasks_workerId ON site_tasks(workerId)")
+            }
+        }
         @Volatile private var instance: SiteDatabase? = null
         fun get(context: Context): SiteDatabase = instance ?: synchronized(this) {
-            instance ?: Room.databaseBuilder(context.applicationContext, SiteDatabase::class.java, "site.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
+            instance ?: Room.databaseBuilder(context.applicationContext, SiteDatabase::class.java, "site.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { instance = it }
         }
     }
 }
