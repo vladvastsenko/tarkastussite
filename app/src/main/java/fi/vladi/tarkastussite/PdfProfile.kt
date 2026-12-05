@@ -11,7 +11,7 @@ import android.util.Base64
 /** Local, opt-in snapshot; never modifies an imported PDF. */
 internal data class PdfProfile(
     val name:String="", val position:String="", val header:String="", val footer:String="",
-    val logo:String="", val signature:String="", val language:String="en"
+    val logo:String="", val signature:String="", val language:String="en", val logoLeft:Boolean=false
 ) {
     companion object {
         const val PREFIX="pdf_profile_"
@@ -24,42 +24,47 @@ internal data class PdfProfile(
         fun read(prefs:SharedPreferences,language:String):PdfProfile {
             fun value(key:String,raw:String=prefs.getString(PREFIX+key,"").orEmpty())=select(raw,enabled(prefs,key))
             val fullName=listOf("first_name","last_name").map{value(it,prefs.getString("profile_"+it,"").orEmpty())}.filter{it.isNotBlank()}.joinToString(" ")
-            return PdfProfile(fullName,value("position"),value("header"),value("footer"),value("logo"),value("signature"),language)
+            return PdfProfile(fullName,value("position"),value("header"),value("footer"),value("logo"),value("signature"),language,prefs.getString(PREFIX+"logo_side","right")=="left")
         }
     }
     private val logoBitmap by lazy { decode(logo) }
     private val signatureBitmap by lazy { decode(signature) }
-    val bodyBottom:Float get()=if(signature.isNotBlank()) 700f else 785f
+    val bodyBottom:Float get()=if(signature.isNotBlank()) 700f else 779f
     private fun decode(value:String):Bitmap? {
         if(value.isBlank())return null
         val bytes=Base64.decode(value,Base64.DEFAULT)
         return requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size))
     }
-    private fun layout(canvas:Canvas,value:String,x:Float,y:Float,width:Int,size:Float,maxLines:Int):Float {
+    private fun layout(canvas:Canvas?,value:String,x:Float,y:Float,width:Int,size:Float,maxLines:Int):Float {
         if(value.isBlank())return y
         val paint=TextPaint(Paint.ANTI_ALIAS_FLAG).apply{color=Color.DKGRAY;textSize=size}
         val layout=StaticLayout.Builder.obtain(value,0,value.length,paint,width)
             .setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(false).setMaxLines(maxLines)
             .setEllipsize(TextUtils.TruncateAt.END).build()
-        canvas.save();canvas.translate(x,y);layout.draw(canvas);canvas.restore()
+        canvas?.let{it.save();it.translate(x,y);layout.draw(it);it.restore()}
         return y+layout.height+3f
     }
-    private fun image(canvas:Canvas,bitmap:Bitmap,x:Float,y:Float,width:Float,height:Float){
+    private fun image(canvas:Canvas,bitmap:Bitmap,x:Float,y:Float,width:Float,height:Float,right:Boolean=false){
         val scale=minOf(width/bitmap.width,height/bitmap.height)
-        canvas.drawBitmap(bitmap,null,RectF(x,y,x+bitmap.width*scale,y+bitmap.height*scale),Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        val left=if(right)x+width-bitmap.width*scale else x
+        canvas.drawBitmap(bitmap,null,RectF(left,y,left+bitmap.width*scale,y+bitmap.height*scale),Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
     }
-    fun start(canvas:Canvas,number:Int):Float {
-        val title=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=Color.rgb(35,101,93);textSize=16f;typeface=Typeface.DEFAULT_BOLD}
-        val pagePaint=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=Color.DKGRAY;textSize=10f}
-        canvas.drawText("Tarkastus Site",36f,36f,title)
-        canvas.drawText(number.toString(),535f,810f,pagePaint)
-        logoBitmap?.let{image(canvas,it,425f,18f,134f,52f)}
-        var y=56f
-        y=layout(canvas,listOf(name,position).filter{it.isNotBlank()}.joinToString("\n"),36f,y,if(logoBitmap==null)523 else 380,11f,3)
-        if(logoBitmap!=null)y=maxOf(y,76f)
+    fun start(canvas:Canvas?,number:Int,total:Int=number):Float {
+        val hasLogo=logo.isNotBlank()
+        if(canvas!=null){
+            val pagePaint=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=Color.DKGRAY;textSize=10f}
+            val rule=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=Color.LTGRAY;strokeWidth=0.5f}
+            canvas.drawLine(36f,785f,559f,785f,rule)
+            canvas.drawText("$number/$total",36f,810f,pagePaint)
+            logoBitmap?.let{image(canvas,it,if(logoLeft)36f else 425f,18f,134f,52f,!logoLeft)}
+        }
+        var y=24f
+        val detailsX=if(hasLogo && logoLeft)186f else 36f
+        y=layout(canvas,listOf(name,position).filter{it.isNotBlank()}.joinToString("\n"),detailsX,y,if(hasLogo)373 else 523,11f,3)
+        if(hasLogo)y=maxOf(y,76f)
         y=layout(canvas,header,36f,y,523,10f,4)
-        layout(canvas,footer,36f,792f,485,9f,3)
-        return y
+        layout(canvas,footer,100f,792f,459,9f,3)
+        return maxOf(y,36f)
     }
     fun sign(canvas:Canvas){
         signatureBitmap?.let{
