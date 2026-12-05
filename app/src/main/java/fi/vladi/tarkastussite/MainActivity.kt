@@ -33,6 +33,12 @@ class MainActivity : Activity() {
     private var photos = emptyList<DiaryPhotoInfo>()
     private var pendingDiaryId: String? = null
     private var pendingPdf: String? = null
+    private var workers = emptyList<Worker>()
+    private var shifts = emptyList<WorkShift>()
+    private var timeProjectId: String? = null
+    private var timeWorkerId: String? = null
+    private var timeFrom: LocalDate? = null
+    private var timeTo: LocalDate? = null
     private var ready = false
     private var busy = false
     private var savingDialog: AlertDialog? = null
@@ -51,6 +57,10 @@ class MainActivity : Activity() {
         diaryProjectId = state?.getString("diaryProjectId")
         pendingDiaryId = state?.getString("pendingDiaryId")
         pendingPdf = state?.getString("pendingPdf")
+        timeProjectId = state?.getString("timeProjectId")
+        timeWorkerId = state?.getString("timeWorkerId")
+        timeFrom = state?.getString("timeFrom")?.let(LocalDate::parse)
+        timeTo = state?.getString("timeTo")?.let(LocalDate::parse)
         dao = SiteDatabase.get(this).dao()
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(241,245,243)) }
         root.setOnApplyWindowInsetsListener { view, insets ->
@@ -63,19 +73,19 @@ class MainActivity : Activity() {
         render()
         refresh()
     }
-    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); super.onSaveInstanceState(outState) }
+    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); super.onSaveInstanceState(outState) }
     override fun onDestroy() { worker.shutdown(); super.onDestroy() }
     private fun refresh(write: (() -> Unit)? = null) {
         if (busy) return
         busy = true
         worker.execute {
-            val result = runCatching { write?.invoke(); Pair(Triple(dao.clients(), dao.projects(), dao.diary()), dao.photos()) }
+            val result = runCatching { write?.invoke(); Triple(Triple(dao.clients(), dao.projects(), dao.diary()), dao.photos(), Pair(dao.workers(), dao.shifts())) }
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 busy = false
-                result.onSuccess { (records,images) ->
+                result.onSuccess { (records,images,time) ->
                     val (c,p,d)=records
-                    clients=c; projects=p; diary=d; photos=images; ready=true
+                    clients=c; projects=p; diary=d; photos=images; workers=time.first; shifts=time.second; ready=true
                     savingDialog?.dismiss()
                 }.onFailure {
                     savingDialog?.let { dialog ->
@@ -95,8 +105,11 @@ class MainActivity : Activity() {
         root.removeAllViews()
         root.addView(label("Tarkastus Site", 26f).apply { setTypeface(null, Typeface.BOLD) })
         val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        for (i in 0..3) nav.addView(button(t(i)) { screen=i; render() }, LinearLayout.LayoutParams(0, -2, 1f))
-        root.addView(nav)
+        val sections=listOf(0 to 0,1 to 1,2 to 2,4 to 42,3 to 3)
+        val navScroll=HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled=false }
+        sections.forEach { (id,key) -> nav.addView(button(t(key)) { screen=id; render() }) }
+        navScroll.addView(nav)
+        root.addView(navScroll)
         val scroll = ScrollView(this).apply { isFillViewport = true }
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(2),dp(8),dp(2),dp(8)) }
         scroll.addView(body)
@@ -107,6 +120,7 @@ class MainActivity : Activity() {
             1 -> { body.addView(label(t(1),22f)); body.addView(button(t(5)) { projectDialog(null) }); if(projects.isEmpty()) body.addView(label(t(15))); projects.forEach { p -> card(p.name, listOf(p.street,p.city,p.country,clients.find { it.id==p.clientId }?.name.orEmpty()).filter{it.isNotBlank()}.joinToString(" · ")) { projectDialog(p) } } }
             2 -> diaryScreen()
             3 -> settings()
+            4 -> timeScreen()
         }
     }
     private fun card(title: String, subtitle: String, action: () -> Unit) {
@@ -358,6 +372,106 @@ class MainActivity : Activity() {
             dialog.setOnDismissListener { image.setImageDrawable(null); bitmap?.recycle(); renderer.close(); if(!keep) file.delete() }
             dialog.show()
         } catch(e:Exception) { file.delete(); Toast.makeText(this,t(18),Toast.LENGTH_LONG).show() }
+    }
+    private fun timeScreen() {
+        body.addView(label(t(42),22f))
+        body.addView(button(t(43)) { workerList() })
+        body.addView(button(t(45)) { shiftDialog(null) })
+        body.addView(button(projects.find { it.id==timeProjectId }?.name ?: t(31)) {
+            AlertDialog.Builder(this).setTitle(t(1)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()) { _,i ->
+                timeProjectId=projects.getOrNull(i-1)?.id; render()
+            }.show()
+        })
+        body.addView(button(workers.find { it.id==timeWorkerId }?.name ?: t(51)) {
+            AlertDialog.Builder(this).setTitle(t(43)).setItems((listOf(t(51))+workers.map{it.name+" · "+it.employer}).toTypedArray()) { _,i ->
+                timeWorkerId=workers.getOrNull(i-1)?.id; render()
+            }.show()
+        })
+        body.addView(button(if(timeFrom==null && timeTo==null) t(52) else "${timeFrom ?: "…"} – ${timeTo ?: "…"}") { timePeriod() })
+        val shown=WorkTime.selected(shifts,timeProjectId,timeWorkerId,timeFrom,timeTo)
+        body.addView(label(t(50)+": "+WorkTime.formatDuration(WorkTime.total(shown)),22f).apply { setTypeface(null,Typeface.BOLD) })
+        if(shown.isEmpty()) body.addView(label(t(15)))
+        shown.forEach { s ->
+            val w=workers.find { it.id==s.workerId }?.name.orEmpty()
+            val p=projects.find { it.id==s.projectId }?.name.orEmpty()
+            val summary=listOf(p,WorkTime.formatTime(s.startMinute)+" – "+WorkTime.formatTime(s.endMinute)+(if(s.overnight) " (+1)" else ""),t(48)+": "+s.breakMinutes,t(50)+": "+WorkTime.formatDuration(requireNotNull(WorkTime.minutes(s)).toLong()),s.notes).filter{it.isNotBlank()}.joinToString("\n")
+            card(s.date+" · "+w,summary) { shiftDialog(s) }
+        }
+    }
+    private fun workerList() {
+        val names=listOf(t(44))+workers.map { it.name+" · "+it.employer }
+        AlertDialog.Builder(this).setTitle(t(43)).setItems(names.toTypedArray()) { _,i -> workerDialog(workers.getOrNull(i-1)) }.setNegativeButton(t(14),null).show()
+    }
+    private fun workerDialog(old: Worker?) {
+        val f=form(); val name=field(f,7,old?.name.orEmpty()); val employer=field(f,53,old?.employer.orEmpty())
+        dialog(44,f) {
+            val n=name.text.toString().trim(); val e=employer.text.toString().trim()
+            if(n.isBlank()) invalid() else {
+                val value=(old ?: Worker(name=n)).copy(name=n,employer=e,modifiedAt=Instant.now().toString())
+                refresh { if(old==null) dao.insertWorker(value) else check(dao.updateWorker(value)==1) }; true
+            }
+        }
+    }
+    private fun shiftDialog(old: WorkShift?) {
+        if(workers.isEmpty() || projects.isEmpty()) { Toast.makeText(this,t(54),Toast.LENGTH_LONG).show(); return }
+        val f=form()
+        val w=spinner(f,43,workers.map{it.name+" · "+it.employer},workers.indexOfFirst{it.id==(old?.workerId ?: timeWorkerId)})
+        val p=spinner(f,1,projects.map{it.name+" · "+it.street},projects.indexOfFirst{it.id==(old?.projectId ?: timeProjectId)})
+        val date=field(f,12,old?.date ?: LocalDate.now().toString())
+        val start=field(f,46,WorkTime.formatTime(old?.startMinute ?: 420))
+        val end=field(f,47,WorkTime.formatTime(old?.endMinute ?: 930))
+        fun picker(input: EditText) {
+            input.setOnClickListener {
+                val m=WorkTime.parseTime(input.text.toString()) ?: 0
+                android.app.TimePickerDialog(this,{_,h,minute -> input.setText(WorkTime.formatTime(h*60+minute))},m/60,m%60,true).show()
+            }
+        }
+        picker(start); picker(end)
+        val overnight=CheckBox(this).apply { text=t(49); isChecked=old?.overnight ?: false; f.addView(this) }
+        val pause=field(f,48,(old?.breakMinutes ?: 30).toString()).apply { inputType=android.text.InputType.TYPE_CLASS_NUMBER }
+        val notes=field(f,20,old?.notes.orEmpty(),true)
+        val total=label(t(50)+": —",18f); f.addView(total)
+        fun candidate(): WorkShift? {
+            val a=WorkTime.parseTime(start.text.toString()) ?: return null
+            val b=WorkTime.parseTime(end.text.toString()) ?: return null
+            val c=pause.text.toString().toIntOrNull() ?: return null
+            val d=date.text.toString().trim()
+            return (old ?: WorkShift(workerId=workers[w.selectedItemPosition].id,projectId=projects[p.selectedItemPosition].id,date=d,startMinute=a,endMinute=b,overnight=overnight.isChecked,breakMinutes=c)).copy(workerId=workers[w.selectedItemPosition].id,projectId=projects[p.selectedItemPosition].id,date=d,startMinute=a,endMinute=b,overnight=overnight.isChecked,breakMinutes=c,notes=notes.text.toString().trim(),modifiedAt=Instant.now().toString())
+        }
+        fun update() { total.text=t(50)+": "+(candidate()?.let(WorkTime::minutes)?.let{WorkTime.formatDuration(it.toLong())} ?: "—") }
+        val listener=object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?,start: Int,count: Int,after: Int) {}
+            override fun onTextChanged(s: CharSequence?,start: Int,before: Int,count: Int) { update() }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        }
+        listOf(date,start,end,pause).forEach { it.addTextChangedListener(listener) }
+        overnight.setOnCheckedChangeListener { _,_ -> update() }
+        total.post { if(w.selectedItemPosition>=0 && p.selectedItemPosition>=0) update() }
+        dialog(45,f) {
+            val value=candidate()
+            if(value==null || WorkTime.minutes(value)==null) invalid()
+            else if(shifts.any{it.id!=value.id && it.workerId==value.workerId && WorkTime.overlaps(it,value)}) { Toast.makeText(this,t(55),Toast.LENGTH_LONG).show(); false }
+            else { refresh { dao.saveShift(value,old!=null) }; true }
+        }
+    }
+    private fun timePeriod() {
+        val f=form(); val today=LocalDate.now()
+        val from=field(f,38,timeFrom?.toString() ?: today.withDayOfMonth(1).toString())
+        val to=field(f,39,timeTo?.toString() ?: today.toString())
+        val options=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+        fun range(a: LocalDate?,b: LocalDate?) { from.setText(a?.toString().orEmpty()); to.setText(b?.toString().orEmpty()) }
+        options.addView(button(t(56)) { range(today,today) })
+        options.addView(button(t(57)) { val monday=today.with(java.time.DayOfWeek.MONDAY); range(monday,monday.plusDays(6)) })
+        options.addView(button(t(58)) { range(today.withDayOfMonth(1),today.withDayOfMonth(today.lengthOfMonth())) })
+        options.addView(button(t(52)) { range(null,null) })
+        f.addView(options)
+        dialog(59,f) {
+            val a=from.text.toString().trim(); val b=to.text.toString().trim()
+            val start=runCatching { if(a.isBlank()) null else LocalDate.parse(a) }
+            val end=runCatching { if(b.isBlank()) null else LocalDate.parse(b) }
+            if(start.isFailure || end.isFailure || (start.getOrNull()!=null && end.getOrNull()!=null && start.getOrNull()!!.isAfter(end.getOrNull()!!))) invalid()
+            else { timeFrom=start.getOrNull(); timeTo=end.getOrNull(); render(); true }
+        }
     }
     private fun settings() {
         body.addView(label(t(3),22f))

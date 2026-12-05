@@ -32,8 +32,30 @@ data class DiaryPhoto(@PrimaryKey val id: String = newId(), val diaryId: String,
 
 data class DiaryPhotoInfo(val id: String, val diaryId: String, val createdAt: String)
 
+@Entity(tableName = "workers")
+data class Worker(@PrimaryKey val id: String = newId(), val name: String, val employer: String = "", val createdAt: String = now(), val modifiedAt: String = createdAt)
+
+@Entity(tableName = "work_shifts", foreignKeys = [
+    ForeignKey(entity = Worker::class, parentColumns = ["id"], childColumns = ["workerId"], onDelete = ForeignKey.RESTRICT),
+    ForeignKey(entity = Project::class, parentColumns = ["id"], childColumns = ["projectId"], onDelete = ForeignKey.RESTRICT)
+], indices = [Index("workerId"), Index("projectId")])
+data class WorkShift(@PrimaryKey val id: String = newId(), val workerId: String, val projectId: String,
+    val date: String, val startMinute: Int, val endMinute: Int, val overnight: Boolean, val breakMinutes: Int,
+    val notes: String = "", val createdAt: String = now(), val modifiedAt: String = createdAt)
+
 @Dao
 interface SiteDao {
+    @Query("SELECT * FROM workers ORDER BY name, id") fun workers(): List<Worker>
+    @Query("SELECT * FROM work_shifts ORDER BY date DESC, startMinute DESC, id") fun shifts(): List<WorkShift>
+    @Insert(onConflict = OnConflictStrategy.ABORT) fun insertWorker(value: Worker)
+    @Update fun updateWorker(value: Worker): Int
+    @Insert(onConflict = OnConflictStrategy.ABORT) fun insertShift(value: WorkShift)
+    @Update fun updateShift(value: WorkShift): Int
+    @Transaction fun saveShift(value: WorkShift, existing: Boolean) {
+        require(fi.vladi.tarkastussite.WorkTime.minutes(value) != null)
+        require(shifts().none { it.id != value.id && it.workerId == value.workerId && fi.vladi.tarkastussite.WorkTime.overlaps(it,value) })
+        if(existing) check(updateShift(value)==1) else insertShift(value)
+    }
     @Query("SELECT * FROM clients ORDER BY name, id") fun clients(): List<Client>
     @Query("SELECT * FROM projects ORDER BY name, id") fun projects(): List<Project>
     @Query("SELECT * FROM diary ORDER BY date DESC, createdAt DESC") fun diary(): List<DiaryEntry>
@@ -48,7 +70,7 @@ interface SiteDao {
     @Update fun updateProject(value: Project): Int
     @Update fun updateDiary(value: DiaryEntry): Int
 }
-@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class], version = 3, exportSchema = true)
+@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class, Worker::class, WorkShift::class], version = 4, exportSchema = true)
 abstract class SiteDatabase : RoomDatabase() {
     abstract fun dao(): SiteDao
     companion object {
@@ -66,9 +88,17 @@ abstract class SiteDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_diary_photos_diaryId ON diary_photos(diaryId)")
             }
         }
+        internal val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS workers (id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, employer TEXT NOT NULL, createdAt TEXT NOT NULL, modifiedAt TEXT NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS work_shifts (id TEXT NOT NULL PRIMARY KEY, workerId TEXT NOT NULL, projectId TEXT NOT NULL, date TEXT NOT NULL, startMinute INTEGER NOT NULL, endMinute INTEGER NOT NULL, overnight INTEGER NOT NULL, breakMinutes INTEGER NOT NULL, notes TEXT NOT NULL, createdAt TEXT NOT NULL, modifiedAt TEXT NOT NULL, FOREIGN KEY(workerId) REFERENCES workers(id) ON UPDATE NO ACTION ON DELETE RESTRICT, FOREIGN KEY(projectId) REFERENCES projects(id) ON UPDATE NO ACTION ON DELETE RESTRICT)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_work_shifts_workerId ON work_shifts(workerId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_work_shifts_projectId ON work_shifts(projectId)")
+            }
+        }
         @Volatile private var instance: SiteDatabase? = null
         fun get(context: Context): SiteDatabase = instance ?: synchronized(this) {
-            instance ?: Room.databaseBuilder(context.applicationContext, SiteDatabase::class.java, "site.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
+            instance ?: Room.databaseBuilder(context.applicationContext, SiteDatabase::class.java, "site.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
         }
     }
 }
