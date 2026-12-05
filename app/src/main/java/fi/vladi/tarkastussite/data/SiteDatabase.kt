@@ -49,16 +49,36 @@ data class WorkShift(@PrimaryKey val id: String = newId(), val workerId: String,
 ], indices = [Index("projectId"), Index("workerId")])
 data class SiteTask(@PrimaryKey val id: String = newId(), val projectId: String, val workerId: String? = null,
     val title: String, val startDate: String, val endDate: String, val status: String = "planned",
-    val notes: String = "", val createdAt: String = now(), val modifiedAt: String = createdAt)
+    val notes: String = "", val createdAt: String = now(), val modifiedAt: String = createdAt,
+    @ColumnInfo(defaultValue = "''") val resources: String = "",
+    @ColumnInfo(defaultValue = "''") val materials: String = "",
+    @ColumnInfo(defaultValue = "''") val risks: String = "",
+    @ColumnInfo(defaultValue = "''") val quality: String = "",
+    @ColumnInfo(defaultValue = "0") val progress: Int = 0,
+    val actualStart: String? = null, val actualEnd: String? = null)
+
+@Entity(tableName = "task_dependencies", primaryKeys = ["taskId","predecessorId"], foreignKeys = [
+    ForeignKey(entity = SiteTask::class, parentColumns = ["id"], childColumns = ["taskId"], onDelete = ForeignKey.RESTRICT),
+    ForeignKey(entity = SiteTask::class, parentColumns = ["id"], childColumns = ["predecessorId"], onDelete = ForeignKey.RESTRICT)
+], indices = [Index("predecessorId")])
+data class TaskDependency(val taskId: String, val predecessorId: String)
 
 @Dao
 interface SiteDao {
     @Query("SELECT * FROM site_tasks ORDER BY startDate, endDate, id") fun tasks(): List<SiteTask>
     @Insert(onConflict = OnConflictStrategy.ABORT) fun insertTask(value: SiteTask)
     @Update fun updateTask(value: SiteTask): Int
-    @Transaction fun saveTask(value: SiteTask, existing: Boolean) {
+    @Query("SELECT * FROM task_dependencies ORDER BY taskId, predecessorId") fun dependencies(): List<TaskDependency>
+    @Query("DELETE FROM task_dependencies WHERE taskId = :taskId") fun clearDependencies(taskId: String)
+    @Insert(onConflict = OnConflictStrategy.ABORT) fun insertDependencies(values: List<TaskDependency>)
+    @Transaction fun saveTask(value: SiteTask, existing: Boolean, predecessors: List<String>) {
         require(fi.vladi.tarkastussite.TaskRules.valid(value))
+        val current=tasks()
+        val edges=dependencies()
+        require(fi.vladi.tarkastussite.TaskRules.validDependencies(value,predecessors,current,edges))
         if(existing) check(updateTask(value)==1) else insertTask(value)
+        clearDependencies(value.id)
+        insertDependencies(predecessors.map { TaskDependency(value.id,it) })
     }
     @Query("SELECT * FROM workers ORDER BY name, id") fun workers(): List<Worker>
     @Query("SELECT * FROM work_shifts ORDER BY date DESC, startMinute DESC, id") fun shifts(): List<WorkShift>
@@ -85,7 +105,7 @@ interface SiteDao {
     @Update fun updateProject(value: Project): Int
     @Update fun updateDiary(value: DiaryEntry): Int
 }
-@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class, Worker::class, WorkShift::class, SiteTask::class], version = 5, exportSchema = true)
+@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class, Worker::class, WorkShift::class, SiteTask::class, TaskDependency::class], version = 6, exportSchema = true)
 abstract class SiteDatabase : RoomDatabase() {
     abstract fun dao(): SiteDao
     companion object {
@@ -118,9 +138,20 @@ abstract class SiteDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_site_tasks_workerId ON site_tasks(workerId)")
             }
         }
+        internal val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                for(column in listOf("resources","materials","risks","quality")) db.execSQL("ALTER TABLE site_tasks ADD COLUMN $column TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE site_tasks ADD COLUMN progress INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE site_tasks SET progress = 100 WHERE status = 'done'")
+                db.execSQL("ALTER TABLE site_tasks ADD COLUMN actualStart TEXT")
+                db.execSQL("ALTER TABLE site_tasks ADD COLUMN actualEnd TEXT")
+                db.execSQL("CREATE TABLE IF NOT EXISTS task_dependencies (taskId TEXT NOT NULL, predecessorId TEXT NOT NULL, PRIMARY KEY(taskId, predecessorId), FOREIGN KEY(taskId) REFERENCES site_tasks(id) ON UPDATE NO ACTION ON DELETE RESTRICT, FOREIGN KEY(predecessorId) REFERENCES site_tasks(id) ON UPDATE NO ACTION ON DELETE RESTRICT)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_task_dependencies_predecessorId ON task_dependencies(predecessorId)")
+            }
+        }
         @Volatile private var instance: SiteDatabase? = null
         fun get(context: Context): SiteDatabase = instance ?: synchronized(this) {
-            instance ?: Room.databaseBuilder(context.applicationContext, SiteDatabase::class.java, "site.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { instance = it }
+            instance ?: Room.databaseBuilder(context.applicationContext, SiteDatabase::class.java, "site.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build().also { instance = it }
         }
     }
 }

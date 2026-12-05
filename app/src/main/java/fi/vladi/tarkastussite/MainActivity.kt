@@ -40,6 +40,7 @@ class MainActivity : Activity() {
     private var timeFrom: LocalDate? = null
     private var timeTo: LocalDate? = null
     private var tasks = emptyList<SiteTask>()
+    private var taskDependencies = emptyList<TaskDependency>()
     private var taskProjectId: String? = null
     private var taskStatus: String? = null
     private var ready = false
@@ -84,13 +85,13 @@ class MainActivity : Activity() {
         if (busy) return
         busy = true
         worker.execute {
-            val result = runCatching { write?.invoke(); Triple(Triple(dao.clients(), dao.projects(), dao.diary()), dao.photos(), Triple(dao.workers(), dao.shifts(), dao.tasks())) }
+            val result = runCatching { write?.invoke(); Triple(Triple(dao.clients(), dao.projects(), dao.diary()), dao.photos(), Triple(dao.workers(), dao.shifts(), Pair(dao.tasks(),dao.dependencies()))) }
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 busy = false
                 result.onSuccess { (records,images,time) ->
                     val (c,p,d)=records
-                    clients=c; projects=p; diary=d; photos=images; workers=time.first; shifts=time.second; tasks=time.third; ready=true
+                    clients=c; projects=p; diary=d; photos=images; workers=time.first; shifts=time.second; tasks=time.third.first; taskDependencies=time.third.second; ready=true
                     savingDialog?.dismiss()
                 }.onFailure {
                     savingDialog?.let { dialog ->
@@ -535,13 +536,15 @@ class MainActivity : Activity() {
         })
         val shown=TaskRules.selected(tasks,taskProjectId,taskStatus)
         val today=LocalDate.now()
+        if(shown.isNotEmpty()) body.addView(button(t(82)) { showGantt(shown) })
         body.addView(label(t(69)+": "+shown.count{it.status=="done"}+" / "+shown.size+" · "+t(74)+": "+shown.count{TaskRules.overdue(it,today)}))
         if(shown.isEmpty()) body.addView(label(t(15)))
         shown.forEach { value ->
             val summary=listOf(projects.find{it.id==value.projectId}?.name.orEmpty(),
                 workers.find{it.id==value.workerId}?.name ?: t(71),
-                value.startDate+" – "+value.endDate,statusLabel(value.status),
-                if(TaskRules.overdue(value,today)) t(74) else "",value.notes).filter{it.isNotBlank()}.joinToString("\n")
+                value.startDate+" – "+value.endDate,statusLabel(value.status)+" · "+value.progress+"%",
+                if(TaskRules.overdue(value,today)) t(74) else "",
+                if(TaskRules.scheduleConflict(value,tasks,taskDependencies)) t(84) else "",value.notes).filter{it.isNotBlank()}.joinToString("\n")
             card(value.title,summary) { taskDialog(value) }
         }
     }
@@ -559,17 +562,48 @@ class MainActivity : Activity() {
             android.app.DatePickerDialog(this,{_,y,m,d->input.setText(LocalDate.of(y,m+1,d).toString())},initial.year,initial.monthValue-1,initial.dayOfMonth).show()
         }
         val state=spinner(f,65,TaskRules.statuses.map(::statusLabel),TaskRules.statuses.indexOf(old?.status ?: "planned"))
+        val resources=field(f,75,old?.resources.orEmpty(),true)
+        val materials=field(f,76,old?.materials.orEmpty(),true)
+        val risks=field(f,77,old?.risks.orEmpty(),true)
+        val quality=field(f,78,old?.quality.orEmpty(),true)
+        val progress=field(f,79,(old?.progress ?: 0).toString()).apply { inputType=android.text.InputType.TYPE_CLASS_NUMBER }
+        val actualStart=field(f,80,old?.actualStart.orEmpty())
+        val actualEnd=field(f,81,old?.actualEnd.orEmpty())
         val notes=field(f,20,old?.notes.orEmpty(),true)
+        val selected=taskDependencies.filter { it.taskId==old?.id }.map{it.predecessorId}.toMutableSet()
+        val dependencyButton=button(t(83)+" ("+selected.size+")") {
+            val project=projects.getOrNull(p.selectedItemPosition)?.id ?: return@button
+            val candidates=tasks.filter { it.projectId==project && it.id!=old?.id }
+            val chosen=BooleanArray(candidates.size){candidates[it].id in selected}
+            AlertDialog.Builder(this).setTitle(t(83)).setMultiChoiceItems(candidates.map{it.title+" · "+it.startDate}.toTypedArray(),chosen){_,i,checked -> chosen[i]=checked}
+                .setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_ ->
+                    selected.clear(); candidates.forEachIndexed{i,v->if(chosen[i]) selected.add(v.id)}
+                    // Refresh this button's label without rebuilding the form.
+                    f.findViewWithTag<Button>("dependencies").text=t(83)+" ("+selected.size+")"
+                }.show()
+        }.apply { tag="dependencies" }
+        f.addView(dependencyButton)
         dialog(64,f) {
             val project=projects[p.selectedItemPosition].id
             val name=title.text.toString().trim()
             val a=start.text.toString(); val b=end.text.toString()
             val value=(old ?: SiteTask(projectId=project,title=name,startDate=a,endDate=b)).copy(
                 projectId=project,workerId=workers.getOrNull(w.selectedItemPosition-1)?.id,title=name,
-                startDate=a,endDate=b,status=TaskRules.statuses[state.selectedItemPosition],notes=notes.text.toString().trim(),modifiedAt=Instant.now().toString())
+                startDate=a,endDate=b,status=TaskRules.statuses[state.selectedItemPosition],notes=notes.text.toString().trim(),modifiedAt=Instant.now().toString(),
+                resources=resources.text.toString().trim(),materials=materials.text.toString().trim(),risks=risks.text.toString().trim(),quality=quality.text.toString().trim(),
+                progress=if(state.selectedItemPosition==3) 100 else progress.text.toString().toIntOrNull() ?: -1,
+                actualStart=actualStart.text.toString().trim().ifBlank { null },actualEnd=actualEnd.text.toString().trim().ifBlank { null })
             if(!TaskRules.valid(value)) invalid()
-            else { refresh { dao.saveTask(value,old!=null) }; true }
+            else if(!TaskRules.validDependencies(value,selected.toList(),tasks,taskDependencies)) { Toast.makeText(this,t(85),Toast.LENGTH_LONG).show(); false }
+            else { val ids=selected.toList(); refresh { dao.saveTask(value,old!=null,ids) }; true }
         }
+    }
+    private fun showGantt(values:List<SiteTask>) {
+        val selected=values.toList()
+        val timeline=GanttView(this,selected,tasks,taskDependencies,language)
+        val horizontal=HorizontalScrollView(this).apply { addView(timeline) }
+        val vertical=ScrollView(this).apply { addView(horizontal) }
+        AlertDialog.Builder(this).setTitle(t(82)).setView(vertical).setPositiveButton(t(14),null).show()
     }
     private fun settings() {
         body.addView(label(t(3),22f))

@@ -18,7 +18,7 @@ class TaskRulesTest {
     @Test fun overdueAndFilters() {
         val day=LocalDate.parse("2026-12-06")
         assertTrue(TaskRules.overdue(task,day))
-        assertFalse(TaskRules.overdue(task.copy(status="done"),day))
+        assertFalse(TaskRules.overdue(task.copy(status="done",progress=100),day))
         assertFalse(TaskRules.overdue(task,day.minusDays(1)))
         assertEquals(listOf(task),TaskRules.selected(listOf(task),"p","planned"))
         assertTrue(TaskRules.selected(listOf(task),"p","done").isEmpty())

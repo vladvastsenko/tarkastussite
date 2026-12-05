@@ -24,3 +24,6 @@ The current filtered shift selection is snapshotted for PDF and XLSX, independen
 
 ## Task planning v5
 Local task records link project and optional worker UUID, title, planned start/end, stable status keys and notes. Migration 4→5 adds a table and indexes without changing old data. Overdue is derived from the local calendar and not stored. This is basic task scheduling, not a full Finnish task plan, dependency graph or Gantt editor. Risks, materials, resources, actual dates, completion percentages and exchange/export follow later.
+
+## Task planning v6
+Add free-text resources/equipment, materials, risks/safety and quality requirements; percentage progress and optional actual dates. Migration 5→6 adds fields without replacing tasks; existing done tasks receive 100%. Dependencies use a separate relational table with same-project checks and cycle rejection in the save transaction. Finish-to-start is a strict day-level rule: a successor starts after its predecessor's planned end; conflicts are visible but do not automatically move dates. The read-only Gantt chart shows inclusive date spans and progress. No critical path, working-day calendars, drag editing or automatic rescheduling yet. Actual dates and progress are user-maintained. No legal compliance claims.
