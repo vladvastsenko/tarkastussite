@@ -284,13 +284,6 @@ class MainActivity : Activity() {
         if(screen!=SiteNavigation.HOME){navigate(SiteNavigation.HOME);return}
         super.onBackPressed()
     }
-    private fun showModuleMenu() {
-        val sections=SiteNavigation.quickGroups.flatMap{it.modules}
-        val options=listOf(t(270))+sections.map{t(it.label)}
-        AlertDialog.Builder(this).setTitle(t(271)).setItems(options.toTypedArray()){_,i->
-            navigate(if(i==0)SiteNavigation.HOME else sections[i-1].id)
-        }.setNegativeButton(t(14),null).show()
-    }
     private fun navigationTile(id:Int,key:Int,selected:Boolean=false,projectScope:Boolean=false):LinearLayout {
         val green=Color.rgb(35,101,93)
         val box=LinearLayout(this).apply{
@@ -320,15 +313,14 @@ class MainActivity : Activity() {
             addView(SiteModuleIcon(this,3,Color.rgb(35,101,93)),LinearLayout.LayoutParams(dp(26),dp(26)))
             setOnClickListener{navigate(3)}
         },LinearLayout.LayoutParams(dp(48),dp(48)))
-        header.addView(button("☰"){showModuleMenu()}.apply{contentDescription=t(271);minWidth=dp(48);minimumWidth=dp(48)})
         root.addView(header)
-        val wide=SiteNavigation.wide(resources.configuration.screenWidthDp)
+        val wide=SiteNavigation.showModuleSidebar(resources.configuration.screenWidthDp,screen)
         val frame=LinearLayout(this).apply{orientation=if(wide)LinearLayout.HORIZONTAL else LinearLayout.VERTICAL}
         if(wide) {
             val side=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(0,dp(8),dp(8),dp(8))}
             fun addSide(id:Int,key:Int){side.addView(navigationTile(id,key,screen==id),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(5)})}
             addSide(SiteNavigation.HOME,270)
-            for(group in SiteNavigation.quickGroups){
+            for(group in SiteNavigation.homeGroups){
                 side.addView(label(t(group.label),14f).apply{setTypeface(null,Typeface.BOLD)})
                 group.modules.forEach{addSide(it.id,it.label)}
             }
@@ -2083,7 +2075,6 @@ class MainActivity : Activity() {
     private fun settings() {
         body.addView(label(t(3),22f))
         personalSettings()
-        addModuleGroup(SiteNavigation.managementGroup)
         body.addView(label(t(21)))
         body.addView(button(Labels.names[language] ?: "English") { chooseLanguage("ui_language",21) })
         body.addView(label(t(22)))
