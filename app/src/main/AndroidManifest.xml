@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove"/>
-    <application android:label="Tarkastus Site" android:allowBackup="false" android:theme="@style/AppTheme" android:supportsRtl="true" android:icon="@drawable/ic_site">
+    <application android:label="Tarkastus Site" android:allowBackup="false" android:theme="@style/AppTheme" android:supportsRtl="true" android:icon="@drawable/siteicon" android:roundIcon="@drawable/siteicon">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>

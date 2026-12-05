@@ -27,6 +27,8 @@ class MainActivity : Activity() {
     private lateinit var root: LinearLayout
     private lateinit var body: LinearLayout
     private var screen = 0
+    private var welcomeVisible = false
+    private var welcomeSkip = false
     private var clients = emptyList<Client>()
     private var projects = emptyList<Project>()
     private var diary = emptyList<DiaryEntry>()
@@ -71,6 +73,8 @@ class MainActivity : Activity() {
         super.onCreate(state)
         language = prefs.getString("ui_language", "en") ?: "en"
         screen = state?.getInt("screen") ?: 0
+        welcomeVisible = state?.getBoolean("welcomeVisible") ?: !prefs.getBoolean("skip_welcome",false)
+        welcomeSkip = state?.getBoolean("welcomeSkip") ?: prefs.getBoolean("skip_welcome",false)
         diaryProjectId = state?.getString("diaryProjectId")
         pendingDiaryId = state?.getString("pendingDiaryId")
         pendingPdf = state?.getString("pendingPdf")
@@ -100,7 +104,7 @@ class MainActivity : Activity() {
         render()
         refresh()
     }
-    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); super.onSaveInstanceState(outState) }
+    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("welcomeSkip",welcomeSkip); super.onSaveInstanceState(outState) }
     override fun onDestroy() { worker.shutdown(); super.onDestroy() }
     private fun refresh(write: (() -> Unit)? = null) {
         if (busy) return
@@ -130,6 +134,7 @@ class MainActivity : Activity() {
     }
     private fun render() {
         root.removeAllViews()
+        if(welcomeVisible) { renderWelcome(); return }
         root.addView(label("Tarkastus Site", 26f).apply { setTypeface(null, Typeface.BOLD) })
         val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val sections=listOf(0 to 0,1 to 1,2 to 2,4 to 42,5 to 63,6 to 86,7 to 110,8 to 128,3 to 3)
@@ -153,6 +158,48 @@ class MainActivity : Activity() {
             7 -> changeScreen()
             8 -> financeScreen()
         }
+    }
+    private fun renderWelcome() {
+        val landscape=resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val content=LinearLayout(this).apply {
+            orientation=if(landscape) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            gravity=android.view.Gravity.CENTER
+        }
+        val picture=ImageView(this).apply {
+            setImageResource(R.drawable.sitewelcome)
+            scaleType=ImageView.ScaleType.FIT_CENTER
+            adjustViewBounds=true
+            contentDescription="Tarkastus Site"
+        }
+        content.addView(picture,if(landscape) LinearLayout.LayoutParams(0,-1,1f) else LinearLayout.LayoutParams(-1,0,1f))
+        val controls=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            gravity=android.view.Gravity.CENTER
+            setPadding(dp(12),dp(8),dp(12),dp(8))
+        }
+        controls.addView(label(t(150),22f).apply { gravity=android.view.Gravity.CENTER; setTypeface(null,Typeface.BOLD) })
+        controls.addView(label(t(21),14f))
+        controls.addView(Button(this).apply {
+            text=Labels.names[language] ?: "English"
+            isAllCaps=false
+            setOnClickListener { chooseLanguage("ui_language",21) }
+        },LinearLayout.LayoutParams(-1,-2))
+        controls.addView(CheckBox(this).apply {
+            text=t(152); isChecked=welcomeSkip
+            setOnCheckedChangeListener { _,checked -> welcomeSkip=checked }
+        })
+        controls.addView(Button(this).apply {
+            text=t(151); isAllCaps=false
+            setOnClickListener {
+                prefs.edit().putBoolean("skip_welcome",welcomeSkip).apply()
+                welcomeVisible=false
+                render()
+            }
+        },LinearLayout.LayoutParams(-1,-2))
+        val controlScroll=ScrollView(this).apply { addView(controls); isFillViewport=landscape }
+        if(landscape) content.addView(controlScroll,LinearLayout.LayoutParams(0,-1,1f))
+        else content.addView(controlScroll,LinearLayout.LayoutParams(-1,-2))
+        root.addView(content,LinearLayout.LayoutParams(-1,0,1f))
     }
     private fun card(title: String, subtitle: String, action: () -> Unit) {
         val box = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(12),dp(8),dp(12),dp(8)); background=background(Color.WHITE); isClickable=true; isFocusable=true; setOnClickListener { if(!busy) action() } }
@@ -983,6 +1030,10 @@ class MainActivity : Activity() {
     }
     private fun settings() {
         body.addView(label(t(3),22f))
+        body.addView(button(t(150)) {
+            welcomeSkip=prefs.getBoolean("skip_welcome",false)
+            welcomeVisible=true; render()
+        })
         body.addView(label(t(21)))
         body.addView(button(Labels.names[language] ?: "English") { chooseLanguage("ui_language",21) })
         body.addView(label(t(22)))
