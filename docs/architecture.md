@@ -18,3 +18,6 @@ Saved diary entries can attach up to 100 compressed JPEG images (350 KB maximum 
 
 ## Work time v4
 Worker and WorkShift use stable UUIDs and retain project/worker foreign keys. Migration 3→4 adds tables only. Time tracking uses local civil dates and minutes since midnight, with an explicit next-day flag; durations are nominal wall-clock minutes, not elapsed time over daylight saving transitions. Breaks are deducted in integer minutes. Overlap detection covers overnight intervals across projects, with transactional validation on save. Date filters attribute a shift to its starting date. This is a manual time log, not payroll or a certified statutory register; holidays, overtime rates, timer and document export remain future work.
+
+## Work-time exports
+The current filtered shift selection is snapshotted for PDF and XLSX, independently of UI language. XLSX uses inline strings rather than formulas for user text and numeric Excel durations formatted [h]:mm; the total is computed from integer minutes. PDFs are generated locally and previewed. Both formats use the system create-document picker and SHA-256 readback verification. No payroll rules or DST correction. XLSX uses a minimal OOXML package, pending external Excel/LibreOffice testing.

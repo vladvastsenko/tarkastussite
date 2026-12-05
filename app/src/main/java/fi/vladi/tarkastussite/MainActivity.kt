@@ -279,7 +279,7 @@ class MainActivity : Activity() {
         if(requestCode==102) {
             val name=pendingPdf; pendingPdf=null
             val uri=data?.data
-            if(name!=null && name.matches(Regex("diary-[a-f0-9-]+[.]pdf"))) {
+            if(name!=null && name.matches(Regex("(diary|time)-[a-f0-9-]+[.](pdf|xlsx)"))) {
                 val file=File(cacheDir,name)
                 if(resultCode==RESULT_OK && uri!=null) {
                     busy=true
@@ -294,12 +294,12 @@ class MainActivity : Activity() {
                         runOnUiThread {
                             busy=false
                             if(!isDestroyed && !isFinishing) {
-                                if(result.isSuccess) Toast.makeText(this,t(41),Toast.LENGTH_SHORT).show()
-                                else { Toast.makeText(this,t(18),Toast.LENGTH_LONG).show(); if(file.isFile) previewPdf(file) }
+                                if(result.isSuccess) Toast.makeText(this,t(if(file.extension=="xlsx") 61 else 41),Toast.LENGTH_SHORT).show()
+                                else { Toast.makeText(this,t(18),Toast.LENGTH_LONG).show(); if(file.isFile) reopenExport(file) }
                             }
                         }
                     }
-                } else if(file.isFile) previewPdf(file)
+                } else if(file.isFile) reopenExport(file)
             }
         }
     }
@@ -365,7 +365,7 @@ class MainActivity : Activity() {
             val dialog=AlertDialog.Builder(this).setTitle(t(36)).setView(scroll).setNegativeButton(t(14),null).setPositiveButton(t(40)) { _,_ ->
                 pendingPdf=file.name
                 try {
-                    startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply { type="application/pdf"; addCategory(Intent.CATEGORY_OPENABLE); putExtra(Intent.EXTRA_TITLE,"Tarkastus_Site_"+LocalDate.now()+"_"+file.name.removePrefix("diary-").take(8)+".pdf") },102)
+                    startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply { type="application/pdf"; addCategory(Intent.CATEGORY_OPENABLE); putExtra(Intent.EXTRA_TITLE,"Tarkastus_Site_"+file.name.substringBefore('-')+"_"+LocalDate.now()+"_"+file.name.substringAfter('-').take(8)+".pdf") },102)
                     keep=true
                 } catch(e:Exception) { pendingPdf=null; Toast.makeText(this,t(18),Toast.LENGTH_LONG).show() }
             }.create()
@@ -391,12 +391,53 @@ class MainActivity : Activity() {
         val shown=WorkTime.selected(shifts,timeProjectId,timeWorkerId,timeFrom,timeTo)
         body.addView(label(t(50)+": "+WorkTime.formatDuration(WorkTime.total(shown)),22f).apply { setTypeface(null,Typeface.BOLD) })
         if(shown.isEmpty()) body.addView(label(t(15)))
+        else {
+            val exports=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
+            exports.addView(button("PDF") { exportTime(shown,false) },LinearLayout.LayoutParams(0,-2,1f))
+            exports.addView(button("XLSX") { exportTime(shown,true) },LinearLayout.LayoutParams(0,-2,1f))
+            body.addView(exports)
+        }
         shown.forEach { s ->
             val w=workers.find { it.id==s.workerId }?.name.orEmpty()
             val p=projects.find { it.id==s.projectId }?.name.orEmpty()
             val summary=listOf(p,WorkTime.formatTime(s.startMinute)+" – "+WorkTime.formatTime(s.endMinute)+(if(s.overnight) " (+1)" else ""),t(48)+": "+s.breakMinutes,t(50)+": "+WorkTime.formatDuration(requireNotNull(WorkTime.minutes(s)).toLong()),s.notes).filter{it.isNotBlank()}.joinToString("\n")
             card(s.date+" · "+w,summary) { shiftDialog(s) }
         }
+    }
+    private fun exportTime(records: List<WorkShift>, xlsx: Boolean) {
+        val documentLanguage=prefs.getString("document_language","en") ?: "en"
+        val snapshot=TimeReport.create(records,workers,projects,documentLanguage,timeFrom,timeTo)
+        val file=File(cacheDir,"time-"+java.util.UUID.randomUUID()+if(xlsx) ".xlsx" else ".pdf")
+        busy=true
+        worker.execute {
+            val result=runCatching {
+                if(xlsx) TimeXlsx.write(file,snapshot) else TimePdf.write(file,snapshot)
+            }
+            runOnUiThread {
+                busy=false
+                if(isDestroyed || isFinishing) { file.delete(); return@runOnUiThread }
+                if(result.isSuccess) reopenExport(file)
+                else { file.delete(); Toast.makeText(this,t(18),Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+    private fun reopenExport(file: File) {
+        if(file.extension=="pdf") { previewPdf(file); return }
+        var keep=false
+        val dialog=AlertDialog.Builder(this).setTitle(t(60)).setMessage(file.name)
+            .setNegativeButton(t(14),null).setPositiveButton(t(60)) { _,_ ->
+                pendingPdf=file.name
+                try {
+                    startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        putExtra(Intent.EXTRA_TITLE,"Tarkastus_Site_time_"+LocalDate.now()+"_"+file.name.substringAfter('-').take(8)+".xlsx")
+                    },102)
+                    keep=true
+                } catch(e:Exception) { pendingPdf=null; Toast.makeText(this,t(18),Toast.LENGTH_LONG).show() }
+            }.create()
+        dialog.setOnDismissListener { if(!keep) file.delete() }
+        dialog.show()
     }
     private fun workerList() {
         val names=listOf(t(44))+workers.map { it.name+" · "+it.employer }

@@ -1,0 +1,34 @@
+package fi.vladi.tarkastussite
+
+import fi.vladi.tarkastussite.data.*
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipInputStream
+import javax.xml.parsers.DocumentBuilderFactory
+import org.junit.Assert.*
+import org.junit.Test
+
+class TimeReportTest {
+    @Test fun workbookHasNumericDurationAndEscapedText() {
+        val w=Worker(name="=1+1 & <test>",employer="Oy")
+        val p=Project(clientId="client",name="Site")
+        val s=WorkShift(workerId=w.id,projectId=p.id,date="2026-12-05",startMinute=420,endMinute=930,overnight=false,breakMinutes=30,notes="x\u0001")
+        val report=TimeReport.create(listOf(s,s.copy(id="other",date="2026-12-06")),listOf(w),listOf(p),"fi",null,null)
+        assertEquals(960L,report.totalMinutes)
+        val bytes=ByteArrayOutputStream()
+        TimeXlsx.write(bytes,report)
+        val parts=mutableMapOf<String,String>()
+        ZipInputStream(ByteArrayInputStream(bytes.toByteArray())).use { z ->
+            while(true) { val e=z.nextEntry ?: break; parts[e.name]=z.readBytes().toString(Charsets.UTF_8) }
+        }
+        assertEquals(6,parts.size)
+        val factory=DocumentBuilderFactory.newInstance().apply { isNamespaceAware=true }
+        parts.values.forEach { factory.newDocumentBuilder().parse(ByteArrayInputStream(it.toByteArray())) }
+        val sheet=parts.getValue("xl/worksheets/sheet1.xml")
+        assertTrue(sheet.contains("=1+1 &amp; &lt;test&gt;"))
+        assertTrue(sheet.contains("x�"))
+        assertFalse(sheet.contains("<f>"))
+        assertTrue(sheet.contains("r=\"H6\" s=\"1\""))
+        assertTrue(parts.getValue("xl/styles.xml").contains("[h]:mm"))
+    }
+}
