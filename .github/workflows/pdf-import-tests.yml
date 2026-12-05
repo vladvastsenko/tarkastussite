@@ -5,6 +5,7 @@ on:
       - 'app/src/**/LocalProjectPdf*.kt'
       - 'app/src/main/java/fi/vladi/tarkastussite/MainActivity.kt'
       - 'app/src/main/java/fi/vladi/tarkastussite/SiteBackup.kt'
+      - 'app/src/main/java/fi/vladi/tarkastussite/WorkspaceLocalPdf.kt'
       - '.github/workflows/pdf-import-tests.yml'
   workflow_dispatch:
 permissions:
