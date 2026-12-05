@@ -11,6 +11,9 @@ internal object SiteNavigation {
         Group(277,listOf(Module(13,228))),
         Group(278,listOf(Module(3,3)))
     )
+    val managementGroup=groups.first{it.label==274}
+    val homeGroups=groups.filter{it.label!=274 && it.label!=278}
+    val quickGroups=groups.filter{it.label!=274}
     val screens=groups.flatMap{it.modules}.map{it.id}.toSet()+HOME
     fun wide(widthDp:Int)=widthDp>=840
 }

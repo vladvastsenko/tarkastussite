@@ -32,7 +32,15 @@ class MainActivity : Activity() {
     private var homeProjectId:String?=null
     private var estimateProjectId:String?=null
     private var welcomeVisible = false
-    private var welcomeSkip = false
+    private var firstWelcome = false
+    private var welcomeDeadline = 0L
+    private val welcomeHandler=android.os.Handler(android.os.Looper.getMainLooper())
+    private val finishGreeting=Runnable {
+        if(welcomeVisible && !firstWelcome && !isFinishing && !isDestroyed){
+            welcomeVisible=false
+            render()
+        }
+    }
     private var clients = emptyList<Client>()
     private var projects = emptyList<Project>()
     private var diary = emptyList<DiaryEntry>()
@@ -121,8 +129,12 @@ class MainActivity : Activity() {
         if(screen !in SiteNavigation.screens) screen=SiteNavigation.HOME
         homeProjectId=state?.getString("homeProjectId") ?: prefs.getString("home_project",null)
         estimateProjectId=state?.getString("estimateProjectId")
-        welcomeVisible = state?.getBoolean("welcomeVisible") ?: !prefs.getBoolean("skip_welcome",false)
-        welcomeSkip = state?.getBoolean("welcomeSkip") ?: prefs.getBoolean("skip_welcome",false)
+        val completed=SiteProfile.onboarded(prefs.getBoolean("onboarding_complete",false),prefs.contains("skip_welcome"))
+        if(completed && !prefs.getBoolean("onboarding_complete",false))prefs.edit().putBoolean("onboarding_complete",true).apply()
+        firstWelcome=state?.getBoolean("firstWelcome") ?: !completed
+        welcomeVisible=state?.getBoolean("welcomeVisible") ?: true
+        welcomeDeadline=state?.getLong("welcomeDeadline") ?: (android.os.SystemClock.elapsedRealtime()+SiteProfile.GREETING_MS)
+        if(welcomeVisible && !firstWelcome && welcomeDeadline<=android.os.SystemClock.elapsedRealtime())welcomeVisible=false
         diaryProjectId = state?.getString("diaryProjectId")
         pendingCameraName=state?.getString("pendingCameraName")
         pendingCameraTarget=state?.getInt("pendingCameraTarget") ?: 0
@@ -176,14 +188,15 @@ class MainActivity : Activity() {
         setContentView(root)
         root.requestApplyInsets()
         render()
+        if(welcomeVisible && !firstWelcome)welcomeHandler.postDelayed(finishGreeting,(welcomeDeadline-android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0))
         refresh()
     }
-    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("welcomeSkip",welcomeSkip); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); outState.putString("selectedHandoverId",selectedHandoverId); outState.putString("handoverProjectId",handoverProjectId); outState.putString("selectedWarrantyId",selectedWarrantyId); outState.putString("warrantyProjectId",warrantyProjectId); outState.putString("pendingWarrantyEvent",pendingWarrantyEvent); outState.putString("pendingWarrantyPhase",pendingWarrantyPhase); outState.putString("bundleProjectId",bundleProjectId);outState.putBoolean("bundleInternal",bundleInternal);outState.putStringArrayList("bundleSelection",ArrayList(bundleSelection)); outState.putString("pendingWorkspaceProject",pendingWorkspaceProject);outState.putString("pendingWorkspaceKind",pendingWorkspaceKind);outState.putString("pendingWorkspaceTitle",pendingWorkspaceTitle); outState.putString("homeProjectId",homeProjectId);outState.putString("estimateProjectId",estimateProjectId); outState.putString("pendingCameraName",pendingCameraName);outState.putInt("pendingCameraTarget",pendingCameraTarget);outState.putString("pendingHandoverDefect",pendingHandoverDefect);outState.putString("pendingHandoverPhase",pendingHandoverPhase);markupView?.let{view->
+    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("firstWelcome",firstWelcome); outState.putLong("welcomeDeadline",welcomeDeadline); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); outState.putString("selectedHandoverId",selectedHandoverId); outState.putString("handoverProjectId",handoverProjectId); outState.putString("selectedWarrantyId",selectedWarrantyId); outState.putString("warrantyProjectId",warrantyProjectId); outState.putString("pendingWarrantyEvent",pendingWarrantyEvent); outState.putString("pendingWarrantyPhase",pendingWarrantyPhase); outState.putString("bundleProjectId",bundleProjectId);outState.putBoolean("bundleInternal",bundleInternal);outState.putStringArrayList("bundleSelection",ArrayList(bundleSelection)); outState.putString("pendingWorkspaceProject",pendingWorkspaceProject);outState.putString("pendingWorkspaceKind",pendingWorkspaceKind);outState.putString("pendingWorkspaceTitle",pendingWorkspaceTitle); outState.putString("homeProjectId",homeProjectId);outState.putString("estimateProjectId",estimateProjectId); outState.putString("pendingCameraName",pendingCameraName);outState.putInt("pendingCameraTarget",pendingCameraTarget);outState.putString("pendingHandoverDefect",pendingHandoverDefect);outState.putString("pendingHandoverPhase",pendingHandoverPhase);markupView?.let{view->
             val name=markupDraftName ?: PhotoDraft.newName().also{markupDraftName=it}
             if(runCatching{PhotoDraft.write(cacheDir,name,view.values())}.isFailure)Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
         }
         outState.putString("markupDraftName",markupDraftName);outState.putString("markupKind",markupKind);outState.putString("markupId",markupId);super.onSaveInstanceState(outState) }
-    override fun onDestroy() { if(accountDelegate.isInitialized())account.close();worker.shutdown(); super.onDestroy() }
+    override fun onDestroy() { welcomeHandler.removeCallbacks(finishGreeting);if(accountDelegate.isInitialized())account.close();worker.shutdown(); super.onDestroy() }
     private fun refresh(write: (() -> Unit)? = null) {
         if (busy) return
         busy = true
@@ -264,12 +277,15 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
         if(busy)return
-        if(welcomeVisible){welcomeVisible=false;render();return}
+        if(welcomeVisible){
+            if(firstWelcome){super.onBackPressed();return}
+            welcomeHandler.removeCallbacks(finishGreeting);welcomeVisible=false;render();return
+        }
         if(screen!=SiteNavigation.HOME){navigate(SiteNavigation.HOME);return}
         super.onBackPressed()
     }
     private fun showModuleMenu() {
-        val sections=SiteNavigation.groups.flatMap{it.modules}
+        val sections=SiteNavigation.quickGroups.flatMap{it.modules}
         val options=listOf(t(270))+sections.map{t(it.label)}
         AlertDialog.Builder(this).setTitle(t(271)).setItems(options.toTypedArray()){_,i->
             navigate(if(i==0)SiteNavigation.HOME else sections[i-1].id)
@@ -297,6 +313,13 @@ class MainActivity : Activity() {
         header.addView(logo,LinearLayout.LayoutParams(dp(42),dp(42)))
         header.addView(label("Tarkastus Site",23f).apply{setTypeface(null,Typeface.BOLD)},LinearLayout.LayoutParams(0,-2,1f))
         if(screen!=SiteNavigation.HOME)header.addView(button(t(270)){navigate(SiteNavigation.HOME)})
+        header.addView(LinearLayout(this).apply{
+            orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER
+            minimumWidth=dp(48);minimumHeight=dp(48);isClickable=true;isFocusable=true
+            contentDescription=t(3);background=background(if(screen==3)Color.rgb(210,233,222) else Color.WHITE)
+            addView(SiteModuleIcon(this,3,Color.rgb(35,101,93)),LinearLayout.LayoutParams(dp(26),dp(26)))
+            setOnClickListener{navigate(3)}
+        },LinearLayout.LayoutParams(dp(48),dp(48)))
         header.addView(button("☰"){showModuleMenu()}.apply{contentDescription=t(271);minWidth=dp(48);minimumWidth=dp(48)})
         root.addView(header)
         val wide=SiteNavigation.wide(resources.configuration.screenWidthDp)
@@ -305,7 +328,7 @@ class MainActivity : Activity() {
             val side=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(0,dp(8),dp(8),dp(8))}
             fun addSide(id:Int,key:Int){side.addView(navigationTile(id,key,screen==id),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(5)})}
             addSide(SiteNavigation.HOME,270)
-            for(group in SiteNavigation.groups){
+            for(group in SiteNavigation.quickGroups){
                 side.addView(label(t(group.label),14f).apply{setTypeface(null,Typeface.BOLD)})
                 group.modules.forEach{addSide(it.id,it.label)}
             }
@@ -370,9 +393,17 @@ class MainActivity : Activity() {
             body.addView(row,LinearLayout.LayoutParams(-1,-2))
         }
         metrics.chunked(columns).forEach{group->rowOf(group.map{metric(it.first,it.second,it.third)})}
-        for(group in SiteNavigation.groups) {
-            body.addView(label(t(group.label),19f).apply{setTypeface(null,Typeface.BOLD);setPadding(dp(4),dp(16),dp(4),dp(4))})
-            group.modules.chunked(columns).forEach{modules->rowOf(modules.map{navigationTile(it.id,it.label,projectScope=true)})}
+        for(group in SiteNavigation.homeGroups) addModuleGroup(group)
+    }
+    private fun addModuleGroup(group:SiteNavigation.Group){
+        body.addView(label(t(group.label),19f).apply{setTypeface(null,Typeface.BOLD);setPadding(dp(4),dp(16),dp(4),dp(4))})
+        val columns=if(resources.configuration.screenWidthDp<360)1 else 2
+        group.modules.chunked(columns).forEach{modules->
+            val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+            modules.forEach{module->row.addView(navigationTile(module.id,module.label,projectScope=true),
+                LinearLayout.LayoutParams(0,-1,1f).apply{setMargins(dp(3),dp(3),dp(3),dp(3))})}
+            repeat(columns-modules.size){row.addView(View(this),LinearLayout.LayoutParams(0,1,1f))}
+            body.addView(row,LinearLayout.LayoutParams(-1,-2))
         }
     }
     private fun renderWelcome() {
@@ -393,25 +424,27 @@ class MainActivity : Activity() {
             gravity=android.view.Gravity.CENTER
             setPadding(dp(12),dp(8),dp(12),dp(8))
         }
-        controls.addView(label(t(150),22f).apply { gravity=android.view.Gravity.CENTER; setTypeface(null,Typeface.BOLD) })
-        controls.addView(label(t(21),14f))
-        controls.addView(Button(this).apply {
-            text=Labels.names[language] ?: "English"
-            isAllCaps=false
-            setOnClickListener { chooseLanguage("ui_language",21) }
-        },LinearLayout.LayoutParams(-1,-2))
-        controls.addView(CheckBox(this).apply {
-            text=t(152); isChecked=welcomeSkip
-            setOnCheckedChangeListener { _,checked -> welcomeSkip=checked }
-        })
-        controls.addView(Button(this).apply {
-            text=t(151); isAllCaps=false
-            setOnClickListener {
-                prefs.edit().putBoolean("skip_welcome",welcomeSkip).apply()
-                welcomeVisible=false
-                render()
-            }
-        },LinearLayout.LayoutParams(-1,-2))
+        val greeting=if(firstWelcome)t(150) else SiteProfile.greeting(language,java.time.LocalTime.now().hour,prefs.getString("profile_first_name","").orEmpty())
+        controls.addView(label(greeting,23f).apply { gravity=android.view.Gravity.CENTER; setTypeface(null,Typeface.BOLD) })
+        if(firstWelcome){
+            controls.addView(label(t(21),14f))
+            controls.addView(Button(this).apply {
+                text=Labels.names[language] ?: "English"
+                isAllCaps=false
+                setOnClickListener { chooseLanguage("ui_language",21) }
+            },LinearLayout.LayoutParams(-1,-2))
+            controls.addView(Button(this).apply {
+                text=t(151); isAllCaps=false
+                setOnClickListener {
+                    // Legacy skip flag remains true for compatibility with existing logical backups.
+                    if(!prefs.edit().putBoolean("onboarding_complete",true).putBoolean("skip_welcome",true).commit()){
+                        Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return@setOnClickListener
+                    }
+                    firstWelcome=false;welcomeVisible=false
+                    render()
+                }
+            },LinearLayout.LayoutParams(-1,-2))
+        }
         val controlScroll=ScrollView(this).apply { addView(controls); isFillViewport=landscape }
         if(landscape) content.addView(controlScroll,LinearLayout.LayoutParams(0,-1,1f))
         else content.addView(controlScroll,LinearLayout.LayoutParams(-1,-2))
@@ -2049,10 +2082,8 @@ class MainActivity : Activity() {
     }
     private fun settings() {
         body.addView(label(t(3),22f))
-        body.addView(button(t(150)) {
-            welcomeSkip=prefs.getBoolean("skip_welcome",false)
-            welcomeVisible=true; render()
-        })
+        personalSettings()
+        addModuleGroup(SiteNavigation.managementGroup)
         body.addView(label(t(21)))
         body.addView(button(Labels.names[language] ?: "English") { chooseLanguage("ui_language",21) })
         body.addView(label(t(22)))
@@ -2101,6 +2132,39 @@ class MainActivity : Activity() {
             catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
         })
     }
+    private fun personalSettings(){
+        val first=prefs.getString("profile_first_name","").orEmpty()
+        val last=prefs.getString("profile_last_name","").orEmpty()
+        val panel=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL;background=background(Color.WHITE)
+            setPadding(dp(12),dp(10),dp(12),dp(10))
+        }
+        panel.addView(label(t(320),20f).apply{setTypeface(null,Typeface.BOLD)})
+        panel.addView(label(t(321)+": "+first.ifBlank{"—"}))
+        panel.addView(label(t(322)+": "+last.ifBlank{"—"}))
+        panel.addView(button(t(323)){editPersonalSettings()})
+        body.addView(panel,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
+    }
+    private fun editPersonalSettings(){
+        val f=form()
+        val first=field(f,321,prefs.getString("profile_first_name","").orEmpty())
+        val last=field(f,322,prefs.getString("profile_last_name","").orEmpty())
+        listOf(first,last).forEach{it.inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS or android.text.InputType.TYPE_TEXT_VARIATION_PERSON_NAME
+            it.filters=arrayOf(android.text.InputFilter.LengthFilter(100));it.setSingleLine(true)}
+        val d=AlertDialog.Builder(this).setTitle(t(320)).setView(f)
+            .setNegativeButton(t(14),null).setPositiveButton(t(13),null).create()
+        d.setOnShowListener{
+            d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+                val a=first.text.toString().trim();val b=last.text.toString().trim()
+                if(!SiteProfile.validName(a)||!SiteProfile.validName(b)){invalid();return@setOnClickListener}
+                if(!prefs.edit().putString("profile_first_name",a).putString("profile_last_name",b).commit()){
+                    Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return@setOnClickListener
+                }
+                d.dismiss();render()
+            }
+        }
+        d.show()
+    }
     private fun sharedWorkspaceAllowed():Boolean =
         !BuildConfig.SITE_DEVELOPER_TEST || DeveloperPremium.workspaceAllowed(true,account.status())
     private fun workspaceTransport(uri:Uri):SafWorkspace {
@@ -2145,7 +2209,7 @@ class MainActivity : Activity() {
     }
     private fun createSiteBackup() {
         AlertDialog.Builder(this).setTitle(t(263)).setMessage(t(265)).setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
-            val settings=SiteBackup.Settings(language,prefs.getString("document_language","en") ?: "en",prefs.getBoolean("skip_welcome",false),prefs.getString("tep_workspace",null))
+            val settings=SiteBackup.Settings(language,prefs.getString("document_language","en") ?: "en",prefs.getBoolean("onboarding_complete",false),prefs.getString("tep_workspace",null))
             val file=File(cacheDir,"backup-"+java.util.UUID.randomUUID()+".zip")
             busy=true;worker.execute{
                 val result=runCatching{SiteBackup.write(file,SiteDatabase.get(this),filesDir,settings)}
@@ -2162,7 +2226,7 @@ class MainActivity : Activity() {
             val result=runCatching{
                 val restored=requireNotNull(contentResolver.openInputStream(uri)).use{SiteBackup.restore(it,SiteDatabase.get(this),filesDir,cacheDir)}
                 val old=prefs.getString("tep_tree",null)
-                val edit=prefs.edit().putString("ui_language",restored.ui).putString("document_language",restored.document).putBoolean("skip_welcome",restored.skip)
+                val edit=prefs.edit().putString("ui_language",restored.ui).putString("document_language",restored.document).putBoolean("skip_welcome",true).putBoolean("onboarding_complete",true)
                     .remove("tep_tree").remove("tep_device")
                 if(restored.workspace==null)edit.remove("tep_workspace") else edit.putString("tep_workspace",restored.workspace)
                 val settingsSaved=edit.commit()
@@ -2172,7 +2236,7 @@ class MainActivity : Activity() {
             runOnUiThread{
                 busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
                 result.onSuccess{(settings,saved)->
-                    language=settings.ui;welcomeSkip=settings.skip
+                    language=settings.ui
                     Toast.makeText(this,t(if(saved)267 else 268),Toast.LENGTH_LONG).show()
                     refresh()
                 }.onFailure{Toast.makeText(this,t(269),Toast.LENGTH_LONG).show()}
