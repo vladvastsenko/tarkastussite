@@ -15,7 +15,16 @@ android {
     }
     namespace = "fi.vladi.tarkastussite"
     compileSdk = 36
+    buildFeatures { buildConfig = true }
+    buildTypes {
+        create("developer") {
+            initWith(getByName("release"))
+            matchingFallbacks += listOf("release")
+            buildConfigField("boolean","SITE_DEVELOPER_TEST",siteFirebase.toString())
+        }
+    }
     defaultConfig {
+        buildConfigField("boolean","SITE_DEVELOPER_TEST","false")
         applicationId = "fi.vladi.tarkastussite"
         minSdk = 26
         targetSdk = 36

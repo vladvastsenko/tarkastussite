@@ -25,7 +25,8 @@ internal class SiteAccount(private val activity:Activity) {
     }
     fun status():AccountStatus=runCatching {
         val user=auth().currentUser
-        AccountStatus(true,user!=null,user?.email)
+        AccountStatus(true,user!=null,user?.email,user?.uid,user?.isEmailVerified==true,
+            user?.providerData?.any{it.providerId=="google.com"}==true)
     }.getOrElse{AccountStatus(false)}
     private fun run(done:(AccountResult)->Unit,action:suspend ()->Unit){
         if(running){done(AccountResult.FAILED);return}
@@ -52,6 +53,7 @@ internal class SiteAccount(private val activity:Activity) {
             credential.type==GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL)
         val token=GoogleIdTokenCredential.createFrom(credential.data).idToken
         auth.signInWithCredential(GoogleAuthProvider.getCredential(token,null)).await()
+        DeveloperPremium.reset()
     }
     private suspend fun clearProvider(){
         try{CredentialManager.create(activity).clearCredentialState(ClearCredentialStateRequest())}
@@ -59,12 +61,12 @@ internal class SiteAccount(private val activity:Activity) {
         catch(e:Exception){/* Firebase session is already cleared; next sign-in stays explicit. */}
     }
     fun signOut(done:(AccountResult)->Unit)=run(done){
-        auth().signOut();clearProvider()
+        auth().signOut();DeveloperPremium.reset();clearProvider()
     }
     fun delete(done:(AccountResult)->Unit)=run(done){
         val auth=auth()
         requireNotNull(auth.currentUser).delete().await()
-        auth.signOut();clearProvider()
+        auth.signOut();DeveloperPremium.reset();clearProvider()
     }
     fun close(){scope.cancel()}
 }

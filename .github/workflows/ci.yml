@@ -40,7 +40,7 @@ jobs:
           SITE_GOOGLE_SERVICES_JSON: ${{ secrets.SITE_GOOGLE_SERVICES_JSON }}
         run: python3 scripts/prepare-site-firebase.py
       - name: Compile Firebase-enabled configuration
-        run: gradle --no-daemon :app:compileDebugKotlin :app:compileDebugAndroidTestKotlin -PsiteFirebase=true
+        run: gradle --no-daemon :app:compileDebugKotlin :app:compileDebugAndroidTestKotlin :app:compileDeveloperKotlin :app:testDeveloperUnitTest -PsiteFirebase=true
       - name: Remove Firebase config
         if: always()
         run: rm -f app/google-services.json

@@ -12,6 +12,11 @@ on:
         required: true
         default: '1'
         type: string
+      developer_test:
+        description: Enable verified developer Free/Premium test (not for distribution)
+        required: true
+        default: true
+        type: boolean
 permissions:
   contents: read
 concurrency:
@@ -65,13 +70,16 @@ jobs:
         env:
           SITE_GOOGLE_SERVICES_JSON: ${{ secrets.SITE_GOOGLE_SERVICES_JSON }}
         run: python3 scripts/prepare-site-firebase.py
-      - name: Tests and unsigned ARM64 release
+      - name: Tests and unsigned ARM64 build
         env:
           SITE_VERSION_NAME: ${{ inputs.version_name }}
           SITE_VERSION_CODE: ${{ inputs.version_code }}
+          SITE_DEVELOPER: ${{ inputs.developer_test }}
         run: |
           set -euo pipefail
-          gradle --no-daemon :tep-core:test :app:testDebugUnitTest :app:assembleRelease -PsiteFirebase=true -PsiteArm64=true -PsiteVersionName="$SITE_VERSION_NAME" -PsiteVersionCode="$SITE_VERSION_CODE"
+          task=assembleRelease
+          if [[ "$SITE_DEVELOPER" == true ]]; then task=assembleDeveloper; fi
+          gradle --no-daemon :tep-core:test :app:testDebugUnitTest ":app:$task" -PsiteFirebase=true -PsiteArm64=true -PsiteVersionName="$SITE_VERSION_NAME" -PsiteVersionCode="$SITE_VERSION_CODE"
       - name: Align, sign and verify
         shell: bash
         env:
@@ -82,6 +90,7 @@ jobs:
           SITE_KEY_ALIAS: ${{ secrets.SITE_KEY_ALIAS }}
           SITE_KEY_PASSWORD: ${{ secrets.SITE_KEY_PASSWORD }}
           SITE_CERT_SHA256: ${{ vars.SITE_CERT_SHA256 }}
+          SITE_DEVELOPER: ${{ inputs.developer_test }}
         run: |
           set -euo pipefail
           umask 077
@@ -90,10 +99,13 @@ jobs:
           trap 'rm -f "$key" "$aligned"' EXIT
           printf '%s' "$SITE_KEYSTORE_B64" | base64 --decode > "$key"
           bt="$ANDROID_HOME/build-tools/35.0.0"
-          input=app/build/outputs/apk/release/app-release-unsigned.apk
+          variant=release
+          if [[ "$SITE_DEVELOPER" == true ]]; then variant=developer; fi
+          input="app/build/outputs/apk/$variant/app-$variant-unsigned.apk"
           test -s "$input"
           mkdir -p dist
-          apk="dist/TarkastusSite-${SITE_VERSION_NAME}-${SITE_VERSION_CODE}-arm64.apk"
+          apk="dist/TarkastusSite-${SITE_VERSION_NAME}-${SITE_VERSION_CODE}-$variant-arm64.apk"
+          printf '%s\n' "$variant" > dist/build-variant.txt
           "$bt/zipalign" -f -P 16 4 "$input" "$aligned"
           "$bt/apksigner" sign --ks "$key" --ks-key-alias "$SITE_KEY_ALIAS" --ks-pass env:SITE_KEYSTORE_PASSWORD --key-pass env:SITE_KEY_PASSWORD --out "$apk" "$aligned"
           "$bt/apksigner" verify --verbose --print-certs "$apk" > dist/signature.txt
@@ -116,7 +128,7 @@ jobs:
       - name: Upload signed test APK
         uses: actions/upload-artifact@v4
         with:
-          name: TarkastusSite-${{ inputs.version_name }}-${{ inputs.version_code }}-ARM64
+          name: TarkastusSite-${{ inputs.version_name }}-${{ inputs.version_code }}-ARM64-developer-${{ inputs.developer_test }}
           path: dist/
           if-no-files-found: error
           retention-days: 30
