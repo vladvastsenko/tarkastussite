@@ -58,6 +58,10 @@ class MainActivity : Activity() {
     private var pendingReceiptId: String? = null
     private var pendingScanProjectId: String? = null
     private var pendingScanCurrency: String? = null
+    private var safetyRounds = emptyList<SafetyRound>()
+    private var safetyCounts = emptyList<SafetyCount>()
+    private var safetyFindings = emptyList<SafetyFinding>()
+    private var selectedSafetyId: String? = null
     private var ready = false
     private var busy = false
     private var savingDialog: AlertDialog? = null
@@ -92,6 +96,7 @@ class MainActivity : Activity() {
         pendingReceiptId=state?.getString("pendingReceiptId")
         pendingScanProjectId=state?.getString("pendingScanProjectId")
         pendingScanCurrency=state?.getString("pendingScanCurrency")
+        selectedSafetyId=state?.getString("selectedSafetyId")
         dao = SiteDatabase.get(this).dao()
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(241,245,243)) }
         root.setOnApplyWindowInsetsListener { view, insets ->
@@ -104,19 +109,19 @@ class MainActivity : Activity() {
         render()
         refresh()
     }
-    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("welcomeSkip",welcomeSkip); super.onSaveInstanceState(outState) }
+    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("welcomeSkip",welcomeSkip); outState.putString("selectedSafetyId",selectedSafetyId); super.onSaveInstanceState(outState) }
     override fun onDestroy() { worker.shutdown(); super.onDestroy() }
     private fun refresh(write: (() -> Unit)? = null) {
         if (busy) return
         busy = true
         worker.execute {
-            val result = runCatching { write?.invoke(); Triple(Triple(dao.clients(), dao.projects(), dao.diary()), dao.photos(), Triple(dao.workers(), dao.shifts(), Triple(dao.tasks(),dao.dependencies(),Triple(dao.estimates(),dao.estimateLines(),Triple(dao.changes(),dao.financialEntries(),dao.receipts()))))) }
+            val result = runCatching { write?.invoke(); Triple(Triple(dao.clients(), dao.projects(), dao.diary()), dao.photos(), Triple(dao.workers(), dao.shifts(), Triple(dao.tasks(),dao.dependencies(),Triple(dao.estimates(),dao.estimateLines(),Triple(dao.changes(),dao.financialEntries(),Pair(dao.receipts(),Triple(dao.safetyRounds(),dao.safetyCounts(),dao.safetyFindings()))))))) }
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 busy = false
                 result.onSuccess { (records,images,time) ->
                     val (c,p,d)=records
-                    clients=c; projects=p; diary=d; photos=images; workers=time.first; shifts=time.second; tasks=time.third.first; taskDependencies=time.third.second; estimates=time.third.third.first; estimateLines=time.third.third.second; changes=time.third.third.third.first; financialEntries=time.third.third.third.second; receipts=time.third.third.third.third; ready=true
+                    clients=c; projects=p; diary=d; photos=images; workers=time.first; shifts=time.second; tasks=time.third.first; taskDependencies=time.third.second; estimates=time.third.third.first; estimateLines=time.third.third.second; changes=time.third.third.third.first; financialEntries=time.third.third.third.second; receipts=time.third.third.third.third.first; safetyRounds=time.third.third.third.third.second.first; safetyCounts=time.third.third.third.third.second.second; safetyFindings=time.third.third.third.third.second.third; ready=true
                     savingDialog?.dismiss()
                 }.onFailure {
                     savingDialog?.let { dialog ->
@@ -137,7 +142,7 @@ class MainActivity : Activity() {
         if(welcomeVisible) { renderWelcome(); return }
         root.addView(label("Tarkastus Site", 26f).apply { setTypeface(null, Typeface.BOLD) })
         val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val sections=listOf(0 to 0,1 to 1,2 to 2,4 to 42,5 to 63,6 to 86,7 to 110,8 to 128,3 to 3)
+        val sections=listOf(0 to 0,1 to 1,2 to 2,4 to 42,5 to 63,6 to 86,7 to 110,8 to 128,9 to 153,3 to 3)
         val navScroll=HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled=false }
         sections.forEach { (id,key) -> nav.addView(button(t(key)) { screen=id; render() }) }
         navScroll.addView(nav)
@@ -157,6 +162,7 @@ class MainActivity : Activity() {
             6 -> estimateScreen()
             7 -> changeScreen()
             8 -> financeScreen()
+            9 -> safetyScreen()
         }
     }
     private fun renderWelcome() {
@@ -370,7 +376,7 @@ class MainActivity : Activity() {
         if(requestCode==102) {
             val name=pendingPdf; pendingPdf=null
             val uri=data?.data
-            if(name!=null && name.matches(Regex("(diary|time|estimate|offer|change|finance)-[a-f0-9-]+[.](pdf|xlsx)"))) {
+            if(name!=null && name.matches(Regex("(diary|time|estimate|offer|change|finance|safety)-[a-f0-9-]+[.](pdf|xlsx)"))) {
                 val file=File(cacheDir,name)
                 if(resultCode==RESULT_OK && uri!=null) {
                     busy=true
@@ -1025,6 +1031,118 @@ class MainActivity : Activity() {
                 busy=false
                 if(isDestroyed || isFinishing) { file.delete(); return@runOnUiThread }
                 if(result.isSuccess) previewPdf(file) else { file.delete(); Toast.makeText(this,t(18),Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+    private fun safetyScreen() {
+        body.addView(label(t(153),22f))
+        val round=safetyRounds.find{it.id==selectedSafetyId}
+        if(round==null) {
+            body.addView(button(t(154)) { safetyRoundDialog(null) })
+            if(safetyRounds.isEmpty()) body.addView(label(t(15)))
+            safetyRounds.forEach { r ->
+                val score=SafetyRules.score(safetyCounts.filter{it.roundId==r.id})
+                card(r.method+" · "+r.date,listOf(projects.find{it.id==r.projectId}?.name.orEmpty(),r.scope,score.percent?.toPlainString()?.plus("%") ?: "—").joinToString("\n")) { selectedSafetyId=r.id; render() }
+            }
+            return
+        }
+        body.addView(button("‹ "+t(153)) { selectedSafetyId=null; render() })
+        body.addView(label(round.method+" · "+round.date,20f))
+        val counts=safetyCounts.filter{it.roundId==round.id}
+        val findings=safetyFindings.filter{it.roundId==round.id}
+        val score=SafetyRules.score(counts)
+        body.addView(label(t(159)+": "+(score.percent?.toPlainString()?.plus("%") ?: "—"),24f))
+        body.addView(label(t(157)+": "+score.correct+" · "+t(158)+": "+score.incorrect))
+        body.addView(label(t(184),14f))
+        body.addView(button(t(154)) { safetyRoundDialog(round) })
+        body.addView(button(t(155)) { safetyCountDialog(round,null) })
+        body.addView(button(t(172)) { safetyFindingDialog(round,null) })
+        body.addView(button("PDF") { exportSafety(round,counts,findings) })
+        for(category in SafetyRules.categories(round.method)) {
+            val group=counts.filter{it.category==category}
+            val s=SafetyRules.score(group)
+            body.addView(label(t(SafetyRules.categoryKey(round.method,category))+": "+s.correct+" / "+s.incorrect+" · "+(s.percent?.toPlainString()?.plus("%") ?: "—")))
+            group.forEach { value -> card(value.zone,t(157)+": "+value.correct+" · "+t(158)+": "+value.incorrect) { safetyCountDialog(round,value) } }
+        }
+        body.addView(label(t(173)+" ("+findings.count{it.closedDate==null}+")",20f))
+        findings.forEach { finding ->
+            card(finding.description,listOf(finding.zone,t(SafetyRules.categoryKey(round.method,finding.category)),finding.responsible,finding.action,finding.dueDate.orEmpty(),if(finding.immediateDanger) t(179) else "",finding.closedDate?.let{t(180)+": "+it} ?: t(182),finding.closureNote).filter{it.isNotBlank()}.joinToString("\n")) { safetyFindingDialog(round,finding) }
+        }
+    }
+    private fun safetyRoundDialog(old:SafetyRound?) {
+        if(projects.isEmpty()) { Toast.makeText(this,t(16),Toast.LENGTH_LONG).show(); return }
+        val f=form()
+        val p=spinner(f,1,projects.map{it.name+" · "+it.street},projects.indexOfFirst{it.id==old?.projectId})
+        val method=spinner(f,183,SafetyRules.methods,SafetyRules.methods.indexOf(old?.method ?: "TR2010"))
+        if(old!=null) { p.isEnabled=false; method.isEnabled=false }
+        val date=field(f,12,old?.date ?: LocalDate.now().toString())
+        if(old!=null) date.isEnabled=false
+        val people=field(f,174,old?.participants.orEmpty(),true)
+        val scope=field(f,175,old?.scope.orEmpty(),true)
+        val notes=field(f,20,old?.notes.orEmpty(),true)
+        dialog(154,f) {
+            val value=(old ?: SafetyRound(projectId=projects[p.selectedItemPosition].id,method=SafetyRules.methods[method.selectedItemPosition],date=date.text.toString().trim(),participants="",scope="")).copy(
+                participants=people.text.toString().trim(),scope=scope.text.toString().trim(),notes=notes.text.toString().trim(),modifiedAt=Instant.now().toString())
+            if(!SafetyRules.valid(value)) invalid() else { refresh { dao.saveSafetyRound(value,old!=null) }; true }
+        }
+    }
+    private fun safetyCountDialog(round:SafetyRound,old:SafetyCount?) {
+        val f=form(); val cats=SafetyRules.categories(round.method)
+        val zone=field(f,156,old?.zone.orEmpty())
+        val category=spinner(f,109,cats.map{t(SafetyRules.categoryKey(round.method,it))},cats.indexOf(old?.category))
+        fun counter(key:Int,initial:Int):EditText {
+            f.addView(label(t(key),14f))
+            val line=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
+            val value=EditText(this).apply{setText(initial.toString());inputType=android.text.InputType.TYPE_CLASS_NUMBER;setSingleLine(true)}
+            line.addView(button("−") { value.setText(((value.text.toString().toIntOrNull() ?: 0)-1).coerceIn(0,1000000).toString()) })
+            line.addView(value,LinearLayout.LayoutParams(0,-2,1f))
+            line.addView(button("+") { value.setText(((value.text.toString().toLongOrNull() ?: 0L)+1L).coerceIn(0L,1000000L).toString()) })
+            f.addView(line); return value
+        }
+        val correct=counter(157,old?.correct ?: 0); val incorrect=counter(158,old?.incorrect ?: 0)
+        dialog(155,f) {
+            val a=correct.text.toString().toIntOrNull(); val b=incorrect.text.toString().toIntOrNull()
+            if(a==null || b==null) invalid() else {
+                val name=zone.text.toString().trim(); val cat=cats[category.selectedItemPosition]
+                val value=(old ?: SafetyCount(roundId=round.id,zone=name,category=cat,correct=a,incorrect=b)).copy(zone=name,category=cat,correct=a,incorrect=b,modifiedAt=Instant.now().toString())
+                if(!SafetyRules.validCount(round,value) || safetyCounts.any{it.id!=value.id && it.roundId==round.id && it.zone==name && it.category==cat}) invalid()
+                else { refresh{dao.saveSafetyCount(value,old!=null)}; true }
+            }
+        }
+    }
+    private fun safetyFindingDialog(round:SafetyRound,old:SafetyFinding?) {
+        val f=form(); val cats=SafetyRules.categories(round.method)
+        val zone=field(f,156,old?.zone.orEmpty())
+        val category=spinner(f,109,cats.map{t(SafetyRules.categoryKey(round.method,it))},cats.indexOf(old?.category))
+        val description=field(f,176,old?.description.orEmpty(),true)
+        val action=field(f,177,old?.action.orEmpty(),true)
+        val responsible=field(f,30,old?.responsible.orEmpty())
+        val due=field(f,178,old?.dueDate.orEmpty())
+        val immediate=CheckBox(this).apply {text=t(179);isChecked=old?.immediateDanger ?: false;f.addView(this)}
+        immediate.setOnCheckedChangeListener { _,checked -> if(checked) {due.setText(round.date); Toast.makeText(this,t(185),Toast.LENGTH_LONG).show()}; due.isEnabled=!checked }
+        if(immediate.isChecked) due.isEnabled=false
+        f.addView(label(t(185),14f))
+        val closed=field(f,180,old?.closedDate.orEmpty())
+        val closure=field(f,181,old?.closureNote.orEmpty(),true)
+        dialog(172,f) {
+            val name=zone.text.toString().trim(); val cat=cats[category.selectedItemPosition]
+            val value=(old ?: SafetyFinding(roundId=round.id,category=cat,zone=name,description="",action="",responsible="",dueDate=null,immediateDanger=false)).copy(
+                zone=name,category=cat,description=description.text.toString().trim(),action=action.text.toString().trim(),responsible=responsible.text.toString().trim(),
+                dueDate=due.text.toString().trim().ifBlank{null},immediateDanger=immediate.isChecked,closedDate=closed.text.toString().trim().ifBlank{null},closureNote=closure.text.toString().trim(),modifiedAt=Instant.now().toString())
+            if(!SafetyRules.validFinding(round,value)) invalid() else {refresh{dao.saveSafetyFinding(value,old!=null)};true}
+        }
+    }
+    private fun exportSafety(round:SafetyRound,counts:List<SafetyCount>,findings:List<SafetyFinding>) {
+        val project=projects.find{it.id==round.projectId} ?: return
+        val lang=prefs.getString("document_language","en") ?: "en"
+        val file=File(cacheDir,"safety-"+java.util.UUID.randomUUID()+".pdf")
+        busy=true
+        worker.execute {
+            val result=runCatching { EstimatePdf.write(file,SafetyDocument.create(project,round,counts,findings,lang)) }
+            runOnUiThread {
+                busy=false
+                if(isDestroyed || isFinishing) { file.delete();return@runOnUiThread }
+                if(result.isSuccess) previewPdf(file) else {file.delete();Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
             }
         }
     }

@@ -87,8 +87,51 @@ data class FinancialEntry(@PrimaryKey val id: String = newId(), val projectId: S
 data class ReceiptImage(@PrimaryKey val id: String = newId(), val entryId: String, val jpeg: ByteArray, val createdAt: String = now())
 data class ReceiptInfo(val id: String, val entryId: String, val createdAt: String)
 
+@Entity(tableName = "safety_rounds", foreignKeys = [ForeignKey(entity = Project::class, parentColumns = ["id"], childColumns = ["projectId"], onDelete = ForeignKey.RESTRICT)], indices = [Index("projectId")])
+data class SafetyRound(@PrimaryKey val id: String = newId(), val projectId: String, val method: String, val date: String,
+    val participants: String, val scope: String, val notes: String = "", val createdAt: String = now(), val modifiedAt: String = createdAt)
+
+@Entity(tableName = "safety_counts", foreignKeys = [ForeignKey(entity = SafetyRound::class, parentColumns = ["id"], childColumns = ["roundId"], onDelete = ForeignKey.RESTRICT)], indices = [Index(value=["roundId","zone","category"],unique=true)])
+data class SafetyCount(@PrimaryKey val id: String = newId(), val roundId: String, val zone: String, val category: String,
+    val correct: Int, val incorrect: Int, val createdAt: String = now(), val modifiedAt: String = createdAt)
+
+@Entity(tableName = "safety_findings", foreignKeys = [ForeignKey(entity = SafetyRound::class, parentColumns = ["id"], childColumns = ["roundId"], onDelete = ForeignKey.RESTRICT)], indices = [Index("roundId")])
+data class SafetyFinding(@PrimaryKey val id: String = newId(), val roundId: String, val category: String, val zone: String,
+    val description: String, val action: String, val responsible: String, val dueDate: String?,
+    val immediateDanger: Boolean, val closedDate: String? = null, val closureNote: String = "",
+    val createdAt: String = now(), val modifiedAt: String = createdAt)
+
 @Dao
 interface SiteDao {
+    @Query("SELECT * FROM safety_rounds ORDER BY date DESC, createdAt DESC, id") fun safetyRounds(): List<SafetyRound>
+    @Query("SELECT * FROM safety_counts ORDER BY zone, category, id") fun safetyCounts(): List<SafetyCount>
+    @Query("SELECT * FROM safety_findings ORDER BY createdAt, id") fun safetyFindings(): List<SafetyFinding>
+    @Insert(onConflict=OnConflictStrategy.ABORT) fun insertSafetyRound(value:SafetyRound)
+    @Update fun updateSafetyRound(value:SafetyRound):Int
+    @Insert(onConflict=OnConflictStrategy.ABORT) fun insertSafetyCount(value:SafetyCount)
+    @Update fun updateSafetyCount(value:SafetyCount):Int
+    @Insert(onConflict=OnConflictStrategy.ABORT) fun insertSafetyFinding(value:SafetyFinding)
+    @Update fun updateSafetyFinding(value:SafetyFinding):Int
+    @Transaction fun saveSafetyRound(value:SafetyRound,existing:Boolean) {
+        require(fi.vladi.tarkastussite.SafetyRules.valid(value))
+        val old=safetyRounds().find{it.id==value.id}
+        require(existing==(old!=null))
+        if(existing) { require(old?.method==value.method && old.projectId==value.projectId); check(updateSafetyRound(value)==1) } else insertSafetyRound(value)
+    }
+    @Transaction fun saveSafetyCount(value:SafetyCount,existing:Boolean) {
+        val round=requireNotNull(safetyRounds().find{it.id==value.roundId})
+        require(fi.vladi.tarkastussite.SafetyRules.validCount(round,value))
+        val old=safetyCounts().find{it.id==value.id}
+        require(existing==(old!=null))
+        if(existing) { require(old?.roundId==value.roundId); check(updateSafetyCount(value)==1) } else insertSafetyCount(value)
+    }
+    @Transaction fun saveSafetyFinding(value:SafetyFinding,existing:Boolean) {
+        val round=requireNotNull(safetyRounds().find{it.id==value.roundId})
+        require(fi.vladi.tarkastussite.SafetyRules.validFinding(round,value))
+        val old=safetyFindings().find{it.id==value.id}
+        require(existing==(old!=null))
+        if(existing) { require(old?.roundId==value.roundId); check(updateSafetyFinding(value)==1) } else insertSafetyFinding(value)
+    }
     @Query("SELECT * FROM financial_entries ORDER BY date DESC, createdAt DESC, id") fun financialEntries(): List<FinancialEntry>
     @Insert(onConflict = OnConflictStrategy.ABORT) fun insertFinancial(value: FinancialEntry)
     @Update fun updateFinancial(value: FinancialEntry): Int
@@ -184,7 +227,7 @@ interface SiteDao {
     @Update fun updateProject(value: Project): Int
     @Update fun updateDiary(value: DiaryEntry): Int
 }
-@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class, Worker::class, WorkShift::class, SiteTask::class, TaskDependency::class, Estimate::class, EstimateLine::class, ChangeOrder::class, FinancialEntry::class, ReceiptImage::class], version = 9, exportSchema = true)
+@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class, Worker::class, WorkShift::class, SiteTask::class, TaskDependency::class, Estimate::class, EstimateLine::class, ChangeOrder::class, FinancialEntry::class, ReceiptImage::class, SafetyRound::class, SafetyCount::class, SafetyFinding::class], version = 10, exportSchema = true)
 abstract class SiteDatabase : RoomDatabase() {
     abstract fun dao(): SiteDao
     companion object {
@@ -250,9 +293,19 @@ abstract class SiteDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_receipt_images_entryId ON receipt_images(entryId)")
             }
         }
+        internal val MIGRATION_9_10 = object : Migration(9,10) {
+            override fun migrate(db:SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS safety_rounds (id TEXT NOT NULL PRIMARY KEY, projectId TEXT NOT NULL, method TEXT NOT NULL, date TEXT NOT NULL, participants TEXT NOT NULL, scope TEXT NOT NULL, notes TEXT NOT NULL, createdAt TEXT NOT NULL, modifiedAt TEXT NOT NULL, FOREIGN KEY(projectId) REFERENCES projects(id) ON UPDATE NO ACTION ON DELETE RESTRICT)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_safety_rounds_projectId ON safety_rounds(projectId)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS safety_counts (id TEXT NOT NULL PRIMARY KEY, roundId TEXT NOT NULL, zone TEXT NOT NULL, category TEXT NOT NULL, correct INTEGER NOT NULL, incorrect INTEGER NOT NULL, createdAt TEXT NOT NULL, modifiedAt TEXT NOT NULL, FOREIGN KEY(roundId) REFERENCES safety_rounds(id) ON UPDATE NO ACTION ON DELETE RESTRICT)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_safety_counts_roundId_zone_category ON safety_counts(roundId, zone, category)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS safety_findings (id TEXT NOT NULL PRIMARY KEY, roundId TEXT NOT NULL, category TEXT NOT NULL, zone TEXT NOT NULL, description TEXT NOT NULL, action TEXT NOT NULL, responsible TEXT NOT NULL, dueDate TEXT, immediateDanger INTEGER NOT NULL, closedDate TEXT, closureNote TEXT NOT NULL, createdAt TEXT NOT NULL, modifiedAt TEXT NOT NULL, FOREIGN KEY(roundId) REFERENCES safety_rounds(id) ON UPDATE NO ACTION ON DELETE RESTRICT)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_safety_findings_roundId ON safety_findings(roundId)")
+            }
+        }
         @Volatile private var instance: SiteDatabase? = null
         fun get(context: Context): SiteDatabase = instance ?: synchronized(this) {
-            instance ?: Room.databaseBuilder(context.applicationContext, SiteDatabase::class.java, "site.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).build().also { instance = it }
+            instance ?: Room.databaseBuilder(context.applicationContext, SiteDatabase::class.java, "site.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).build().also { instance = it }
         }
     }
 }
