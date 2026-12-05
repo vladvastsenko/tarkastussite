@@ -20,6 +20,7 @@ android {
 kapt { arguments { arg("room.schemaLocation", "$projectDir/schemas") } }
 dependencies {
     implementation(project(":tep-core"))
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("androidx.room:room-runtime:2.7.2")
     implementation("com.google.mlkit:text-recognition:16.0.1")
     kapt("androidx.room:room-compiler:2.7.2")

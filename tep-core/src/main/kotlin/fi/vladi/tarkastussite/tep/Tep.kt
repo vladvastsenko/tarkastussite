@@ -44,7 +44,36 @@ object Tep {
         return value
     }
 
-    data class Package(val manifest: JsonObject, val records: List<JsonObject>)
+    data class Package(val manifest: JsonObject, val records: List<JsonObject>, val recordBytes: Map<String,ByteArray> = emptyMap())
+
+    /** Writes only record packages; preserves exact imported record bytes. */
+    fun write(output:java.io.OutputStream,workspace:String,sourceApp:String,sourceVersion:String,records:List<ByteArray>) {
+        uuid(workspace)
+        require(sourceApp.isNotBlank() && sourceVersion.isNotBlank() && records.size in 1..1023)
+        val entries=linkedMapOf<String,ByteArray>()
+        for(bytes in records) {
+            require(bytes.size in 1..16*1024*1024)
+            val r=record(obj(bytes),workspace)
+            require(entries.put("records/"+r.string("revisionId")+".json",bytes)==null)
+        }
+        val manifest=buildJsonObject {
+            put("protocol","TEP");put("formatVersion","1.0");put("minReaderVersion","1.0")
+            put("packageId",UUID.randomUUID().toString());put("workspaceId",workspace)
+            put("sourceApp",sourceApp);put("sourceAppVersion",sourceVersion);put("createdAt",Instant.now().toString())
+            put("requiredFeatures",buildJsonArray{})
+            put("entries",buildJsonArray {
+                for((path,bytes) in entries) add(buildJsonObject {
+                    put("path",path);put("bytes",bytes.size);put("mimeType","application/json");put("sha256",sha256(bytes))
+                })
+            })
+        }.toString().toByteArray(Charsets.UTF_8)
+        require(manifest.size+entries.values.sumOf{it.size.toLong()}<=64L*1024*1024)
+        java.util.zip.ZipOutputStream(output).use{zip->
+            for((path,bytes) in listOf("manifest.json" to manifest)+entries.toList()) {
+                zip.putNextEntry(java.util.zip.ZipEntry(path));zip.write(bytes);zip.closeEntry()
+            }
+        }
+    }
 
     /** Prototype budget: 64 MiB total, 16 MiB per entry, 1024 entries. */
     fun read(input: InputStream): Package {
@@ -78,6 +107,7 @@ object Tep {
         require(manifest.string("sourceApp").isNotBlank() && manifest.string("sourceAppVersion").isNotBlank())
         val checked = mutableSetOf<String>()
         val records = mutableListOf<JsonObject>()
+        val raw=linkedMapOf<String,ByteArray>()
         for (item in manifest.getValue("entries").jsonArray) {
             val meta = item.jsonObject
             val path = meta.string("path")
@@ -89,11 +119,12 @@ object Tep {
             require(mime.isNotBlank())
             if (path.startsWith("records/")) {
                 require(mime == "application/json")
-                records.add(record(obj(data),workspace))
+                val value=record(obj(data),workspace)
+                records.add(value); require(raw.put(value.string("revisionId"),data)==null)
             }
         }
         require(checked == entries.keys)
         require(records.map { it.string("revisionId") }.distinct().size == records.size)
-        return Package(manifest,records)
+        return Package(manifest,records,raw)
     }
 }

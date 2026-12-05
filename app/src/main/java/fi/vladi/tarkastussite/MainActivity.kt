@@ -475,10 +475,11 @@ class MainActivity : Activity() {
                 }
             }
         }
+        if(requestCode==107 && resultCode==RESULT_OK) data?.data?.let{readTep(it)}
         if(requestCode==102) {
             val name=pendingPdf; pendingPdf=null
             val uri=data?.data
-            if(name!=null && name.matches(Regex("(diary|time|estimate|offer|change|finance|safety|purchase|handover|warranty)-[a-f0-9-]+[.](pdf|xlsx)|(bundle)-[a-f0-9-]+[.]zip"))) {
+            if(name!=null && name.matches(Regex("(diary|time|estimate|offer|change|finance|safety|purchase|handover|warranty)-[a-f0-9-]+[.](pdf|xlsx)|(bundle|tep)-[a-f0-9-]+[.]zip"))) {
                 val file=File(cacheDir,name)
                 if(resultCode==RESULT_OK && uri!=null) {
                     busy=true
@@ -632,7 +633,7 @@ class MainActivity : Activity() {
                     startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                         type=if(zip)"application/zip" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                         addCategory(Intent.CATEGORY_OPENABLE)
-                        putExtra(Intent.EXTRA_TITLE,"Tarkastus_Site_"+(if(zip)"bundle_" else "time_")+LocalDate.now()+"_"+file.name.substringAfter('-').take(8)+"."+file.extension)
+                        putExtra(Intent.EXTRA_TITLE,"Tarkastus_Site_"+(if(zip)file.name.substringBefore('-')+"_" else "time_")+LocalDate.now()+"_"+file.name.substringAfter('-').take(8)+"."+file.extension)
                     },102)
                     keep=true
                 } catch(e:Exception) { pendingPdf=null; Toast.makeText(this,t(18),Toast.LENGTH_LONG).show() }
@@ -1680,7 +1681,83 @@ class MainActivity : Activity() {
         body.addView(label(t(22)))
         body.addView(button(Labels.names[prefs.getString("document_language","en")] ?: "English") { chooseLanguage("document_language",22) })
         body.addView(label("Tarkastus Workspace",20f))
-        body.addView(label(t(23)))
+        val workspace=prefs.getString("tep_workspace",null)
+        body.addView(label(t(237)+": "+(workspace ?: "—")))
+        body.addView(label(t(241),14f))
+        body.addView(button(t(237)){workspaceDialog()})
+        body.addView(button(t(238)){chooseTepProject()})
+        body.addView(button(t(239)){
+            if(workspace==null){workspaceDialog();return@button}
+            try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="*/*";addCategory(Intent.CATEGORY_OPENABLE)},107)}
+            catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+        })
+    }
+    private fun workspaceDialog() {
+        val f=form();val value=field(f,237,prefs.getString("tep_workspace",null) ?: java.util.UUID.randomUUID().toString())
+        f.addView(label(t(241),14f))
+        AlertDialog.Builder(this).setTitle(t(237)).setView(f).setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
+            val id=value.text.toString().trim()
+            if(!SiteTep.validId(id)){invalid();return@setPositiveButton}
+            busy=true;worker.execute{
+                val result=runCatching{require(dao.tepRoots().all{it.workspaceId==id})}
+                runOnUiThread{
+                    busy=false
+                    if(isDestroyed || isFinishing)return@runOnUiThread
+                    if(result.isSuccess)prefs.edit().putString("tep_workspace",id).apply()
+                    else Toast.makeText(this,t(242),Toast.LENGTH_LONG).show()
+                    render()
+                }
+            }
+        }.show()
+    }
+    private fun chooseTepProject() {
+        val workspace=prefs.getString("tep_workspace",null)
+        if(workspace==null){workspaceDialog();return}
+        if(projects.isEmpty()){Toast.makeText(this,t(16),Toast.LENGTH_LONG).show();return}
+        AlertDialog.Builder(this).setTitle(t(238)).setItems(projects.map{it.name+" · "+it.street}.toTypedArray()){_,i->
+            val project=projects[i];val device=prefs.getString("tep_device",null) ?: java.util.UUID.randomUUID().toString().also{prefs.edit().putString("tep_device",it).commit()}
+            val file=File(cacheDir,"tep-"+java.util.UUID.randomUUID()+".zip")
+            busy=true;worker.execute{
+                val result=runCatching{
+                    val records=dao.exportTepRoots(workspace,device,project.id)
+                    file.outputStream().use{fi.vladi.tarkastussite.tep.Tep.write(it,workspace,"site","0.1.0",records)}
+                    file.inputStream().use{SiteTep.validateProfile(fi.vladi.tarkastussite.tep.Tep.read(it),workspace)}
+                }
+                runOnUiThread{
+                    busy=false
+                    if(isDestroyed || isFinishing){file.delete();return@runOnUiThread}
+                    if(result.isSuccess)reopenExport(file) else {file.delete();Toast.makeText(this,t(242),Toast.LENGTH_LONG).show()}
+                }
+            }
+        }.show()
+    }
+    private fun readTep(uri:Uri) {
+        val workspace=prefs.getString("tep_workspace",null) ?: return
+        busy=true;worker.execute{
+            val result=runCatching{
+                val pack=requireNotNull(contentResolver.openInputStream(uri)).use{fi.vladi.tarkastussite.tep.Tep.read(it)}
+                SiteTep.validateProfile(pack,workspace);pack
+            }
+            runOnUiThread{
+                busy=false
+                if(isDestroyed || isFinishing)return@runOnUiThread
+                result.onSuccess{pack->
+                    AlertDialog.Builder(this).setTitle(t(239)).setMessage(t(241)+"\n"+t(237)+": "+workspace+"\n"+t(240)+": "+pack.records.size)
+                        .setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
+                            busy=true;worker.execute{
+                                val imported=runCatching{dao.importTep(workspace,pack)}
+                                runOnUiThread{
+                                    busy=false
+                                    if(isDestroyed || isFinishing)return@runOnUiThread
+                                    imported.onSuccess{Toast.makeText(this,t(243)+": "+it,Toast.LENGTH_LONG).show()}
+                                        .onFailure{Toast.makeText(this,t(242),Toast.LENGTH_LONG).show()}
+                                    refresh()
+                                }
+                            }
+                        }.show()
+                }.onFailure{Toast.makeText(this,t(242),Toast.LENGTH_LONG).show()}
+            }
+        }
     }
     private fun chooseLanguage(key: String, title: Int) {
         val codes=Labels.names.keys.toList()
