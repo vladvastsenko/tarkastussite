@@ -50,16 +50,22 @@ class PdfProfileRenderTest {
                             assertFalse("Footer rule has blank space above it",hasInk(bitmap,300..305,780..783))
                             assertTrue("Page numbers appear below the rule at left",hasInk(bitmap,36..65,800..812))
                             assertTrue("User footer appears below the rule",hasInk(bitmap,100..149,792..808))
-                            if(Build.VERSION.SDK_INT>=35) {
-                                val text=page.textContents.joinToString("\n"){it.text}
-                                assertTrue("Page numbering contains actual total", text.lines().any{it.trim()=="${i+1}/2"})
-                                assertTrue("Custom footer remains extractable",text.contains("Footer"))
-                                assertFalse("No automatic product branding",text.contains("Tarkastus Site",ignoreCase=true))
-                            }
+                            if(Build.VERSION.SDK_INT>=35) PdfProfileTextAssertions.check(page,i)
                         } finally {bitmap.recycle()}
                     }
                 }
             } finally {file.delete()}
         }
+    }
+}
+
+// Keep API-35-only types out of the reflected JUnit test class on Android 8.
+@androidx.annotation.RequiresApi(35)
+private object PdfProfileTextAssertions {
+    fun check(page:PdfRenderer.Page,index:Int) {
+        val text=page.textContents.joinToString("\n"){it.text}
+        assertTrue("Page numbering contains actual total", text.lines().any{it.trim()=="${index+1}/2"})
+        assertTrue("Custom footer remains extractable",text.contains("Footer"))
+        assertFalse("No automatic product branding",text.contains("Tarkastus Site",ignoreCase=true))
     }
 }
