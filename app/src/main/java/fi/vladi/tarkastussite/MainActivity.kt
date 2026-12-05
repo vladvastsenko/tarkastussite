@@ -494,7 +494,7 @@ class MainActivity : Activity() {
                     val imageTop=(h-imageHeight)/2f
                     val width=(imageWidth-dp(16)).toInt().coerceIn(1,w)
                     greetingView.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED))
-                    val top=(imageTop+imageHeight*.81f).toInt().coerceIn(0,(h-greetingView.measuredHeight).coerceAtLeast(0))
+                    val top=(imageTop+imageHeight*.81f+greetingView.lineHeight).toInt().coerceIn(0,(h-greetingView.measuredHeight).coerceAtLeast(0))
                     val lp=greetingView.layoutParams as FrameLayout.LayoutParams
                     if(lp.width!=width || lp.topMargin!=top){
                         lp.width=width;lp.topMargin=top;greetingView.layoutParams=lp
