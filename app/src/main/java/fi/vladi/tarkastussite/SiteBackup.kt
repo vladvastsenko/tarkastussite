@@ -30,7 +30,7 @@ internal object SiteBackup {
     }
     private data class Column(val name:String,val type:String)
     private fun columns(db:SupportSQLiteDatabase,table:String):List<Column> =
-        db.query("PRAGMA table_info("+table+")").use{c->buildList{while(c.moveToNext())add(Column(c.getString(1),c.getString(2)))}}
+        db.query("PRAGMA table_info("+table+")").use{c->buildList{while(c.moveToNext())add(Column(c.getString(1),c.getString(2)))}}.sortedBy{it.name}
     private fun count(db:SupportSQLiteDatabase,table:String)=db.query("SELECT COUNT(*) FROM "+table).use{check(it.moveToFirst());it.getLong(0)}
     private fun schema(db:SupportSQLiteDatabase):String {
         require(db.version==VERSION)
@@ -136,6 +136,9 @@ internal object SiteBackup {
     fun restore(input:InputStream,room:SiteDatabase,root:File,cache:File):Settings {
         val dir=kotlin.io.path.createTempDirectory(cache.toPath(),"site-restore-").toFile()
         try {
+            val db=room.openHelper.writableDatabase
+            schema(db)
+            require(tables.all{count(db,it)==0L}){"Restore requires empty database"}
             val files=stage(input,dir)
             val m=Json.parseToJsonElement(files.getValue("manifest.json").readText()).jsonObject
             fun JsonObject.str(k:String)=getValue(k).jsonPrimitive.content
@@ -156,8 +159,12 @@ internal object SiteBackup {
                     require(data.readInt()==VERSION && data.readInt()==tables.size)
                     for(table in tables){
                         require(data.string()==table)
-                        val cols=columns(db,table);require(data.readInt()==cols.size)
-                        cols.forEach{require(data.string()==it.name && data.string()==it.type)}
+                        // A migrated database may have the same schema with a different
+                        // physical column order. Read the archive order, validate its exact
+                        // name/type set, and bind ContentValues by name.
+                        val expected=columns(db,table);require(data.readInt()==expected.size)
+                        val cols=List(expected.size){Column(data.string(),data.string())}
+                        require(cols.map{it.name}.distinct().size==cols.size && cols.toSet()==expected.toSet())
                         val rows=data.readInt();require(rows in 0..MAX_ROWS)
                         repeat(rows){
                             val v=ContentValues()
@@ -179,6 +186,17 @@ internal object SiteBackup {
                 require(workspace(db).all{it==settings.workspace})
                 val docs=readDocs(db)
                 require(pdfs.keys==docs.keys.map{"pdf/"+it+".pdf"}.toSet())
+                // The polymorphic markup table has no physical foreign key.
+                // Reject orphaned or malformed overlays before committing the restore.
+                val photoTables=mapOf("diary" to "diary_photos","receipt" to "receipt_images","safety" to "safety_photos","warranty" to "warranty_photos","handover" to "handover_photos")
+                db.query("SELECT kind,photoId,marks FROM photo_markup").use{c->
+                    while(c.moveToNext()){
+                        val table=requireNotNull(photoTables[c.getString(0)])
+                        val id=c.getString(1)
+                        db.query("SELECT 1 FROM "+table+" WHERE id=?",arrayOf<Any?>(id)).use{require(it.moveToFirst())}
+                        PhotoMarks.decode(c.getString(2))
+                    }
+                }
                 db.query("PRAGMA foreign_key_check").use{require(!it.moveToFirst())}
                 db.query("PRAGMA integrity_check").use{require(it.moveToFirst() && it.getString(0)=="ok" && !it.moveToNext())}
                 if(docs.isNotEmpty()){

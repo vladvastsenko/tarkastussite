@@ -866,19 +866,25 @@ class MainActivity : Activity() {
             val status=label("")
             val image=ImageView(this).apply { adjustViewBounds=true; contentDescription=t(36) }
             val nav=LinearLayout(this)
-            fun renderPage() {
-                val next=renderer.openPage(index).use { page ->
+            fun renderPage(requested:Int) {
+                val next=renderer.openPage(requested).use { page ->
                     val scale=minOf(2f,1600f/maxOf(page.width,page.height))
-                    Bitmap.createBitmap((page.width*scale).toInt().coerceAtLeast(1),(page.height*scale).toInt().coerceAtLeast(1),Bitmap.Config.ARGB_8888).also { b -> b.eraseColor(Color.WHITE); page.render(b,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY) }
+                    val b=Bitmap.createBitmap((page.width*scale).toInt().coerceAtLeast(1),(page.height*scale).toInt().coerceAtLeast(1),Bitmap.Config.ARGB_8888)
+                    try{b.eraseColor(Color.WHITE);page.render(b,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);b}
+                    catch(e:Throwable){b.recycle();throw e}
                 }
-                image.setImageBitmap(next); bitmap?.recycle(); bitmap=next
+                image.setImageBitmap(next);bitmap?.recycle();bitmap=next;index=requested
                 status.text="${index+1} / ${renderer.pageCount}"
             }
-            nav.addView(button("‹") { if(index>0) { index--; renderPage() } },LinearLayout.LayoutParams(0,-2,1f))
+            fun go(requested:Int){
+                if(requested !in 0 until renderer.pageCount)return
+                try{renderPage(requested)}catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+            }
+            nav.addView(button("‹") { go(index-1) },LinearLayout.LayoutParams(0,-2,1f))
             nav.addView(status,LinearLayout.LayoutParams(0,-2,1f))
-            nav.addView(button("›") { if(index+1<renderer.pageCount) { index++; renderPage() } },LinearLayout.LayoutParams(0,-2,1f))
+            nav.addView(button("›") { go(index+1) },LinearLayout.LayoutParams(0,-2,1f))
             f.addView(nav); f.addView(image)
-            try { renderPage() } catch(e:Exception) { renderer.close(); throw e }
+            try { renderPage(0) } catch(e:Exception) { renderer.close(); throw e }
             val scroll=ScrollView(this).apply { addView(f) }
             var keep=false
             val dialog=AlertDialog.Builder(this).setTitle(t(36)).setView(scroll).setNegativeButton(t(14),null).setPositiveButton(t(40)) { _,_ ->
