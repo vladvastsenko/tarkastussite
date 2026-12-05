@@ -489,10 +489,11 @@ class MainActivity : Activity() {
             val uri=data?.data
             if(resultCode==RESULT_OK && uri!=null && project!=null && kind!=null && title!=null) confirmWorkspacePdf(project,kind,title,uri)
         }
+        if(requestCode==110 && resultCode==RESULT_OK) data?.data?.let{restoreSiteBackup(it)}
         if(requestCode==102) {
             val name=pendingPdf; pendingPdf=null
             val uri=data?.data
-            if(name!=null && name.matches(Regex("(diary|time|estimate|offer|change|finance|safety|purchase|handover|warranty|shared)-[a-f0-9-]+[.](pdf|xlsx)|(bundle|tep)-[a-f0-9-]+[.]zip"))) {
+            if(name!=null && name.matches(Regex("(diary|time|estimate|offer|change|finance|safety|purchase|handover|warranty|shared)-[a-f0-9-]+[.](pdf|xlsx)|(bundle|tep|backup)-[a-f0-9-]+[.]zip"))) {
                 val file=File(cacheDir,name)
                 if(resultCode==RESULT_OK && uri!=null) {
                     busy=true
@@ -1694,6 +1695,15 @@ class MainActivity : Activity() {
         body.addView(button(Labels.names[language] ?: "English") { chooseLanguage("ui_language",21) })
         body.addView(label(t(22)))
         body.addView(button(Labels.names[prefs.getString("document_language","en")] ?: "English") { chooseLanguage("document_language",22) })
+        body.addView(label(t(262),20f))
+        body.addView(label(t(265),14f))
+        body.addView(button(t(263)){createSiteBackup()})
+        body.addView(button(t(264)){
+            AlertDialog.Builder(this).setTitle(t(264)).setMessage(t(266)).setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
+                try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="*/*";addCategory(Intent.CATEGORY_OPENABLE)},110)}
+                catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+            }.show()
+        })
         body.addView(label("Tarkastus Workspace",20f))
         val workspace=prefs.getString("tep_workspace",null)
         body.addView(label(t(237)+": "+(workspace ?: "—")))
@@ -1723,6 +1733,42 @@ class MainActivity : Activity() {
             try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="*/*";addCategory(Intent.CATEGORY_OPENABLE)},107)}
             catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
         })
+    }
+    private fun createSiteBackup() {
+        AlertDialog.Builder(this).setTitle(t(263)).setMessage(t(265)).setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
+            val settings=SiteBackup.Settings(language,prefs.getString("document_language","en") ?: "en",prefs.getBoolean("skip_welcome",false),prefs.getString("tep_workspace",null))
+            val file=File(cacheDir,"backup-"+java.util.UUID.randomUUID()+".zip")
+            busy=true;worker.execute{
+                val result=runCatching{SiteBackup.write(file,SiteDatabase.get(this),filesDir,settings)}
+                runOnUiThread{
+                    busy=false;if(isDestroyed || isFinishing){file.delete();return@runOnUiThread}
+                    if(result.isSuccess)reopenExport(file) else {file.delete();Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+                }
+            }
+        }.show()
+    }
+    private fun restoreSiteBackup(uri:Uri) {
+        busy=true
+        worker.execute{
+            val result=runCatching{
+                val restored=requireNotNull(contentResolver.openInputStream(uri)).use{SiteBackup.restore(it,SiteDatabase.get(this),filesDir,cacheDir)}
+                val old=prefs.getString("tep_tree",null)
+                val edit=prefs.edit().putString("ui_language",restored.ui).putString("document_language",restored.document).putBoolean("skip_welcome",restored.skip)
+                    .remove("tep_tree").remove("tep_device")
+                if(restored.workspace==null)edit.remove("tep_workspace") else edit.putString("tep_workspace",restored.workspace)
+                val settingsSaved=edit.commit()
+                if(old!=null)runCatching{contentResolver.releasePersistableUriPermission(Uri.parse(old),Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)}
+                restored to settingsSaved
+            }
+            runOnUiThread{
+                busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
+                result.onSuccess{(settings,saved)->
+                    language=settings.ui;welcomeSkip=settings.skip
+                    Toast.makeText(this,t(if(saved)267 else 268),Toast.LENGTH_LONG).show()
+                    refresh()
+                }.onFailure{Toast.makeText(this,t(269),Toast.LENGTH_LONG).show()}
+            }
+        }
     }
     private fun logWorkspace(operation:String,success:Boolean,reference:String="") {
         // Never store personal data or provider URIs in the diagnostic log.

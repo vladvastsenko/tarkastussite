@@ -1,0 +1,200 @@
+package fi.vladi.tarkastussite
+
+import android.content.ContentValues
+import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteDatabase
+import fi.vladi.tarkastussite.data.SiteDatabase
+import kotlinx.serialization.json.*
+import java.io.*
+import java.time.Instant
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+
+/** Logical backup, never opens an external SQLite database or executes archive SQL. */
+internal object SiteBackup {
+    private val tables=listOf("clients","projects","diary","diary_photos","workers","work_shifts","site_tasks","task_dependencies",
+        "estimates","estimate_lines","change_orders","financial_entries","receipt_images","safety_rounds","safety_counts","safety_findings",
+        "safety_photos","suppliers","purchase_items","purchase_deliveries","handovers","handover_defects","warranties","warranty_events",
+        "warranty_photos","tep_roots","tep_revisions","workspace_documents","workspace_log")
+    private const val VERSION=17
+    private const val TOTAL=512L*1024*1024
+    private const val DATA=256L*1024*1024
+    private const val CELL=1024*1024
+    private const val MAX_ROWS=1_000_000
+    private const val MAX_ENTRIES=2002
+    private val pdfName=Regex("[0-9a-f]{64}[.]pdf")
+    data class Settings(val ui:String,val document:String,val skip:Boolean,val workspace:String?) {
+        fun validate(){require(ui in Labels.names && document in Labels.names && (workspace==null || SiteTep.validId(workspace)))}
+    }
+    private data class Column(val name:String,val type:String)
+    private fun columns(db:SupportSQLiteDatabase,table:String):List<Column> =
+        db.query("PRAGMA table_info("+table+")").use{c->buildList{while(c.moveToNext())add(Column(c.getString(1),c.getString(2)))}}
+    private fun count(db:SupportSQLiteDatabase,table:String)=db.query("SELECT COUNT(*) FROM "+table).use{check(it.moveToFirst());it.getLong(0)}
+    private fun schema(db:SupportSQLiteDatabase):String {
+        require(db.version==VERSION)
+        val actual=db.query("SELECT name FROM sqlite_master WHERE type='table'").use{c->buildSet{while(c.moveToNext())add(c.getString(0))}}
+        require(actual.filterNot{it in listOf("room_master_table","android_metadata","sqlite_sequence")}.toSet()==tables.toSet())
+        return db.query("SELECT identity_hash FROM room_master_table WHERE id=42").use{check(it.moveToFirst());it.getString(0)}
+    }
+    private fun DataOutputStream.bytes(v:ByteArray){require(v.size<=CELL);writeInt(v.size);write(v)}
+    private fun DataInputStream.bytes():ByteArray {val n=readInt();require(n in 0..CELL);return ByteArray(n).also{readFully(it)}}
+    private fun DataOutputStream.string(s:String)=bytes(s.toByteArray(Charsets.UTF_8))
+    private fun DataInputStream.string()=Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes())).toString()
+    private fun digest(f:File)=f.inputStream().use{DiaryPhotoCodec.digest(it)}
+    private fun readDocs(db:SupportSQLiteDatabase):Map<String,Int> =
+        db.query("SELECT sha256,bytes FROM workspace_documents").use{c->buildMap{
+            while(c.moveToNext()){
+                val hash=c.getString(0);val n=c.getInt(1)
+                require(pdfName.matches(hash+".pdf") && n in 8..WorkspaceDocuments.LIMIT)
+                require(get(hash)==null || get(hash)==n);put(hash,n)
+            }
+        }}
+    private fun workspace(db:SupportSQLiteDatabase):Set<String> =
+        db.query("SELECT workspaceId FROM tep_roots UNION SELECT workspaceId FROM tep_revisions UNION SELECT workspaceId FROM workspace_documents").use{c->buildSet{while(c.moveToNext())add(c.getString(0))}}
+    fun write(output:File,room:SiteDatabase,root:File,settings:Settings) {
+        settings.validate()
+        val stage=kotlin.io.path.createTempDirectory(output.parentFile!!.toPath(),"site-backup-").toFile()
+        try {
+            val data=File(stage,"data.bin")
+            var identity=""
+            var docs=emptyMap<String,Int>()
+            room.runInTransaction(Runnable{
+                val db=room.openHelper.writableDatabase;identity=schema(db)
+                require(workspace(db).all{it==settings.workspace})
+                docs=readDocs(db);require(docs.size<=2000)
+                DataOutputStream(BufferedOutputStream(data.outputStream())).use{out->
+                    out.writeInt(VERSION);out.writeInt(tables.size)
+                    for(table in tables){
+                        out.string(table)
+                        val cols=columns(db,table);out.writeInt(cols.size);cols.forEach{out.string(it.name);out.string(it.type)}
+                        val n=count(db,table);require(n in 0L..MAX_ROWS.toLong());out.writeInt(n.toInt())
+                        db.query("SELECT "+cols.joinToString(","){it.name}+" FROM "+table).use{c->
+                            var rows=0
+                            while(c.moveToNext()){
+                                rows++
+                                for(i in cols.indices){
+                                    val type=c.getType(i);out.writeByte(type)
+                                    when(type){
+                                        Cursor.FIELD_TYPE_NULL->Unit
+                                        Cursor.FIELD_TYPE_INTEGER->out.writeLong(c.getLong(i))
+                                        Cursor.FIELD_TYPE_FLOAT->out.writeDouble(c.getDouble(i))
+                                        Cursor.FIELD_TYPE_STRING->out.string(c.getString(i))
+                                        Cursor.FIELD_TYPE_BLOB->out.bytes(c.getBlob(i))
+                                        else->error("Unsupported cell")
+                                    }
+                                }
+                                require(data.length()<=DATA)
+                            }
+                            require(rows.toLong()==n)
+                        }
+                    }
+                }
+            })
+            require(data.length() in 1..DATA)
+            val payload=linkedMapOf("data.bin" to data)
+            for((hash,n) in docs){
+                val f=File(File(root,"workspace-pdfs"),hash+".pdf")
+                require(f.isFile && f.length()==n.toLong() && digest(f)==hash)
+                payload["pdf/"+f.name]=f
+            }
+            require(payload.values.sumOf{it.length()}<=TOTAL)
+            val manifest=buildJsonObject{
+                put("format","TarkastusSiteBackup");put("version",1);put("schemaVersion",VERSION);put("schemaIdentity",identity);put("createdAt",Instant.now().toString())
+                put("settings",buildJsonObject{put("ui",settings.ui);put("document",settings.document);put("skip",settings.skip);put("workspace",settings.workspace?.let{JsonPrimitive(it)} ?: JsonNull)})
+                put("entries",buildJsonArray{for((name,f) in payload)add(buildJsonObject{put("name",name);put("bytes",f.length());put("sha256",digest(f))})})
+            }.toString().toByteArray(Charsets.UTF_8)
+            require(manifest.size<=CELL)
+            output.outputStream().use{raw->
+                ZipOutputStream(raw).use{zip->
+                    for((name,f) in payload){zip.putNextEntry(ZipEntry(name));f.inputStream().use{it.copyTo(zip)};zip.closeEntry()}
+                    zip.putNextEntry(ZipEntry("manifest.json"));zip.write(manifest);zip.closeEntry();zip.finish();zip.flush();raw.fd.sync()
+                }
+            }
+        }catch(e:Throwable){output.delete();throw e}finally{stage.deleteRecursively()}
+    }
+    private fun stage(input:InputStream,dir:File):Map<String,File> {
+        val files=linkedMapOf<String,File>();var total=0L
+        ZipInputStream(BufferedInputStream(input)).use{zip->
+            while(true){
+                val e=zip.nextEntry ?: break
+                val name=e.name
+                require(!e.isDirectory && (name=="data.bin" || name=="manifest.json" || (name.startsWith("pdf/") && pdfName.matches(name.removePrefix("pdf/")))))
+                require(name !in files && files.size<MAX_ENTRIES)
+                val f=File(dir,name.replace('/','_'));files[name]=f
+                val limit=when(name){"data.bin"->DATA;"manifest.json"->CELL.toLong();else->WorkspaceDocuments.LIMIT.toLong()}
+                f.outputStream().use{out->
+                    val b=ByteArray(8192);var nBytes=0L
+                    while(true){val n=zip.read(b);if(n<0)break;nBytes+=n;total+=n;require(nBytes<=limit && total<=TOTAL+CELL);out.write(b,0,n)}
+                }
+                zip.closeEntry()
+            }
+        }
+        return files
+    }
+    fun restore(input:InputStream,room:SiteDatabase,root:File,cache:File):Settings {
+        val dir=kotlin.io.path.createTempDirectory(cache.toPath(),"site-restore-").toFile()
+        try {
+            val files=stage(input,dir)
+            val m=Json.parseToJsonElement(files.getValue("manifest.json").readText()).jsonObject
+            fun JsonObject.str(k:String)=getValue(k).jsonPrimitive.content
+            require(m.str("format")=="TarkastusSiteBackup" && m.getValue("version").jsonPrimitive.int==1 && m.getValue("schemaVersion").jsonPrimitive.int==VERSION)
+            val entries=m.getValue("entries").jsonArray.map{it.jsonObject}
+            require(entries.map{it.str("name")}.distinct().size==entries.size && entries.map{it.str("name")}.toSet()==files.keys-"manifest.json")
+            for(e in entries){val f=files.getValue(e.str("name"));require(f.length()==e.getValue("bytes").jsonPrimitive.long && digest(f)==e.str("sha256"))}
+            val s=m.getValue("settings").jsonObject
+            val settings=Settings(s.str("ui"),s.str("document"),s.getValue("skip").jsonPrimitive.boolean,s["workspace"]?.jsonPrimitive?.contentOrNull)
+            settings.validate()
+            val pdfs=files.filterKeys{it.startsWith("pdf/")}
+            for((name,f) in pdfs){require(digest(f)==name.removePrefix("pdf/").removeSuffix(".pdf"));WorkspaceLocalPdf.validate(f)}
+            room.runInTransaction(Runnable{
+                val db=room.openHelper.writableDatabase
+                require(schema(db)==m.str("schemaIdentity"))
+                require(tables.all{count(db,it)==0L}){"Restore requires empty database"}
+                DataInputStream(BufferedInputStream(files.getValue("data.bin").inputStream())).use{data->
+                    require(data.readInt()==VERSION && data.readInt()==tables.size)
+                    for(table in tables){
+                        require(data.string()==table)
+                        val cols=columns(db,table);require(data.readInt()==cols.size)
+                        cols.forEach{require(data.string()==it.name && data.string()==it.type)}
+                        val rows=data.readInt();require(rows in 0..MAX_ROWS)
+                        repeat(rows){
+                            val v=ContentValues()
+                            for(col in cols){
+                                when(data.readUnsignedByte()){
+                                    Cursor.FIELD_TYPE_NULL->v.putNull(col.name)
+                                    Cursor.FIELD_TYPE_INTEGER->{require(col.type=="INTEGER");v.put(col.name,data.readLong())}
+                                    Cursor.FIELD_TYPE_FLOAT->{require(col.type=="REAL");v.put(col.name,data.readDouble())}
+                                    Cursor.FIELD_TYPE_STRING->{require(col.type=="TEXT");v.put(col.name,data.string())}
+                                    Cursor.FIELD_TYPE_BLOB->{require(col.type=="BLOB");v.put(col.name,data.bytes())}
+                                    else->error("Unsupported cell")
+                                }
+                            }
+                            check(db.insert(table,SQLiteDatabase.CONFLICT_ABORT,v)!=-1L)
+                        }
+                    }
+                    require(data.read()==-1)
+                }
+                require(workspace(db).all{it==settings.workspace})
+                val docs=readDocs(db)
+                require(pdfs.keys==docs.keys.map{"pdf/"+it+".pdf"}.toSet())
+                db.query("PRAGMA foreign_key_check").use{require(!it.moveToFirst())}
+                db.query("PRAGMA integrity_check").use{require(it.moveToFirst() && it.getString(0)=="ok" && !it.moveToNext())}
+                if(docs.isNotEmpty()){
+                    val target=File(root,"workspace-pdfs");require(target.isDirectory || target.mkdirs())
+                    for((hash,n) in docs){
+                        val source=pdfs.getValue("pdf/"+hash+".pdf");require(source.length()==n.toLong())
+                        val dest=File(target,hash+".pdf")
+                        if(!dest.exists()){
+                            val temp=File.createTempFile("restore-",".tmp",target)
+                            try{source.inputStream().use{from->temp.outputStream().use{to->from.copyTo(to);to.fd.sync()}};check(temp.renameTo(dest))}finally{temp.delete()}
+                        }
+                        require(dest.length()==n.toLong() && digest(dest)==hash)
+                    }
+                }
+            })
+            return settings
+        }finally{dir.deleteRecursively()}
+    }
+}
