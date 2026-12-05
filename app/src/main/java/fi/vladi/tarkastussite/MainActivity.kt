@@ -29,6 +29,7 @@ class MainActivity : Activity() {
     private lateinit var root: LinearLayout
     private lateinit var body: LinearLayout
     private var screen = SiteNavigation.HOME
+    private var personalSettingsOpen=false
     private var homeProjectId:String?=null
     private var estimateProjectId:String?=null
     private var welcomeVisible = false
@@ -177,6 +178,7 @@ class MainActivity : Activity() {
         language = prefs.getString("ui_language", "en") ?: "en"
         screen = state?.getInt("screen") ?: SiteNavigation.HOME
         if(screen !in SiteNavigation.screens) screen=SiteNavigation.HOME
+        personalSettingsOpen=screen==3 && state?.getBoolean("personalSettingsOpen")==true
         homeProjectId=state?.getString("homeProjectId") ?: prefs.getString("home_project",null)
         estimateProjectId=state?.getString("estimateProjectId")
         val completed=SiteProfile.onboarded(prefs.getBoolean("onboarding_complete",false),prefs.contains("skip_welcome"))
@@ -241,7 +243,7 @@ class MainActivity : Activity() {
         if(welcomeVisible && !firstWelcome)welcomeHandler.postDelayed(finishGreeting,(welcomeDeadline-android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0))
         refresh()
     }
-    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("firstWelcome",firstWelcome); outState.putLong("welcomeDeadline",welcomeDeadline); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); outState.putString("selectedHandoverId",selectedHandoverId); outState.putString("handoverProjectId",handoverProjectId); outState.putString("selectedWarrantyId",selectedWarrantyId); outState.putString("warrantyProjectId",warrantyProjectId); outState.putString("pendingWarrantyEvent",pendingWarrantyEvent); outState.putString("pendingWarrantyPhase",pendingWarrantyPhase); outState.putString("bundleProjectId",bundleProjectId);outState.putBoolean("bundleInternal",bundleInternal);outState.putStringArrayList("bundleSelection",ArrayList(bundleSelection)); outState.putString("pendingWorkspaceProject",pendingWorkspaceProject);outState.putString("pendingWorkspaceKind",pendingWorkspaceKind);outState.putString("pendingWorkspaceTitle",pendingWorkspaceTitle); outState.putString("homeProjectId",homeProjectId);outState.putString("estimateProjectId",estimateProjectId); outState.putString("pendingCameraName",pendingCameraName);outState.putInt("pendingCameraTarget",pendingCameraTarget);outState.putString("pendingHandoverDefect",pendingHandoverDefect);outState.putString("pendingHandoverPhase",pendingHandoverPhase);markupView?.let{view->
+    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putBoolean("personalSettingsOpen",personalSettingsOpen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("firstWelcome",firstWelcome); outState.putLong("welcomeDeadline",welcomeDeadline); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); outState.putString("selectedHandoverId",selectedHandoverId); outState.putString("handoverProjectId",handoverProjectId); outState.putString("selectedWarrantyId",selectedWarrantyId); outState.putString("warrantyProjectId",warrantyProjectId); outState.putString("pendingWarrantyEvent",pendingWarrantyEvent); outState.putString("pendingWarrantyPhase",pendingWarrantyPhase); outState.putString("bundleProjectId",bundleProjectId);outState.putBoolean("bundleInternal",bundleInternal);outState.putStringArrayList("bundleSelection",ArrayList(bundleSelection)); outState.putString("pendingWorkspaceProject",pendingWorkspaceProject);outState.putString("pendingWorkspaceKind",pendingWorkspaceKind);outState.putString("pendingWorkspaceTitle",pendingWorkspaceTitle); outState.putString("homeProjectId",homeProjectId);outState.putString("estimateProjectId",estimateProjectId); outState.putString("pendingCameraName",pendingCameraName);outState.putInt("pendingCameraTarget",pendingCameraTarget);outState.putString("pendingHandoverDefect",pendingHandoverDefect);outState.putString("pendingHandoverPhase",pendingHandoverPhase);markupView?.let{view->
             val name=markupDraftName ?: PhotoDraft.newName().also{markupDraftName=it}
             if(runCatching{PhotoDraft.write(cacheDir,name,view.values())}.isFailure)Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
         }
@@ -308,6 +310,7 @@ class MainActivity : Activity() {
     }
     private fun navigate(id:Int,projectScope:Boolean=false) {
         if(busy || id !in SiteNavigation.screens)return
+        personalSettingsOpen=false
         val project=if(projectScope)projects.find{it.id==homeProjectId}?.id else null
         when(id){
             2->diaryProjectId=project
@@ -331,6 +334,7 @@ class MainActivity : Activity() {
             if(firstWelcome){super.onBackPressed();return}
             welcomeHandler.removeCallbacks(finishGreeting);welcomeVisible=false;render();return
         }
+        if(screen==3 && personalSettingsOpen){personalSettingsOpen=false;render();return}
         if(screen!=SiteNavigation.HOME){navigate(SiteNavigation.HOME);return}
         super.onBackPressed()
     }
@@ -2195,6 +2199,7 @@ class MainActivity : Activity() {
             .show()
     }
     private fun settings() {
+        if(personalSettingsOpen){personalSettingsEditor();return}
         body.addView(label(t(3),22f))
         personalSettings()
         val accountStatus=if(account.enabled)account.status() else null
@@ -2250,6 +2255,16 @@ class MainActivity : Activity() {
         panel.addView(editEntryButton(Labels.names[defaultDocumentLanguage()] ?: "English"){chooseLanguage("document_language",22)})
     }
     private fun personalSettings(){
+        val panel=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL;background=background(Color.WHITE)
+            setPadding(dp(12),dp(10),dp(12),dp(10))
+        }
+        panel.addView(label(t(320),20f).apply{setTypeface(null,Typeface.BOLD)})
+        panel.addView(editEntryButton(t(323)){personalSettingsOpen=true;render()})
+        body.addView(panel,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
+    }
+    private fun personalSettingsEditor(){
+        body.addView(button(t(3)){personalSettingsOpen=false;render()})
         val first=prefs.getString("profile_first_name","").orEmpty()
         val last=prefs.getString("profile_last_name","").orEmpty()
         val panel=LinearLayout(this).apply{
@@ -2257,9 +2272,10 @@ class MainActivity : Activity() {
             setPadding(dp(12),dp(10),dp(12),dp(10))
         }
         panel.addView(label(t(320),20f).apply{setTypeface(null,Typeface.BOLD)})
-        panel.addView(label(t(321)+": "+first.ifBlank{"—"}))
-        panel.addView(label(t(322)+": "+last.ifBlank{"—"}))
-        panel.addView(editEntryButton(t(323)){editPersonalSettings()})
+        panel.addView(editEntryButton(t(321)+": "+first.ifBlank{"—"}){editPersonalSettings()})
+        profileVisibility(panel,"first_name",321)
+        panel.addView(editEntryButton(t(322)+": "+last.ifBlank{"—"}){editPersonalSettings()})
+        profileVisibility(panel,"last_name",322)
         languageSettings(panel)
         pdfProfileSettings(panel)
         body.addView(panel,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
@@ -2267,16 +2283,7 @@ class MainActivity : Activity() {
     private fun pdfProfileSettings(panel:LinearLayout){
         panel.addView(label(t(332),18f).apply{setTypeface(null,Typeface.BOLD);setPadding(dp(4),dp(16),dp(4),dp(4))})
         fun saved(key:String)=prefs.getString(PdfProfile.PREFIX+key,"").orEmpty()
-        fun show(key:String,labelKey:Int){
-            panel.addView(CheckBox(this).apply{
-                text=t(338)+" · "+t(labelKey)
-                isChecked=PdfProfile.enabled(prefs,key)
-                setOnCheckedChangeListener{_,checked->
-                    if(!prefs.edit().putBoolean(PdfProfile.PREFIX+"show_"+key,checked).commit())Toast.makeText(this@MainActivity,t(18),Toast.LENGTH_LONG).show()
-                }
-            })
-        }
-        show("name",330)
+        fun show(key:String,labelKey:Int)=profileVisibility(panel,key,labelKey)
         for((key,k) in listOf("position" to 333,"header" to 336,"footer" to 337)){
             panel.addView(label(t(k)+": "+saved(key).ifBlank{"—"}))
             show(key,k)
@@ -2287,6 +2294,7 @@ class MainActivity : Activity() {
             ProfileImages.preview(saved(key))?.let{bitmap->
                 panel.addView(ImageView(this).apply{setImageBitmap(bitmap);scaleType=ImageView.ScaleType.FIT_CENTER;contentDescription=t(k)},LinearLayout.LayoutParams(-1,dp(100)))
             }
+            panel.addView(button(t(285)){pickProfileGallery(request)})
             panel.addView(button(t(339)){
                 try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="image/*";addCategory(Intent.CATEGORY_OPENABLE)},request)}
                 catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
@@ -2299,6 +2307,26 @@ class MainActivity : Activity() {
             show(key,k)
         }
         panel.addView(label(t(341),14f))
+    }
+    private fun profileVisibility(panel:LinearLayout,key:String,labelKey:Int){
+        panel.addView(CheckBox(this).apply{
+            text=t(338)+" · "+t(labelKey)
+            isChecked=PdfProfile.enabled(prefs,key)
+            setOnCheckedChangeListener{_,checked->
+                if(!prefs.edit().putBoolean(PdfProfile.PREFIX+"show_"+key,checked).commit()){
+                    Toast.makeText(this@MainActivity,t(18),Toast.LENGTH_LONG).show()
+                    render()
+                }
+            }
+        })
+    }
+    private fun pickProfileGallery(request:Int){
+        try{
+            startActivityForResult(Intent(Intent.ACTION_PICK,android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI).apply{setDataAndType(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,"image/*")},request)
+        }catch(e:android.content.ActivityNotFoundException){
+            try{startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).apply{type="image/*";addCategory(Intent.CATEGORY_OPENABLE)},request)}
+            catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+        }catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
     }
     private fun editPdfText(){
         val f=form()
