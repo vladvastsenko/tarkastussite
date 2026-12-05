@@ -139,21 +139,12 @@ class MainActivity : Activity() {
     }
     private fun fieldLabel(value:String)=label(value,16f).apply{setTypeface(null,Typeface.BOLD);setTextColor(Color.rgb(28,66,59))}
     private fun addEntryButton(value:String,action:()->Unit)=button(value,action).apply{
-        setTypeface(null,Typeface.BOLD);textSize=16f;setTextColor(Color.WHITE)
-        minHeight=dp(52);minimumHeight=dp(52)
-        setPaddingRelative(dp(14),dp(10),dp(14),dp(10))
+        setTypeface(null,Typeface.BOLD)
         setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_add_entry,0,0,0)
+        compoundDrawableTintList=textColors
         compoundDrawablePadding=dp(8)
-        background=android.graphics.drawable.RippleDrawable(
-            android.content.res.ColorStateList.valueOf(0x33FFFFFF),
-            this@MainActivity.background(Color.rgb(35,101,93),10),null)
     }
     private fun pdfAction(value:String=t(36),enabled:Boolean=true,action:()->Unit)=button(value,action).apply{
-        setTypeface(null,Typeface.BOLD);textSize=16f;minimumHeight=dp(52)
-        setTextColor(if(enabled)Color.WHITE else Color.rgb(95,105,100))
-        background=android.graphics.drawable.RippleDrawable(
-            android.content.res.ColorStateList.valueOf(0x33FFFFFF),
-            this@MainActivity.background(if(enabled)Color.rgb(35,101,93) else Color.rgb(221,230,224),10),null)
         isEnabled=enabled
     }
     private fun editEntryButton(value:String,action:()->Unit)=button(value,action).apply{
@@ -174,8 +165,9 @@ class MainActivity : Activity() {
             .setPositiveButton(t(add)){_,_->create()}.create()
         dlg.setOnShowListener{
             dlg.getButton(AlertDialog.BUTTON_POSITIVE).apply{
-                setTypeface(null,Typeface.BOLD);textSize=16f;setTextColor(Color.rgb(35,101,93))
-                setCompoundDrawablesRelativeWithIntrinsicBounds(android.R.drawable.ic_input_add,0,0,0)
+                setTypeface(null,Typeface.BOLD)
+                setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_add_entry,0,0,0)
+                compoundDrawableTintList=textColors
                 compoundDrawablePadding=dp(5)
             }
         }
@@ -640,7 +632,7 @@ class MainActivity : Activity() {
                 render()
             }.setNegativeButton(t(14),null).show()
         })
-        body.addView(button(t(6)) { diaryDialog(null) })
+        body.addView(addEntryButton(t(6)) { diaryDialog(null) })
         body.addView(pdfAction(t(37)+" · "+t(36),diary.isNotEmpty()) { periodDialog() })
         val shown = diary.filter { diaryProjectId == null || it.projectId == diaryProjectId }
         if (shown.isEmpty()) body.addView(label(t(15)))
@@ -1214,7 +1206,7 @@ class MainActivity : Activity() {
     }
     private fun taskScreen() {
         body.addView(label(t(63),22f))
-        body.addView(button(t(64)) { taskDialog(null) })
+        body.addView(addEntryButton(t(64)) { taskDialog(null) })
         body.addView(button(projects.find { it.id==taskProjectId }?.name ?: t(31)) {
             AlertDialog.Builder(this).setTitle(t(1)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()) { _,i ->
                 taskProjectId=projects.getOrNull(i-1)?.id; render()
@@ -1333,7 +1325,7 @@ class MainActivity : Activity() {
         body.addView(label(t(86),22f))
         val selected=estimates.find { it.id==selectedEstimateId }
         if(selected==null) {
-            body.addView(button(t(87)) { estimateDialog(null) })
+            body.addView(addEntryButton(t(87)) { estimateDialog(null) })
             estimateProjectFilter()
             val shown=estimates.filter{estimateProjectId==null || it.projectId==estimateProjectId}
             if(shown.isEmpty()) body.addView(label(t(15)))
@@ -1347,8 +1339,8 @@ class MainActivity : Activity() {
         }
         body.addView(button("‹ "+t(86)) { selectedEstimateId=null; render() })
         body.addView(label(selected.title,22f))
-        body.addView(button(t(87)) { estimateDialog(selected) })
-        body.addView(button(t(88)) { estimateLineDialog(selected,null) })
+        body.addView(editEntryButton(t(87)) { estimateDialog(selected) })
+        body.addView(addEntryButton(t(88)) { estimateLineDialog(selected,null) })
         body.addView(button(t(110)) { changeEstimateId=selected.id; estimateProjectId=selected.projectId; screen=7; render() })
         val lines=estimateLines.filter { it.estimateId==selected.id }
         val sum=EstimateMath.total(lines,selected.currency)
@@ -1468,7 +1460,7 @@ class MainActivity : Activity() {
         body.addView(label(t(124)+": "+money(approved.gross)))
         body.addView(label(t(125)+": "+money(proposed.gross)))
         body.addView(label(t(126)+": "+money(baseline.gross+approved.gross),20f))
-        body.addView(button(t(111)) { changeDialog(estimate,null) })
+        body.addView(addEntryButton(t(111)) { changeDialog(estimate,null) })
         val shown=changes.filter{it.estimateId==estimate.id}
         if(shown.isEmpty()) body.addView(label(t(15)))
         shown.forEach { value ->
@@ -1575,7 +1567,7 @@ class MainActivity : Activity() {
             body.addView(label(t(126)+": "+money(plan.gross+approved.gross)))
         }
         body.addView(label(t(141),14f))
-        body.addView(button(t(134)) { financialDialog(project,null) })
+        body.addView(addEntryButton(t(134)) { financialDialog(project,null) })
         body.addView(button(t(144)) {
             pendingScanProjectId=project.id; pendingScanCurrency=financeCurrency
             choosePhotoSource(104)
@@ -1675,7 +1667,7 @@ class MainActivity : Activity() {
         body.addView(label(t(153),22f))
         val round=safetyRounds.find{it.id==selectedSafetyId}
         if(round==null) {
-            body.addView(button(t(154)) { safetyRoundDialog(null) })
+            body.addView(addEntryButton(t(154)) { safetyRoundDialog(null) })
             body.addView(button(projects.find{it.id==safetyProjectId}?.name ?: t(31)) {
                 AlertDialog.Builder(this).setTitle(t(1)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()){_,i->
                     safetyProjectId=projects.getOrNull(i-1)?.id; render()
@@ -1704,9 +1696,9 @@ class MainActivity : Activity() {
         body.addView(label(t(159)+": "+(score.percent?.toPlainString()?.plus("%") ?: "—"),24f))
         body.addView(label(t(157)+": "+score.correct+" · "+t(158)+": "+score.incorrect))
         body.addView(label(t(184),14f))
-        body.addView(button(t(154)) { safetyRoundDialog(round) })
-        body.addView(button(t(155)) { safetyCountDialog(round,null) })
-        body.addView(button(t(172)) { safetyFindingDialog(round,null) })
+        body.addView(editEntryButton(t(154)) { safetyRoundDialog(round) })
+        body.addView(addEntryButton(t(155)) { safetyCountDialog(round,null) })
+        body.addView(addEntryButton(t(172)) { safetyFindingDialog(round,null) })
         body.addView(pdfAction() { exportSafety(round,counts,findings) })
         for(category in SafetyRules.categories(round.method)) {
             val group=counts.filter{it.category==category}
@@ -1900,7 +1892,7 @@ class MainActivity : Activity() {
         body.addView(label(t(101)+": "+EstimateMath.money(a.gross,selected.currency)))
         body.addView(label(t(205),14f))
         if(PurchaseRules.next(selected,rows).isNotEmpty()) body.addView(editEntryButton(t(192)){purchaseDialog(selected)})
-        if(selected.status=="ordered" && PurchaseRules.remaining(selected,rows).signum()>0) body.addView(button(t(193)){deliveryDialog(selected)})
+        if(selected.status=="ordered" && PurchaseRules.remaining(selected,rows).signum()>0) body.addView(addEntryButton(t(193)){deliveryDialog(selected)})
         body.addView(pdfAction(){exportPurchase(selected,rows)})
         rows.forEach { d -> card(d.date+" · "+d.reference,t(197)+": "+d.accepted+" · "+t(198)+": "+d.rejected+"\n"+d.receivedBy+"\n"+d.notes){AlertDialog.Builder(this).setTitle(d.reference).setMessage(d.date+"\n"+d.receivedBy+"\n"+d.notes).setPositiveButton(t(14),null).show()} }
     }
@@ -1975,7 +1967,7 @@ class MainActivity : Activity() {
         body.addView(label(t(207),22f))
         val h=handovers.find{it.id==selectedHandoverId}
         if(h==null) {
-            body.addView(button(t(208)){handoverDialog(null)})
+            body.addView(addEntryButton(t(208)){handoverDialog(null)})
             body.addView(button(projects.find{it.id==handoverProjectId}?.name ?: t(31)){
                 AlertDialog.Builder(this).setTitle(t(1)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()){_,i->handoverProjectId=projects.getOrNull(i-1)?.id;render()}.show()
             })
@@ -1993,8 +1985,8 @@ class MainActivity : Activity() {
         h.decisionDate?.let{body.addView(label(t(120)+": "+it+" · "+h.decidedBy+" · "+h.decisionReference));body.addView(label(t(127),14f))}
         val rows=handoverDefects.filter{it.handoverId==h.id}
         if(h.decision=="draft") {
-            body.addView(button(t(208)){handoverDialog(h)})
-            body.addView(button(t(209)){handoverDefectDialog(h,null)})
+            body.addView(editEntryButton(t(208)){handoverDialog(h)})
+            body.addView(addEntryButton(t(209)){handoverDefectDialog(h,null)})
         }
         body.addView(pdfAction(){exportHandover(h,rows)})
         body.addView(label(t(189)+" ("+rows.count{it.closedDate==null}+")",20f))
@@ -2100,7 +2092,7 @@ class MainActivity : Activity() {
         body.addView(label(t(217),22f))
         val w=warranties.find{it.id==selectedWarrantyId}
         if(w==null) {
-            body.addView(button(t(218)){warrantyDialog(null)})
+            body.addView(addEntryButton(t(218)){warrantyDialog(null)})
             body.addView(button(projects.find{it.id==warrantyProjectId}?.name ?: t(31)){
                 AlertDialog.Builder(this).setTitle(t(1)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()){_,i->warrantyProjectId=projects.getOrNull(i-1)?.id;render()}.show()
             })
@@ -2116,8 +2108,8 @@ class MainActivity : Activity() {
         body.addView(label(w.title,20f));body.addView(label(w.scope));body.addView(label(w.provider+" · "+w.reference))
         body.addView(label(w.startDate+" — "+w.endDate+" · "+t(224+WarrantyRules.period(w,LocalDate.now()))))
         body.addView(label(t(227),14f));body.addView(label(w.notes))
-        body.addView(button(t(218)){warrantyDialog(w)})
-        body.addView(button(t(219)){warrantyEventDialog(w,null)})
+        body.addView(editEntryButton(t(218)){warrantyDialog(w)})
+        body.addView(addEntryButton(t(219)){warrantyEventDialog(w,null)})
         val rows=warrantyEvents.filter{it.warrantyId==w.id}
         body.addView(pdfAction(){exportWarranty(w,rows)})
         for(v in rows) {
