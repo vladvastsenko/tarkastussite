@@ -1,5 +1,8 @@
 name: Site signed ARM64 test APK
 on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/signed-test-apk.yml']
   workflow_dispatch:
     inputs:
       version_name:
@@ -24,7 +27,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   signed:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[site-signed-apk]'))
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -40,8 +43,8 @@ jobs:
       - name: Validate inputs and signing configuration
         shell: bash
         env:
-          SITE_VERSION_NAME: ${{ inputs.version_name }}
-          SITE_VERSION_CODE: ${{ inputs.version_code }}
+          SITE_VERSION_NAME: ${{ github.event_name == 'push' && '0.1.1' || inputs.version_name }}
+          SITE_VERSION_CODE: ${{ github.event_name == 'push' && '2' || inputs.version_code }}
           SITE_KEYSTORE_B64: ${{ secrets.SITE_KEYSTORE_B64 }}
           SITE_KEYSTORE_PASSWORD: ${{ secrets.SITE_KEYSTORE_PASSWORD }}
           SITE_KEY_ALIAS: ${{ secrets.SITE_KEY_ALIAS }}
@@ -72,25 +75,29 @@ jobs:
         run: python3 scripts/prepare-site-firebase.py
       - name: Tests and unsigned ARM64 build
         env:
-          SITE_VERSION_NAME: ${{ inputs.version_name }}
-          SITE_VERSION_CODE: ${{ inputs.version_code }}
-          SITE_DEVELOPER: ${{ inputs.developer_test }}
+          SITE_VERSION_NAME: ${{ github.event_name == 'push' && '0.1.1' || inputs.version_name }}
+          SITE_VERSION_CODE: ${{ github.event_name == 'push' && '2' || inputs.version_code }}
+          SITE_DEVELOPER: ${{ github.event_name == 'push' && 'true' || format('{0}', inputs.developer_test) }}
         run: |
           set -euo pipefail
           task=assembleRelease
           if [[ "$SITE_DEVELOPER" == true ]]; then task=assembleDeveloper; fi
-          gradle --no-daemon :tep-core:test :app:testDebugUnitTest ":app:$task" -PsiteFirebase=true -PsiteArm64=true -PsiteVersionName="$SITE_VERSION_NAME" -PsiteVersionCode="$SITE_VERSION_CODE"
+          args=(--no-daemon --max-workers=1 --stacktrace -PsiteFirebase=true -PsiteArm64=true -PsiteVersionName="$SITE_VERSION_NAME" -PsiteVersionCode="$SITE_VERSION_CODE")
+          # Room exports schemas to a shared directory; do not run variant KAPT tasks concurrently.
+          gradle "${args[@]}" :tep-core:test :app:testDebugUnitTest
+          if [[ "$SITE_DEVELOPER" == true ]]; then gradle "${args[@]}" :app:testDeveloperUnitTest; fi
+          gradle "${args[@]}" ":app:$task"
       - name: Align, sign and verify
         shell: bash
         env:
-          SITE_VERSION_NAME: ${{ inputs.version_name }}
-          SITE_VERSION_CODE: ${{ inputs.version_code }}
+          SITE_VERSION_NAME: ${{ github.event_name == 'push' && '0.1.1' || inputs.version_name }}
+          SITE_VERSION_CODE: ${{ github.event_name == 'push' && '2' || inputs.version_code }}
           SITE_KEYSTORE_B64: ${{ secrets.SITE_KEYSTORE_B64 }}
           SITE_KEYSTORE_PASSWORD: ${{ secrets.SITE_KEYSTORE_PASSWORD }}
           SITE_KEY_ALIAS: ${{ secrets.SITE_KEY_ALIAS }}
           SITE_KEY_PASSWORD: ${{ secrets.SITE_KEY_PASSWORD }}
           SITE_CERT_SHA256: ${{ vars.SITE_CERT_SHA256 }}
-          SITE_DEVELOPER: ${{ inputs.developer_test }}
+          SITE_DEVELOPER: ${{ github.event_name == 'push' && 'true' || format('{0}', inputs.developer_test) }}
         run: |
           set -euo pipefail
           umask 077
@@ -128,7 +135,7 @@ jobs:
       - name: Upload signed test APK
         uses: actions/upload-artifact@v4
         with:
-          name: TarkastusSite-${{ inputs.version_name }}-${{ inputs.version_code }}-ARM64-developer-${{ inputs.developer_test }}
+          name: TarkastusSite-${{ github.event_name == 'push' && '0.1.1' || inputs.version_name }}-${{ github.event_name == 'push' && '2' || inputs.version_code }}-ARM64-developer-${{ github.event_name == 'push' && 'true' || format('{0}', inputs.developer_test) }}
           path: dist/
           if-no-files-found: error
           retention-days: 30
