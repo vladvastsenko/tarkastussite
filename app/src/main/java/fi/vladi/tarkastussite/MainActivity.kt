@@ -75,6 +75,13 @@ class MainActivity : Activity() {
     private var handoverDefects=emptyList<HandoverDefect>()
     private var selectedHandoverId:String?=null
     private var handoverProjectId:String?=null
+    private var warranties=emptyList<Warranty>()
+    private var warrantyEvents=emptyList<WarrantyEvent>()
+    private var warrantyPhotos=emptyList<WarrantyPhotoInfo>()
+    private var selectedWarrantyId:String?=null
+    private var warrantyProjectId:String?=null
+    private var pendingWarrantyEvent:String?=null
+    private var pendingWarrantyPhase:String?=null
     private var ready = false
     private var busy = false
     private var savingDialog: AlertDialog? = null
@@ -117,6 +124,10 @@ class MainActivity : Activity() {
         selectedPurchaseId=state?.getString("selectedPurchaseId")
         selectedHandoverId=state?.getString("selectedHandoverId")
         handoverProjectId=state?.getString("handoverProjectId")
+        selectedWarrantyId=state?.getString("selectedWarrantyId")
+        warrantyProjectId=state?.getString("warrantyProjectId")
+        pendingWarrantyEvent=state?.getString("pendingWarrantyEvent")
+        pendingWarrantyPhase=state?.getString("pendingWarrantyPhase")
         dao = SiteDatabase.get(this).dao()
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(241,245,243)) }
         root.setOnApplyWindowInsetsListener { view, insets ->
@@ -129,22 +140,49 @@ class MainActivity : Activity() {
         render()
         refresh()
     }
-    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("welcomeSkip",welcomeSkip); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); outState.putString("selectedHandoverId",selectedHandoverId); outState.putString("handoverProjectId",handoverProjectId); super.onSaveInstanceState(outState) }
+    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("welcomeSkip",welcomeSkip); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); outState.putString("selectedHandoverId",selectedHandoverId); outState.putString("handoverProjectId",handoverProjectId); outState.putString("selectedWarrantyId",selectedWarrantyId); outState.putString("warrantyProjectId",warrantyProjectId); outState.putString("pendingWarrantyEvent",pendingWarrantyEvent); outState.putString("pendingWarrantyPhase",pendingWarrantyPhase); super.onSaveInstanceState(outState) }
     override fun onDestroy() { worker.shutdown(); super.onDestroy() }
     private fun refresh(write: (() -> Unit)? = null) {
         if (busy) return
         busy = true
         worker.execute {
-            val result = runCatching { write?.invoke(); Triple(Triple(dao.clients(), dao.projects(), dao.diary()), dao.photos(), Triple(dao.workers(), dao.shifts(), Triple(dao.tasks(),dao.dependencies(),Triple(dao.estimates(),dao.estimateLines(),Triple(dao.changes(),dao.financialEntries(),Pair(dao.receipts(),Triple(dao.safetyRounds(),dao.safetyCounts(),Triple(dao.safetyFindings(),dao.safetyPhotos(),Triple(dao.suppliers(),dao.purchases(),Triple(dao.deliveries(),dao.handovers(),dao.handoverDefects())))))))))) }
+            val written=runCatching { write?.invoke() }
+            val result=written.mapCatching { SiteSnapshot.read(dao) }
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 busy = false
-                result.onSuccess { (records,images,time) ->
-                    val (c,p,d)=records
-                    clients=c; projects=p; diary=d; photos=images; workers=time.first; shifts=time.second; tasks=time.third.first; taskDependencies=time.third.second; estimates=time.third.third.first; estimateLines=time.third.third.second; changes=time.third.third.third.first; financialEntries=time.third.third.third.second; receipts=time.third.third.third.third.first; safetyRounds=time.third.third.third.third.second.first; safetyCounts=time.third.third.third.third.second.second; safetyFindings=time.third.third.third.third.second.third.first; safetyPhotos=time.third.third.third.third.second.third.second; suppliers=time.third.third.third.third.second.third.third.first; purchases=time.third.third.third.third.second.third.third.second; purchaseDeliveries=time.third.third.third.third.second.third.third.third.first; handovers=time.third.third.third.third.second.third.third.third.second; handoverDefects=time.third.third.third.third.second.third.third.third.third; ready=true
+                result.onSuccess { snapshot ->
+                    clients=snapshot.clients
+                    projects=snapshot.projects
+                    diary=snapshot.diary
+                    photos=snapshot.photos
+                    workers=snapshot.workers
+                    shifts=snapshot.shifts
+                    tasks=snapshot.tasks
+                    taskDependencies=snapshot.taskDependencies
+                    estimates=snapshot.estimates
+                    estimateLines=snapshot.estimateLines
+                    changes=snapshot.changes
+                    financialEntries=snapshot.financialEntries
+                    receipts=snapshot.receipts
+                    safetyRounds=snapshot.safetyRounds
+                    safetyCounts=snapshot.safetyCounts
+                    safetyFindings=snapshot.safetyFindings
+                    safetyPhotos=snapshot.safetyPhotos
+                    suppliers=snapshot.suppliers
+                    purchases=snapshot.purchases
+                    purchaseDeliveries=snapshot.purchaseDeliveries
+                    handovers=snapshot.handovers
+                    handoverDefects=snapshot.handoverDefects
+                    warranties=snapshot.warranties
+                    warrantyEvents=snapshot.warrantyEvents
+                    warrantyPhotos=snapshot.warrantyPhotos
+                    ready=true
                     savingDialog?.dismiss()
                 }.onFailure {
-                    savingDialog?.let { dialog ->
+                    // A committed write must never be resubmitted just because reloading failed.
+                    if(write!=null && written.isSuccess) { savingDialog?.dismiss(); ready=false }
+                    else savingDialog?.let { dialog ->
                         dialog.setCancelable(true)
                         dialog.setCanceledOnTouchOutside(true)
                         dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
@@ -162,7 +200,7 @@ class MainActivity : Activity() {
         if(welcomeVisible) { renderWelcome(); return }
         root.addView(label("Tarkastus Site", 26f).apply { setTypeface(null, Typeface.BOLD) })
         val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val sections=listOf(0 to 0,1 to 1,2 to 2,4 to 42,5 to 63,6 to 86,7 to 110,8 to 128,9 to 153,10 to 190,11 to 207,3 to 3)
+        val sections=listOf(0 to 0,1 to 1,2 to 2,4 to 42,5 to 63,6 to 86,7 to 110,8 to 128,9 to 153,10 to 190,11 to 207,12 to 217,3 to 3)
         val navScroll=HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled=false }
         sections.forEach { (id,key) -> nav.addView(button(t(key)) { screen=id; render() }) }
         navScroll.addView(nav)
@@ -171,7 +209,7 @@ class MainActivity : Activity() {
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(2),dp(8),dp(2),dp(8)) }
         scroll.addView(body)
         root.addView(scroll, LinearLayout.LayoutParams(-1,0,1f))
-        if (screen != 3 && !ready) { body.addView(label(t(19))); return }
+        if (screen != 3 && !ready) { body.addView(label(t(19))); if(!busy) body.addView(button(t(150+1)){refresh()}); return }
         when (screen) {
             0 -> { body.addView(label(t(0),22f)); body.addView(button(t(4)) { clientDialog(null) }); if(clients.isEmpty()) body.addView(label(t(15))); clients.forEach { c -> card(c.name, c.contact) { clientDialog(c) } } }
             1 -> { body.addView(label(t(1),22f)); body.addView(button(t(5)) { projectDialog(null) }); if(projects.isEmpty()) body.addView(label(t(15))); projects.forEach { p -> card(p.name, listOf(p.street,p.city,p.country,clients.find { it.id==p.clientId }?.name.orEmpty()).filter{it.isNotBlank()}.joinToString(" · ")) { projectDialog(p) } } }
@@ -185,6 +223,7 @@ class MainActivity : Activity() {
             9 -> safetyScreen()
             10 -> purchaseScreen()
             11 -> handoverScreen()
+            12 -> warrantyScreen()
         }
     }
     private fun renderWelcome() {
@@ -412,10 +451,27 @@ class MainActivity : Activity() {
                 }
             }
         }
+        if(requestCode==106) {
+            val id=pendingWarrantyEvent;val phase=pendingWarrantyPhase
+            pendingWarrantyEvent=null;pendingWarrantyPhase=null
+            val uri=data?.data
+            if(resultCode==RESULT_OK && id!=null && phase!=null && uri!=null) {
+                busy=true
+                worker.execute {
+                    val result=runCatching{dao.addWarrantyPhoto(WarrantyPhoto(eventId=id,phase=phase,jpeg=DiaryPhotoCodec.read(contentResolver,uri)))}
+                    runOnUiThread {
+                        if(isDestroyed || isFinishing) return@runOnUiThread
+                        busy=false
+                        if(result.isFailure) Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
+                        refresh()
+                    }
+                }
+            }
+        }
         if(requestCode==102) {
             val name=pendingPdf; pendingPdf=null
             val uri=data?.data
-            if(name!=null && name.matches(Regex("(diary|time|estimate|offer|change|finance|safety|purchase|handover)-[a-f0-9-]+[.](pdf|xlsx)"))) {
+            if(name!=null && name.matches(Regex("(diary|time|estimate|offer|change|finance|safety|purchase|handover|warranty)-[a-f0-9-]+[.](pdf|xlsx)"))) {
                 val file=File(cacheDir,name)
                 if(resultCode==RESULT_OK && uri!=null) {
                     busy=true
@@ -1443,6 +1499,113 @@ class MainActivity : Activity() {
                 busy=false
                 if(isDestroyed || isFinishing){file.delete();return@runOnUiThread}
                 if(result.isSuccess) previewPdf(file) else {file.delete();Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+            }
+        }
+    }
+    private fun warrantyScreen() {
+        body.addView(label(t(217),22f))
+        val w=warranties.find{it.id==selectedWarrantyId}
+        if(w==null) {
+            body.addView(button(t(218)){warrantyDialog(null)})
+            body.addView(button(projects.find{it.id==warrantyProjectId}?.name ?: t(31)){
+                AlertDialog.Builder(this).setTitle(t(1)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()){_,i->warrantyProjectId=projects.getOrNull(i-1)?.id;render()}.show()
+            })
+            val shown=warranties.filter{warrantyProjectId==null || it.projectId==warrantyProjectId}
+            if(shown.isEmpty()) body.addView(label(t(15)))
+            for(v in shown) card(v.title,listOf(projects.find{it.id==v.projectId}?.name.orEmpty(),v.provider,v.startDate+" — "+v.endDate,t(224+WarrantyRules.period(v,LocalDate.now())),t(189)+": "+warrantyEvents.count{it.warrantyId==v.id && it.closedDate==null}).joinToString("\n")){selectedWarrantyId=v.id;render()}
+            return
+        }
+        body.addView(button("‹ "+t(217)){selectedWarrantyId=null;render()})
+        body.addView(label(w.title,20f));body.addView(label(w.scope));body.addView(label(w.provider+" · "+w.reference))
+        body.addView(label(w.startDate+" — "+w.endDate+" · "+t(224+WarrantyRules.period(w,LocalDate.now()))))
+        body.addView(label(t(227),14f));body.addView(label(w.notes))
+        body.addView(button(t(218)){warrantyDialog(w)})
+        body.addView(button(t(219)){warrantyEventDialog(w,null)})
+        val rows=warrantyEvents.filter{it.warrantyId==w.id}
+        body.addView(button("PDF"){exportWarranty(w,rows)})
+        for(v in rows) {
+            card(v.description,listOf(t(220+WarrantyRules.kinds.indexOf(v.kind)),v.date,v.location,v.responsible,v.action,v.dueDate.orEmpty(),if(WarrantyRules.overdue(v,LocalDate.now()))t(74) else "",v.closedDate?.let{t(180)+": "+it} ?: t(182),v.verifiedBy,v.closureNote).filter{it.isNotBlank()}.joinToString("\n")){
+                if(v.closedDate==null) warrantyEventDialog(w,v) else AlertDialog.Builder(this).setTitle(v.description).setMessage(v.verifiedBy+"\n"+v.closureNote).setPositiveButton(t(14),null).show()
+            }
+            for(phase in listOf("before","after")) {
+                body.addView(button(t(if(phase=="before")186 else 187)+" ("+warrantyPhotos.count{it.eventId==v.id && it.phase==phase}+")"){warrantyPhotoDialog(v,phase)})
+            }
+        }
+    }
+    private fun warrantyDialog(old:Warranty?) {
+        if(projects.isEmpty()){Toast.makeText(this,t(16),Toast.LENGTH_LONG).show();return}
+        val f=form();val p=spinner(f,1,projects.map{it.name+" · "+it.street},projects.indexOfFirst{it.id==(old?.projectId ?: warrantyProjectId)})
+        val title=field(f,7,old?.title.orEmpty());val scope=field(f,175,old?.scope.orEmpty(),true)
+        val provider=field(f,222,old?.provider.orEmpty());val reference=field(f,122,old?.reference.orEmpty())
+        val start=field(f,72,old?.startDate ?: LocalDate.now().toString());val end=field(f,73,old?.endDate.orEmpty());val notes=field(f,20,old?.notes.orEmpty(),true)
+        if(old!=null) p.isEnabled=false
+        if(old!=null && warrantyEvents.any{it.warrantyId==old.id}) listOf(scope,provider,reference,start,end).forEach{it.isEnabled=false}
+        f.addView(label(t(227),14f))
+        dialog(218,f) {
+            val v=(old ?: Warranty(projectId=projects[p.selectedItemPosition].id,title="",scope="",provider="",reference="",startDate="",endDate="")).copy(
+                title=title.text.toString().trim(),scope=scope.text.toString().trim(),provider=provider.text.toString().trim(),reference=reference.text.toString().trim(),
+                startDate=start.text.toString().trim(),endDate=end.text.toString().trim(),notes=notes.text.toString().trim(),modifiedAt=Instant.now().toString())
+            if(!WarrantyRules.valid(v)) invalid() else {refresh{dao.saveWarranty(v,old!=null)};true}
+        }
+    }
+    private fun warrantyEventDialog(w:Warranty,old:WarrantyEvent?) {
+        val f=form();val kind=spinner(f,65,WarrantyRules.kinds.indices.map{t(220+it)},WarrantyRules.kinds.indexOf(old?.kind ?: "claim"))
+        val date=field(f,12,old?.date ?: LocalDate.now().toString());val location=field(f,156,old?.location.orEmpty())
+        if(old!=null){kind.isEnabled=false;date.isEnabled=false}
+        val desc=field(f,176,old?.description.orEmpty(),true);val person=field(f,30,old?.responsible.orEmpty());val action=field(f,177,old?.action.orEmpty(),true)
+        val due=field(f,178,old?.dueDate.orEmpty());val closed=field(f,180,old?.closedDate.orEmpty());val verified=field(f,214,old?.verifiedBy.orEmpty());val closure=field(f,181,old?.closureNote.orEmpty(),true)
+        dialog(219,f) {
+            val v=(old ?: WarrantyEvent(warrantyId=w.id,kind=WarrantyRules.kinds[kind.selectedItemPosition],date=date.text.toString().trim(),location="",description="",responsible="",action="",dueDate=null)).copy(
+                location=location.text.toString().trim(),description=desc.text.toString().trim(),responsible=person.text.toString().trim(),action=action.text.toString().trim(),
+                dueDate=due.text.toString().trim().ifBlank{null},closedDate=closed.text.toString().trim().ifBlank{null},verifiedBy=verified.text.toString().trim(),closureNote=closure.text.toString().trim(),modifiedAt=Instant.now().toString())
+            if(!WarrantyRules.validEvent(w,v) || !WarrantyRules.transition(old,v)) invalid() else {refresh{dao.saveWarrantyEvent(v,old!=null)};true}
+        }
+    }
+    private fun warrantyPhotoDialog(v:WarrantyEvent,phase:String) {
+        val key=if(phase=="before")186 else 187
+        val existing=warrantyPhotos.filter{it.eventId==v.id && it.phase==phase}
+        AlertDialog.Builder(this).setTitle(t(key)).setItems((listOf(t(33))+existing.mapIndexed{i,p->t(key)+" "+(i+1)+" · "+p.createdAt.take(10)}).toTypedArray()){_,i->
+            if(i==0) {
+                if(existing.size>=20){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return@setItems}
+                pendingWarrantyEvent=v.id;pendingWarrantyPhase=phase
+                try {startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="image/*";addCategory(Intent.CATEGORY_OPENABLE)},106)}
+                catch(e:Exception){pendingWarrantyEvent=null;pendingWarrantyPhase=null;Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+            } else showWarrantyPhoto(existing[i-1])
+        }.setNegativeButton(t(14),null).show()
+    }
+    private fun showWarrantyPhoto(info:WarrantyPhotoInfo) {
+        busy=true
+        worker.execute {
+            val result=runCatching{val bytes=requireNotNull(dao.warrantyPhotoBytes(info.id));requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size))}
+            runOnUiThread {
+                busy=false
+                if(isDestroyed || isFinishing){result.getOrNull()?.recycle();return@runOnUiThread}
+                result.onSuccess{bitmap->
+                    val img=ImageView(this).apply{setImageBitmap(bitmap);adjustViewBounds=true;contentDescription=t(if(info.phase=="before")186 else 187)}
+                    val dlg=AlertDialog.Builder(this).setTitle(img.contentDescription).setView(img).setNegativeButton(t(14),null).setNeutralButton(t(34)){_,_->
+                        AlertDialog.Builder(this).setMessage(t(35)).setNegativeButton(t(14),null).setPositiveButton(t(34)){_,_->refresh{check(dao.deleteWarrantyPhoto(info.id,info.eventId)==1)}}.show()
+                    }.create()
+                    dlg.setOnDismissListener{img.setImageDrawable(null);bitmap.recycle()};dlg.show()
+                }.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+            }
+        }
+    }
+    private fun exportWarranty(w:Warranty,rows:List<WarrantyEvent>) {
+        val project=projects.find{it.id==w.projectId} ?: return
+        val lang=prefs.getString("document_language","en") ?: "en"
+        val file=File(cacheDir,"warranty-"+java.util.UUID.randomUUID()+".pdf")
+        busy=true
+        worker.execute {
+            val result=runCatching {
+                val byId=rows.associateBy{it.id}
+                val attached=dao.warrantyPhotos().filter{it.eventId in byId}.sortedWith(compareBy<WarrantyPhotoInfo>{it.eventId}.thenBy{if(it.phase=="before")0 else 1}.thenBy{it.createdAt})
+                val images=attached.map{photo->val event=byId.getValue(photo.eventId);EstimatePdf.PhotoPage(Labels.text(lang,if(photo.phase=="before")186 else 187)+" · "+event.location+" · "+event.description.take(300)+" · "+photo.createdAt.take(10)+" · "+event.id){requireNotNull(dao.warrantyPhotoBytes(photo.id))}}
+                EstimatePdf.write(file,WarrantyDocument.create(project,w,rows,lang),images)
+            }
+            runOnUiThread {
+                busy=false
+                if(isDestroyed || isFinishing){file.delete();return@runOnUiThread}
+                if(result.isSuccess)previewPdf(file) else {file.delete();Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
             }
         }
     }

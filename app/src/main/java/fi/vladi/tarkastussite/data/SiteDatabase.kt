@@ -130,8 +130,53 @@ data class HandoverDefect(@PrimaryKey val id:String=newId(),val handoverId:Strin
     val responsible:String,val dueDate:String?,val closedDate:String?=null,val verifiedBy:String="",val closureNote:String="",
     val createdAt:String=now(),val modifiedAt:String=createdAt)
 
+@Entity(tableName="warranties",foreignKeys=[ForeignKey(entity=Project::class,parentColumns=["id"],childColumns=["projectId"],onDelete=ForeignKey.RESTRICT)],indices=[Index("projectId")])
+data class Warranty(@PrimaryKey val id:String=newId(),val projectId:String,val title:String,val scope:String,val provider:String,val reference:String,
+    val startDate:String,val endDate:String,val notes:String="",val createdAt:String=now(),val modifiedAt:String=createdAt)
+
+@Entity(tableName="warranty_events",foreignKeys=[ForeignKey(entity=Warranty::class,parentColumns=["id"],childColumns=["warrantyId"],onDelete=ForeignKey.RESTRICT)],indices=[Index("warrantyId")])
+data class WarrantyEvent(@PrimaryKey val id:String=newId(),val warrantyId:String,val kind:String,val date:String,val location:String,val description:String,
+    val responsible:String,val action:String,val dueDate:String?,val closedDate:String?=null,val verifiedBy:String="",val closureNote:String="",
+    val createdAt:String=now(),val modifiedAt:String=createdAt)
+
+@Entity(tableName="warranty_photos",foreignKeys=[ForeignKey(entity=WarrantyEvent::class,parentColumns=["id"],childColumns=["eventId"],onDelete=ForeignKey.RESTRICT)],indices=[Index("eventId")])
+data class WarrantyPhoto(@PrimaryKey val id:String=newId(),val eventId:String,val phase:String,val jpeg:ByteArray,val createdAt:String=now())
+data class WarrantyPhotoInfo(val id:String,val eventId:String,val phase:String,val createdAt:String)
+
 @Dao
 interface SiteDao {
+    @Query("SELECT * FROM warranties ORDER BY endDate,createdAt,id") fun warranties():List<Warranty>
+    @Query("SELECT * FROM warranty_events ORDER BY date DESC,createdAt DESC,id") fun warrantyEvents():List<WarrantyEvent>
+    @Query("SELECT id,eventId,phase,createdAt FROM warranty_photos ORDER BY createdAt,id") fun warrantyPhotos():List<WarrantyPhotoInfo>
+    @Query("SELECT jpeg FROM warranty_photos WHERE id=:id") fun warrantyPhotoBytes(id:String):ByteArray?
+    @Insert(onConflict=OnConflictStrategy.ABORT) fun insertWarranty(value:Warranty)
+    @Update fun updateWarranty(value:Warranty):Int
+    @Insert(onConflict=OnConflictStrategy.ABORT) fun insertWarrantyEvent(value:WarrantyEvent)
+    @Update fun updateWarrantyEvent(value:WarrantyEvent):Int
+    @Insert(onConflict=OnConflictStrategy.ABORT) fun insertWarrantyPhoto(value:WarrantyPhoto)
+    @Query("DELETE FROM warranty_photos WHERE id=:id AND eventId=:eventId") fun deleteWarrantyPhoto(id:String,eventId:String):Int
+    @Transaction fun saveWarranty(value:Warranty,existing:Boolean) {
+        require(fi.vladi.tarkastussite.WarrantyRules.valid(value))
+        val old=warranties().find{it.id==value.id}
+        require(existing==(old!=null))
+        if(existing) {
+            require(old?.projectId==value.projectId)
+            if(warrantyEvents().any{it.warrantyId==value.id}) require(old.startDate==value.startDate && old.endDate==value.endDate && old.scope==value.scope && old.provider==value.provider && old.reference==value.reference)
+            check(updateWarranty(value)==1)
+        } else insertWarranty(value)
+    }
+    @Transaction fun saveWarrantyEvent(value:WarrantyEvent,existing:Boolean) {
+        val warranty=requireNotNull(warranties().find{it.id==value.warrantyId})
+        val old=warrantyEvents().find{it.id==value.id}
+        require(existing==(old!=null))
+        require(fi.vladi.tarkastussite.WarrantyRules.validEvent(warranty,value) && fi.vladi.tarkastussite.WarrantyRules.transition(old,value))
+        if(existing) check(updateWarrantyEvent(value)==1) else insertWarrantyEvent(value)
+    }
+    @Transaction fun addWarrantyPhoto(value:WarrantyPhoto) {
+        require(value.phase in listOf("before","after") && value.jpeg.isNotEmpty() && value.jpeg.size<=350000)
+        require(warrantyPhotos().count{it.eventId==value.eventId && it.phase==value.phase}<20)
+        insertWarrantyPhoto(value)
+    }
     @Query("SELECT * FROM handovers ORDER BY date DESC,createdAt DESC,id") fun handovers():List<Handover>
     @Query("SELECT * FROM handover_defects ORDER BY createdAt,id") fun handoverDefects():List<HandoverDefect>
     @Insert(onConflict=OnConflictStrategy.ABORT) fun insertHandover(value:Handover)
@@ -310,7 +355,7 @@ interface SiteDao {
     @Update fun updateProject(value: Project): Int
     @Update fun updateDiary(value: DiaryEntry): Int
 }
-@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class, Worker::class, WorkShift::class, SiteTask::class, TaskDependency::class, Estimate::class, EstimateLine::class, ChangeOrder::class, FinancialEntry::class, ReceiptImage::class, SafetyRound::class, SafetyCount::class, SafetyFinding::class, SafetyPhoto::class, Supplier::class, PurchaseItem::class, PurchaseDelivery::class, Handover::class, HandoverDefect::class], version = 13, exportSchema = true)
+@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class, Worker::class, WorkShift::class, SiteTask::class, TaskDependency::class, Estimate::class, EstimateLine::class, ChangeOrder::class, FinancialEntry::class, ReceiptImage::class, SafetyRound::class, SafetyCount::class, SafetyFinding::class, SafetyPhoto::class, Supplier::class, PurchaseItem::class, PurchaseDelivery::class, Handover::class, HandoverDefect::class, Warranty::class, WarrantyEvent::class, WarrantyPhoto::class], version = 14, exportSchema = true)
 abstract class SiteDatabase : RoomDatabase() {
     abstract fun dao(): SiteDao
     companion object {
@@ -410,9 +455,19 @@ abstract class SiteDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_handover_defects_handoverId ON handover_defects(handoverId)")
             }
         }
+        internal val MIGRATION_13_14 = object : Migration(13,14) {
+            override fun migrate(db:SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS warranties (id TEXT NOT NULL PRIMARY KEY, projectId TEXT NOT NULL, title TEXT NOT NULL, scope TEXT NOT NULL, provider TEXT NOT NULL, reference TEXT NOT NULL, startDate TEXT NOT NULL, endDate TEXT NOT NULL, notes TEXT NOT NULL, createdAt TEXT NOT NULL, modifiedAt TEXT NOT NULL, FOREIGN KEY(projectId) REFERENCES projects(id) ON UPDATE NO ACTION ON DELETE RESTRICT)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_warranties_projectId ON warranties(projectId)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS warranty_events (id TEXT NOT NULL PRIMARY KEY, warrantyId TEXT NOT NULL, kind TEXT NOT NULL, date TEXT NOT NULL, location TEXT NOT NULL, description TEXT NOT NULL, responsible TEXT NOT NULL, action TEXT NOT NULL, dueDate TEXT, closedDate TEXT, verifiedBy TEXT NOT NULL, closureNote TEXT NOT NULL, createdAt TEXT NOT NULL, modifiedAt TEXT NOT NULL, FOREIGN KEY(warrantyId) REFERENCES warranties(id) ON UPDATE NO ACTION ON DELETE RESTRICT)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_warranty_events_warrantyId ON warranty_events(warrantyId)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS warranty_photos (id TEXT NOT NULL PRIMARY KEY, eventId TEXT NOT NULL, phase TEXT NOT NULL, jpeg BLOB NOT NULL, createdAt TEXT NOT NULL, FOREIGN KEY(eventId) REFERENCES warranty_events(id) ON UPDATE NO ACTION ON DELETE RESTRICT)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_warranty_photos_eventId ON warranty_photos(eventId)")
+            }
+        }
         @Volatile private var instance: SiteDatabase? = null
         fun get(context: Context): SiteDatabase = instance ?: synchronized(this) {
-            instance ?: Room.databaseBuilder(context.applicationContext, SiteDatabase::class.java, "site.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13).build().also { instance = it }
+            instance ?: Room.databaseBuilder(context.applicationContext, SiteDatabase::class.java, "site.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14).build().also { instance = it }
         }
     }
 }
