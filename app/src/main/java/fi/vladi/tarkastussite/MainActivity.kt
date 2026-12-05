@@ -98,6 +98,7 @@ class MainActivity : Activity() {
     private var bundleProjectId:String?=null
     private var bundleInternal=false
     private var bundleSelection=linkedSetOf<String>()
+    private var pendingLocalPdfProject:String?=null
     private var pendingWorkspaceProject:String?=null
     private var pendingWorkspaceKind:String?=null
     private var pendingWorkspaceTitle:String?=null
@@ -214,6 +215,7 @@ class MainActivity : Activity() {
         selectedPurchaseId=state?.getString("selectedPurchaseId")
         selectedHandoverId=state?.getString("selectedHandoverId")
         handoverProjectId=state?.getString("handoverProjectId")
+        pendingLocalPdfProject=state?.getString("pendingLocalPdfProject")
         pendingWorkspaceProject=state?.getString("pendingWorkspaceProject")
         pendingWorkspaceKind=state?.getString("pendingWorkspaceKind")
         pendingWorkspaceTitle=state?.getString("pendingWorkspaceTitle")
@@ -243,7 +245,7 @@ class MainActivity : Activity() {
         if(welcomeVisible && !firstWelcome)welcomeHandler.postDelayed(finishGreeting,(welcomeDeadline-android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0))
         refresh()
     }
-    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putBoolean("personalSettingsOpen",personalSettingsOpen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("firstWelcome",firstWelcome); outState.putLong("welcomeDeadline",welcomeDeadline); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); outState.putString("selectedHandoverId",selectedHandoverId); outState.putString("handoverProjectId",handoverProjectId); outState.putString("selectedWarrantyId",selectedWarrantyId); outState.putString("warrantyProjectId",warrantyProjectId); outState.putString("pendingWarrantyEvent",pendingWarrantyEvent); outState.putString("pendingWarrantyPhase",pendingWarrantyPhase); outState.putString("bundleProjectId",bundleProjectId);outState.putBoolean("bundleInternal",bundleInternal);outState.putStringArrayList("bundleSelection",ArrayList(bundleSelection)); outState.putString("pendingWorkspaceProject",pendingWorkspaceProject);outState.putString("pendingWorkspaceKind",pendingWorkspaceKind);outState.putString("pendingWorkspaceTitle",pendingWorkspaceTitle); outState.putString("homeProjectId",homeProjectId);outState.putString("estimateProjectId",estimateProjectId); outState.putString("pendingCameraName",pendingCameraName);outState.putInt("pendingCameraTarget",pendingCameraTarget);outState.putString("pendingHandoverDefect",pendingHandoverDefect);outState.putString("pendingHandoverPhase",pendingHandoverPhase);markupView?.let{view->
+    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putBoolean("personalSettingsOpen",personalSettingsOpen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("firstWelcome",firstWelcome); outState.putLong("welcomeDeadline",welcomeDeadline); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); outState.putString("selectedHandoverId",selectedHandoverId); outState.putString("handoverProjectId",handoverProjectId); outState.putString("selectedWarrantyId",selectedWarrantyId); outState.putString("warrantyProjectId",warrantyProjectId); outState.putString("pendingWarrantyEvent",pendingWarrantyEvent); outState.putString("pendingWarrantyPhase",pendingWarrantyPhase); outState.putString("bundleProjectId",bundleProjectId);outState.putBoolean("bundleInternal",bundleInternal);outState.putStringArrayList("bundleSelection",ArrayList(bundleSelection)); outState.putString("pendingLocalPdfProject",pendingLocalPdfProject); outState.putString("pendingWorkspaceProject",pendingWorkspaceProject);outState.putString("pendingWorkspaceKind",pendingWorkspaceKind);outState.putString("pendingWorkspaceTitle",pendingWorkspaceTitle); outState.putString("homeProjectId",homeProjectId);outState.putString("estimateProjectId",estimateProjectId); outState.putString("pendingCameraName",pendingCameraName);outState.putInt("pendingCameraTarget",pendingCameraTarget);outState.putString("pendingHandoverDefect",pendingHandoverDefect);outState.putString("pendingHandoverPhase",pendingHandoverPhase);markupView?.let{view->
             val name=markupDraftName ?: PhotoDraft.newName().also{markupDraftName=it}
             if(runCatching{PhotoDraft.write(cacheDir,name,view.values())}.isFailure)Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
         }
@@ -932,6 +934,12 @@ class MainActivity : Activity() {
             pendingWorkspaceProject=null;pendingWorkspaceKind=null;pendingWorkspaceTitle=null
             val uri=data?.data
             if(resultCode==RESULT_OK && uri!=null && project!=null && kind!=null && title!=null) confirmWorkspacePdf(project,kind,title,uri)
+        }
+        if(requestCode==LocalProjectPdf.REQUEST) {
+            val project=pendingLocalPdfProject;pendingLocalPdfProject=null
+            val uri=data?.data
+            if(resultCode==RESULT_OK && uri!=null && project!=null) importLocalProjectPdf(project,uri)
+            return
         }
         if(requestCode==110 && resultCode==RESULT_OK) data?.data?.let{restoreSiteBackup(it)}
         if(requestCode==102) {
@@ -2303,6 +2311,7 @@ class MainActivity : Activity() {
             body.addView(button(t(251)){disconnectWorkspace()})
         }
         body.addView(label(t(252),14f))
+        body.addView(button(LocalProjectPdf.importLabel(language)){chooseLocalPdfProject()})
         body.addView(button(t(258)){chooseLocalDocumentProject()})
         body.addView(button(t(259)){showWorkspaceLog()})
         body.addView(button(t(238)){chooseTepProject()})
@@ -2630,12 +2639,52 @@ class MainActivity : Activity() {
             }
         }
     }
-    private fun documentLabel(v:WorkspaceDocument)=v.title+" · "+v.sourceApp+" · "+v.createdAt.take(10)+" · "+v.bytes+" B"
+    private fun chooseLocalPdfProject() {
+        if(projects.isEmpty()){Toast.makeText(this,t(16),Toast.LENGTH_LONG).show();return}
+        val snapshot=projects
+        AlertDialog.Builder(this).setTitle(LocalProjectPdf.importLabel(language))
+            .setItems(snapshot.map{it.name+" · "+it.street}.toTypedArray()){_,i->
+                pendingLocalPdfProject=snapshot[i].id
+                try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{
+                    type="application/pdf";addCategory(Intent.CATEGORY_OPENABLE)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                },LocalProjectPdf.REQUEST)}
+                catch(e:Exception){pendingLocalPdfProject=null;Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+            }.show()
+    }
+
+    private fun importLocalProjectPdf(project:String,uri:Uri) {
+        busy=true;worker.execute{
+            val result=runCatching {
+                val name=runCatching{
+                    val nameColumn=android.provider.OpenableColumns.DISPLAY_NAME
+                    contentResolver.query(uri,arrayOf(nameColumn),null,null,null)?.use{c->
+                        val i=c.getColumnIndex(nameColumn)
+                        if(i>=0 && c.moveToFirst())c.getString(i) else null
+                    }
+                }.getOrNull()
+                val input=requireNotNull(contentResolver.openInputStream(uri))
+                input.use{LocalProjectPdf.store(filesDir,dao,project,name,it)}
+            }
+            runOnUiThread{
+                busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
+                result.onSuccess{openWorkspacePdf(it)}.onFailure{
+                    Toast.makeText(this,LocalProjectPdf.failureLabel(language),Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun documentLabel(v:WorkspaceDocument)=v.title+" · "+(if(v.workspaceId==LocalProjectPdf.SCOPE)"PDF" else v.sourceApp)+" · "+v.createdAt.take(10)+" · "+v.bytes+" B"
     private fun chooseLocalDocumentProject() {
-        val workspace=prefs.getString("tep_workspace",null) ?: return
+        val workspace=prefs.getString("tep_workspace",null)
         AlertDialog.Builder(this).setTitle(t(258)).setItems(projects.map{it.name+" · "+it.street}.toTypedArray()){_,i->
             val project=projects[i].id;busy=true;worker.execute{
-                val result=runCatching{dao.workspaceDocuments(project,workspace)}
+                val result=runCatching{
+                    val local=dao.workspaceDocuments(project,LocalProjectPdf.SCOPE)
+                    val shared=if(workspace==null)emptyList() else dao.workspaceDocuments(project,workspace)
+                    (local+shared).sortedByDescending{it.createdAt}
+                }
                 runOnUiThread{
                     busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
                     result.onSuccess{rows->
@@ -2786,7 +2835,7 @@ class MainActivity : Activity() {
             if(!SiteTep.validId(id)){invalid();return@setPositiveButton}
             busy=true;worker.execute{
                 val result=runCatching{
-                    require(dao.tepRoots().all{it.workspaceId==id} && dao.documentWorkspaces().all{it==id})
+                    require(dao.tepRoots().all{it.workspaceId==id} && dao.documentWorkspaces().all{it==id || it==LocalProjectPdf.SCOPE})
                     val folder=prefs.getString("tep_tree",null)
                     if(folder!=null && sharedWorkspaceAllowed())WorkspaceProtocol.check(workspaceTransport(Uri.parse(folder)),id)
                     else if(folder!=null)require(prefs.getString("tep_workspace",null)==id)
