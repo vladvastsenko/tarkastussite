@@ -8,6 +8,12 @@ on:
       - '*.gradle.kts'
       - 'gradle.properties'
       - '.github/workflows/android-tests.yml'
+  pull_request:
+    paths:
+      - 'app/src/main/java/fi/vladi/tarkastussite/*Pdf.kt'
+      - 'app/src/main/java/fi/vladi/tarkastussite/PdfProfile.kt'
+      - 'app/src/androidTest/java/fi/vladi/tarkastussite/PdfProfileRenderTest.kt'
+      - '.github/workflows/android-tests.yml'
   workflow_dispatch:
 permissions:
   contents: read

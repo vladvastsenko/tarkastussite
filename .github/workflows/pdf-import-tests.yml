@@ -1,0 +1,81 @@
+name: Site local PDF import tests
+on:
+  pull_request:
+    paths:
+      - 'app/src/**/LocalProjectPdf*.kt'
+      - 'app/src/main/java/fi/vladi/tarkastussite/MainActivity.kt'
+      - 'app/src/main/java/fi/vladi/tarkastussite/SiteBackup.kt'
+      - 'app/src/main/java/fi/vladi/tarkastussite/WorkspaceLocalPdf.kt'
+      - '.github/workflows/pdf-import-tests.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: site-local-pdf-import-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  instrumentation:
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [26, 36]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: SDK 36
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          if [[ -f "$sdk/platforms/android-36/android.jar" && -d "$sdk/build-tools/35.0.0" ]]; then exit 0; fi
+          manager="$(find "$sdk/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
+          test -n "$manager"
+          "$manager" --sdk_root="$sdk" "platforms;android-36" "build-tools;35.0.0"
+      - name: Focused JVM test
+        run: gradle --no-daemon :app:testDebugUnitTest --tests '*LocalProjectPdfMetadataTest'
+      - name: Configure emulator acceleration
+        id: acceleration
+        shell: bash
+        run: |
+          set -euo pipefail
+          options="-no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot"
+          if [[ -c /dev/kvm ]]; then
+            sudo chmod a+rw /dev/kvm
+          fi
+          if [[ -r /dev/kvm && -w /dev/kvm ]]; then
+            echo "KVM available"
+          else
+            echo "::warning::KVM unavailable; attempting software emulation. This is not a passed test."
+            options="$options -accel off"
+          fi
+          echo "options=$options" >> "$GITHUB_OUTPUT"
+      - name: Run Android tests
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: ${{ steps.acceleration.outputs.options }}
+          emulator-boot-timeout: 1800
+          script: gradle --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=fi.vladi.tarkastussite.LocalProjectPdfTest
+      - name: Test reports only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: site-pdf-import-api-${{ matrix.api }}
+          path: |
+            app/build/outputs/androidTest-results/connected/**
+            app/build/reports/androidTests/connected/**
+            app/build/test-results/testDebugUnitTest/**
+          if-no-files-found: warn
