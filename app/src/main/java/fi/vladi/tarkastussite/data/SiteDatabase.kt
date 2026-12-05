@@ -146,8 +146,15 @@ data class WarrantyPhotoInfo(val id:String,val eventId:String,val phase:String,v
 @Entity(tableName="tep_roots",indices=[Index(value=["revisionId"],unique=true)])
 data class TepRoot(@PrimaryKey val entityId:String,val entityType:String,val workspaceId:String,val revisionId:String,val sha256:String,val raw:ByteArray,val projectionHash:String)
 
+@Entity(tableName="tep_revisions",indices=[Index("entityId")])
+data class TepRevision(@PrimaryKey val revisionId:String,val entityId:String,val workspaceId:String,val sha256:String,val raw:ByteArray)
+
 @Dao
 interface SiteDao {
+    @Query("SELECT * FROM tep_revisions WHERE entityId=:entityId") fun tepRevisions(entityId:String):List<TepRevision>
+    @Query("SELECT * FROM tep_revisions WHERE revisionId=:revisionId") fun tepRevision(revisionId:String):TepRevision?
+    @Insert(onConflict=OnConflictStrategy.ABORT) fun insertTepRevision(value:TepRevision)
+    @Update fun updateTepRoot(value:TepRoot):Int
     @Query("SELECT * FROM tep_roots") fun tepRoots():List<TepRoot>
     @Insert(onConflict=OnConflictStrategy.ABORT) fun insertTepRoot(value:TepRoot)
     @Transaction fun importTep(workspace:String,pack:fi.vladi.tarkastussite.tep.Tep.Package):Int =
@@ -364,7 +371,7 @@ interface SiteDao {
     @Update fun updateProject(value: Project): Int
     @Update fun updateDiary(value: DiaryEntry): Int
 }
-@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class, Worker::class, WorkShift::class, SiteTask::class, TaskDependency::class, Estimate::class, EstimateLine::class, ChangeOrder::class, FinancialEntry::class, ReceiptImage::class, SafetyRound::class, SafetyCount::class, SafetyFinding::class, SafetyPhoto::class, Supplier::class, PurchaseItem::class, PurchaseDelivery::class, Handover::class, HandoverDefect::class, Warranty::class, WarrantyEvent::class, WarrantyPhoto::class, TepRoot::class], version = 15, exportSchema = true)
+@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class, Worker::class, WorkShift::class, SiteTask::class, TaskDependency::class, Estimate::class, EstimateLine::class, ChangeOrder::class, FinancialEntry::class, ReceiptImage::class, SafetyRound::class, SafetyCount::class, SafetyFinding::class, SafetyPhoto::class, Supplier::class, PurchaseItem::class, PurchaseDelivery::class, Handover::class, HandoverDefect::class, Warranty::class, WarrantyEvent::class, WarrantyPhoto::class, TepRoot::class, TepRevision::class], version = 16, exportSchema = true)
 abstract class SiteDatabase : RoomDatabase() {
     abstract fun dao(): SiteDao
     companion object {
@@ -480,9 +487,16 @@ abstract class SiteDatabase : RoomDatabase() {
                 db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_tep_roots_revisionId ON tep_roots(revisionId)")
             }
         }
+        internal val MIGRATION_15_16 = object : Migration(15,16) {
+            override fun migrate(db:SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS tep_revisions (revisionId TEXT NOT NULL PRIMARY KEY, entityId TEXT NOT NULL, workspaceId TEXT NOT NULL, sha256 TEXT NOT NULL, raw BLOB NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_tep_revisions_entityId ON tep_revisions(entityId)")
+                db.execSQL("INSERT INTO tep_revisions (revisionId,entityId,workspaceId,sha256,raw) SELECT revisionId,entityId,workspaceId,sha256,raw FROM tep_roots")
+            }
+        }
         @Volatile private var instance: SiteDatabase? = null
         fun get(context: Context): SiteDatabase = instance ?: synchronized(this) {
-            instance ?: Room.databaseBuilder(context.applicationContext, SiteDatabase::class.java, "site.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15).build().also { instance = it }
+            instance ?: Room.databaseBuilder(context.applicationContext, SiteDatabase::class.java, "site.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16).build().also { instance = it }
         }
     }
 }

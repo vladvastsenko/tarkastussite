@@ -1685,12 +1685,33 @@ class MainActivity : Activity() {
         body.addView(label(t(237)+": "+(workspace ?: "—")))
         body.addView(label(t(241),14f))
         body.addView(button(t(237)){workspaceDialog()})
+        body.addView(button(t(244)){showTepHistory()})
         body.addView(button(t(238)){chooseTepProject()})
         body.addView(button(t(239)){
             if(workspace==null){workspaceDialog();return@button}
             try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="*/*";addCategory(Intent.CATEGORY_OPENABLE)},107)}
             catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
         })
+    }
+    private fun showTepHistory() {
+        busy=true
+        worker.execute{
+            val result=runCatching {
+                dao.tepRoots().sortedBy{it.entityType+it.entityId}.map{head->
+                    val name=if(head.entityType=="client")dao.clients().find{it.id==head.entityId}?.name else dao.projects().find{it.id==head.entityId}?.name
+                    val history=dao.tepRevisions(head.entityId).map{TepHistory.parse(it.raw,head.workspaceId)}.sortedByDescending{it.number}
+                    (name ?: head.entityId)+" · "+history.size+"\n"+history.joinToString("\n"){ "v"+it.number+" · "+it.id }
+                }
+            }
+            runOnUiThread{
+                busy=false
+                if(isDestroyed || isFinishing)return@runOnUiThread
+                result.onSuccess{rows->
+                    val text=TextView(this).apply{setText(rows.joinToString("\n\n").ifBlank{t(15)});setTextIsSelectable(true);setPadding(dp(16),dp(8),dp(16),dp(8))}
+                    AlertDialog.Builder(this).setTitle(t(244)).setView(ScrollView(this).apply{addView(text)}).setPositiveButton(t(14),null).show()
+                }.onFailure{Toast.makeText(this,t(242),Toast.LENGTH_LONG).show()}
+            }
+        }
     }
     private fun workspaceDialog() {
         val f=form();val value=field(f,237,prefs.getString("tep_workspace",null) ?: java.util.UUID.randomUUID().toString())
