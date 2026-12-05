@@ -1,0 +1,25 @@
+{
+  "createdAt": "2026-12-05T07:00:00Z",
+  "entries": [
+    {
+      "bytes": 560,
+      "mimeType": "application/json",
+      "path": "records/client.json",
+      "sha256": "bcdc523a32f87861e4b101809c7a9fbfe304deefa872101ae72c99ca68f31eb1"
+    },
+    {
+      "bytes": 746,
+      "mimeType": "application/json",
+      "path": "records/project.json",
+      "sha256": "29077919526fc799a9e0dcaffe83da1fe9893f15e75bdb8b3f38ebde3c9769ca"
+    }
+  ],
+  "formatVersion": "1.0",
+  "minReaderVersion": "1.0",
+  "packageId": "03700223-7903-5c2e-9bd7-eb13d9edf235",
+  "protocol": "TEP",
+  "requiredFeatures": [],
+  "sourceApp": "site",
+  "sourceAppVersion": "0.1.0-demo",
+  "workspaceId": "e7121f0e-6fe3-502a-8878-77e700d01d02"
+}

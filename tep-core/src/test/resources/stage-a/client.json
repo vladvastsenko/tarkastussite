@@ -1,0 +1,20 @@
+{
+  "authorDeviceId": "17a2463e-26ec-5d9f-a78d-d19e0ccd0580",
+  "createdAt": "2026-12-05T07:00:00Z",
+  "entityId": "e28a8003-0798-5746-927c-b5d2a122a61e",
+  "entityType": "client",
+  "modifiedAt": "2026-12-05T07:00:00Z",
+  "parents": [],
+  "payload": {
+    "country": "FI",
+    "name": "Demo Oy"
+  },
+  "projectId": null,
+  "revision": 1,
+  "revisionId": "12f1f99d-49e4-5001-a2a0-6ec1caaebd39",
+  "schemaVersion": "1.0",
+  "sourceApp": "site",
+  "sourceAppVersion": "0.1.0-demo",
+  "status": "active",
+  "workspaceId": "e7121f0e-6fe3-502a-8878-77e700d01d02"
+}

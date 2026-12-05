@@ -1,0 +1,25 @@
+{
+  "authorDeviceId": "17a2463e-26ec-5d9f-a78d-d19e0ccd0580",
+  "createdAt": "2026-12-05T07:00:00Z",
+  "entityId": "c4f32321-58ac-563e-8973-2759e60f3455",
+  "entityType": "project",
+  "modifiedAt": "2026-12-05T07:00:00Z",
+  "parents": [],
+  "payload": {
+    "address": {
+      "city": "Helsinki",
+      "country": "FI",
+      "street": "Example street 1"
+    },
+    "clientId": "e28a8003-0798-5746-927c-b5d2a122a61e",
+    "name": "Demo renovation"
+  },
+  "projectId": "c4f32321-58ac-563e-8973-2759e60f3455",
+  "revision": 1,
+  "revisionId": "59794284-d06c-5b0b-b171-cb8d0469b25f",
+  "schemaVersion": "1.0",
+  "sourceApp": "site",
+  "sourceAppVersion": "0.1.0-demo",
+  "status": "active",
+  "workspaceId": "e7121f0e-6fe3-502a-8878-77e700d01d02"
+}
