@@ -2364,6 +2364,18 @@ class MainActivity : Activity() {
                 try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="image/*";addCategory(Intent.CATEGORY_OPENABLE)},request)}
                 catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
             })
+            if(key=="logo"){
+                panel.addView(fieldLabel(t(342)))
+                val side=prefs.getString(PdfProfile.PREFIX+"logo_side","right")
+                panel.addView(editEntryButton(t(if(side=="left")343 else 344)){
+                    AlertDialog.Builder(this).setTitle(t(342))
+                        .setSingleChoiceItems(arrayOf(t(343),t(344)),if(side=="left")0 else 1){d,index->
+                            if(prefs.edit().putString(PdfProfile.PREFIX+"logo_side",if(index==0)"left" else "right").commit()){
+                                d.dismiss();render()
+                            }else Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
+                        }.setNegativeButton(t(14),null).show()
+                })
+            }
             if(key=="signature")panel.addView(button(t(340)){drawProfileSignature()})
             if(saved(key).isNotBlank())panel.addView(button(t(34)){
                 if(prefs.edit().remove(PdfProfile.PREFIX+key).putBoolean(PdfProfile.PREFIX+"show_"+key,false).commit())render()
