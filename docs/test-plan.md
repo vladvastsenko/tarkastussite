@@ -1,0 +1,22 @@
+# Tarkastus Site — first test release gates
+
+## Automated gates
+1. Compile CI and JVM tests (including TEP limits, calculation/localization, 10,000-row XLSX).
+2. Android instrumentation on API 26 (minimum) and API 36 (target), with both results inspected separately. API 26/36 do not establish coverage of every intermediate version or Android 17.
+3. Inspect real test XML and logs; no release or installable artifact publication until user requests it.
+4. Database: v1→v19 migration, persisted records, foreign key refusal, backup transfer to a fresh database, nonempty restore refusal, TEP repeated import, clean update and conflict rollback.
+5. PDF: long diary and photos, 50-photo document, page count and first/last page rendering. Add tests for corrupted archive rollback and startup smoke as needed.
+
+## Manual acceptance on physical devices
+Use synthetic project/client data only; preserve existing user data and do not clear a production installation.
+- First launch, welcome, 25 UI languages; independent document language; rotate and unfold device, large text, navigation and project filter.
+- Create/edit records in every module. Test overnight and overlapping shifts, partial delivery, signed change orders, costs/VAT/currencies, TR/MVR empty counts and findings, acceptance/warranty closure.
+- Camera and gallery across all attachment targets; cancel, permission denial, portrait/landscape, markup undo/redo, pinch, draft recovery, locked acceptance evidence.
+- Generate each report type; verify page breaks, actual photo content, marks, all data, PDF preview, cancel/save through SAF. Check large reports and XLSX in external viewers.
+- Export backup to private location; restore on empty separate installation; compare records and photos. Corrupt copy should fail without writes. Backup is unencrypted and same schema only.
+- Workspace: select dedicated folder, explicit upload and download, interrupted writes, revoked grant, wrong workspace ID, conflicts, offline viewing. Google Drive provider availability and cross-app interoperability must be tested separately; do not assume working sync from SAF alone.
+- Measure elapsed generation time and memory for 50/100 photos on physical phone, low-memory device and foldable. Record hardware, Android version, report content, result, and exceptions.
+- No claims of statutory compliance or production readiness based solely on CI.
+
+## Known release gaps
+No stable release signing/build pipeline, no wrapper checked in, no device tests yet. Same-day closure history ambiguity in finalized acceptance decisions requires a snapshot fix. Cross-schema backup compatibility and persistent conflict inbox/merge are future work. No automatic Drive sync, direct API authorization, monetization, or server. Check Google Play policies before publication.

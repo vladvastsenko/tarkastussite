@@ -1,14 +1,21 @@
 # Tarkastus Site
 
-Native Android construction site management, part of Tarkastus Suite. Local-first, no account required. Android 8+, target API 36, Kotlin and Room.
+Native Android construction site management, part of Tarkastus Suite. Local-first, no account required. Android 8+ (API 26), target API 36, Kotlin and Room.
 
-## Initial milestone
-- Local client, project and site diary records with persistent UUIDs and timestamps.
-- Create and edit screens, independent interface/document language preferences, 25 UI languages.
-- Standalone TEP validation module (no live Drive transport or user-facing import/export yet).
-- No ads, billing, Firebase, network permissions, release signing or automatic backup.
+## Implemented development scope
+- Clients, projects, construction diary and photos; working hours and XLSX/PDF.
+- Tasks and Gantt, estimates and offers, change orders, finance and receipt OCR.
+- TR/MVR safety rounds, procurement and deliveries, acceptance, warranty, handover ZIP documentation.
+- Camera/gallery and non-destructive photo markup; adaptive project dashboard and 25 interface/document languages.
+- Private local ZIP backup and restore into empty matching-schema database.
+- Manual TEP client/project exchange with linear revision history, conflict rejection, optional SAF shared folder, and verified project PDF publication/download.
+
+These features are under test, not a production release. Direct Drive interoperability, conflict merge, cross-schema ZIP restore, full-resolution originals, and physical-device acceptance remain outstanding. No ads, billing, Firebase, direct network permissions, release signing or automatic cloud sync.
 
 ## Development
-JDK 17, Android SDK 36, Gradle 8.11.1. Run `gradle :tep-core:test :app:testDebugUnitTest :app:compileDebugKotlin`. No release APK/AAB is produced. Gradle wrapper will be added after tooling verification. Room schema must be retained for later migrations; do not use destructive migrations.
+JDK 17, Android SDK 36, Gradle 8.11.1.
 
-See docs/architecture.md for boundaries and next steps.
+- Compile and JVM tests: `gradle :tep-core:test :app:testDebugUnitTest :app:compileDebugKotlin :app:compileDebugAndroidTestKotlin`
+- Android tests on a running emulator/device: `gradle :app:connectedDebugAndroidTest`
+- CI instrumentation uses API 26 and 36 emulators; debug application and test APKs are generated internally for emulator execution only. No distributable APK/AAB is uploaded by these workflows.
+- Do not use destructive migrations; preserve schema exports. See docs/architecture.md and docs/test-plan.md.
