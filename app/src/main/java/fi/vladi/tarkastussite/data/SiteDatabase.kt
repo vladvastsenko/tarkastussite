@@ -156,6 +156,10 @@ data class WorkspaceDocument(@PrimaryKey val id:String,val workspaceId:String,va
 @Entity(tableName="workspace_log")
 data class WorkspaceLog(@PrimaryKey val id:String=newId(),val operation:String,val success:Boolean,val reference:String="",val createdAt:String=now())
 
+@Entity(tableName="handover_photos",foreignKeys=[ForeignKey(entity=HandoverDefect::class,parentColumns=["id"],childColumns=["defectId"],onDelete=ForeignKey.RESTRICT)],indices=[Index("defectId")])
+data class HandoverPhoto(@PrimaryKey val id:String=newId(),val defectId:String,val phase:String,val jpeg:ByteArray,val createdAt:String=now())
+data class HandoverPhotoInfo(val id:String,val defectId:String,val phase:String,val createdAt:String)
+
 @Dao
 interface SiteDao {
     @Query("SELECT * FROM workspace_documents WHERE projectId=:projectId AND workspaceId=:workspaceId ORDER BY createdAt DESC,id") fun workspaceDocuments(projectId:String,workspaceId:String):List<WorkspaceDocument>
@@ -207,6 +211,25 @@ interface SiteDao {
         insertWarrantyPhoto(value)
     }
     @Query("SELECT * FROM handovers ORDER BY date DESC,createdAt DESC,id") fun handovers():List<Handover>
+    @Query("SELECT id,defectId,phase,createdAt FROM handover_photos ORDER BY createdAt,id") fun handoverPhotos():List<HandoverPhotoInfo>
+    @Query("SELECT jpeg FROM handover_photos WHERE id=:id") fun handoverPhotoBytes(id:String):ByteArray?
+    @Insert(onConflict=OnConflictStrategy.ABORT) fun insertHandoverPhoto(value:HandoverPhoto)
+    @Query("DELETE FROM handover_photos WHERE id=:id AND defectId=:defectId") fun deleteHandoverPhotoRow(id:String,defectId:String):Int
+    @Transaction fun addHandoverPhoto(value:HandoverPhoto) {
+        val defect=requireNotNull(handoverDefects().find{it.id==value.defectId})
+        val h=requireNotNull(handovers().find{it.id==defect.handoverId})
+        require(fi.vladi.tarkastussite.HandoverEvidence.editable(h,defect,value.phase))
+        require(value.jpeg.isNotEmpty() && value.jpeg.size<=350000)
+        require(handoverPhotos().count{it.defectId==value.defectId && it.phase==value.phase}<20)
+        insertHandoverPhoto(value)
+    }
+    @Transaction fun removeHandoverPhoto(id:String,defectId:String) {
+        val photo=requireNotNull(handoverPhotos().find{it.id==id && it.defectId==defectId})
+        val defect=requireNotNull(handoverDefects().find{it.id==defectId})
+        val h=requireNotNull(handovers().find{it.id==defect.handoverId})
+        require(fi.vladi.tarkastussite.HandoverEvidence.editable(h,defect,photo.phase))
+        check(deleteHandoverPhotoRow(id,defectId)==1)
+    }
     @Query("SELECT * FROM handover_defects ORDER BY createdAt,id") fun handoverDefects():List<HandoverDefect>
     @Insert(onConflict=OnConflictStrategy.ABORT) fun insertHandover(value:Handover)
     @Update fun updateHandover(value:Handover):Int
@@ -389,7 +412,7 @@ interface SiteDao {
     @Update fun updateProject(value: Project): Int
     @Update fun updateDiary(value: DiaryEntry): Int
 }
-@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class, Worker::class, WorkShift::class, SiteTask::class, TaskDependency::class, Estimate::class, EstimateLine::class, ChangeOrder::class, FinancialEntry::class, ReceiptImage::class, SafetyRound::class, SafetyCount::class, SafetyFinding::class, SafetyPhoto::class, Supplier::class, PurchaseItem::class, PurchaseDelivery::class, Handover::class, HandoverDefect::class, Warranty::class, WarrantyEvent::class, WarrantyPhoto::class, TepRoot::class, TepRevision::class, WorkspaceDocument::class, WorkspaceLog::class], version = 17, exportSchema = true)
+@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class, Worker::class, WorkShift::class, SiteTask::class, TaskDependency::class, Estimate::class, EstimateLine::class, ChangeOrder::class, FinancialEntry::class, ReceiptImage::class, SafetyRound::class, SafetyCount::class, SafetyFinding::class, SafetyPhoto::class, Supplier::class, PurchaseItem::class, PurchaseDelivery::class, Handover::class, HandoverDefect::class, Warranty::class, WarrantyEvent::class, WarrantyPhoto::class, TepRoot::class, TepRevision::class, WorkspaceDocument::class, WorkspaceLog::class, HandoverPhoto::class], version = 18, exportSchema = true)
 abstract class SiteDatabase : RoomDatabase() {
     abstract fun dao(): SiteDao
     companion object {
@@ -519,9 +542,15 @@ abstract class SiteDatabase : RoomDatabase() {
                 db.execSQL("CREATE TABLE IF NOT EXISTS workspace_log (id TEXT NOT NULL PRIMARY KEY, operation TEXT NOT NULL, success INTEGER NOT NULL, reference TEXT NOT NULL, createdAt TEXT NOT NULL)")
             }
         }
+        internal val MIGRATION_17_18=object:Migration(17,18) {
+            override fun migrate(db:SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS handover_photos (id TEXT NOT NULL PRIMARY KEY, defectId TEXT NOT NULL, phase TEXT NOT NULL, jpeg BLOB NOT NULL, createdAt TEXT NOT NULL, FOREIGN KEY(defectId) REFERENCES handover_defects(id) ON UPDATE NO ACTION ON DELETE RESTRICT)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_handover_photos_defectId ON handover_photos(defectId)")
+            }
+        }
         @Volatile private var instance: SiteDatabase? = null
         fun get(context: Context): SiteDatabase = instance ?: synchronized(this) {
-            instance ?: Room.databaseBuilder(context.applicationContext, SiteDatabase::class.java, "site.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17).build().also { instance = it }
+            instance ?: Room.databaseBuilder(context.applicationContext, SiteDatabase::class.java, "site.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18).build().also { instance = it }
         }
     }
 }

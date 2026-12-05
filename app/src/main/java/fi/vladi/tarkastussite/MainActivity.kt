@@ -93,6 +93,9 @@ class MainActivity : Activity() {
     private var pendingCameraName:String?=null
     private var pendingCameraTarget:Int=0
     private var photoImportInFlight=false
+    private var handoverPhotos=emptyList<HandoverPhotoInfo>()
+    private var pendingHandoverDefect:String?=null
+    private var pendingHandoverPhase:String?=null
     private var ready = false
     private var busy = false
     private var savingDialog: AlertDialog? = null
@@ -150,6 +153,8 @@ class MainActivity : Activity() {
         warrantyProjectId=state?.getString("warrantyProjectId")
         pendingWarrantyEvent=state?.getString("pendingWarrantyEvent")
         pendingWarrantyPhase=state?.getString("pendingWarrantyPhase")
+        pendingHandoverDefect=state?.getString("pendingHandoverDefect")
+        pendingHandoverPhase=state?.getString("pendingHandoverPhase")
         dao = SiteDatabase.get(this).dao()
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(241,245,243)) }
         root.setOnApplyWindowInsetsListener { view, insets ->
@@ -162,7 +167,7 @@ class MainActivity : Activity() {
         render()
         refresh()
     }
-    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("welcomeSkip",welcomeSkip); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); outState.putString("selectedHandoverId",selectedHandoverId); outState.putString("handoverProjectId",handoverProjectId); outState.putString("selectedWarrantyId",selectedWarrantyId); outState.putString("warrantyProjectId",warrantyProjectId); outState.putString("pendingWarrantyEvent",pendingWarrantyEvent); outState.putString("pendingWarrantyPhase",pendingWarrantyPhase); outState.putString("bundleProjectId",bundleProjectId);outState.putBoolean("bundleInternal",bundleInternal);outState.putStringArrayList("bundleSelection",ArrayList(bundleSelection)); outState.putString("pendingWorkspaceProject",pendingWorkspaceProject);outState.putString("pendingWorkspaceKind",pendingWorkspaceKind);outState.putString("pendingWorkspaceTitle",pendingWorkspaceTitle); outState.putString("homeProjectId",homeProjectId);outState.putString("estimateProjectId",estimateProjectId); outState.putString("pendingCameraName",pendingCameraName);outState.putInt("pendingCameraTarget",pendingCameraTarget);super.onSaveInstanceState(outState) }
+    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("welcomeSkip",welcomeSkip); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); outState.putString("selectedHandoverId",selectedHandoverId); outState.putString("handoverProjectId",handoverProjectId); outState.putString("selectedWarrantyId",selectedWarrantyId); outState.putString("warrantyProjectId",warrantyProjectId); outState.putString("pendingWarrantyEvent",pendingWarrantyEvent); outState.putString("pendingWarrantyPhase",pendingWarrantyPhase); outState.putString("bundleProjectId",bundleProjectId);outState.putBoolean("bundleInternal",bundleInternal);outState.putStringArrayList("bundleSelection",ArrayList(bundleSelection)); outState.putString("pendingWorkspaceProject",pendingWorkspaceProject);outState.putString("pendingWorkspaceKind",pendingWorkspaceKind);outState.putString("pendingWorkspaceTitle",pendingWorkspaceTitle); outState.putString("homeProjectId",homeProjectId);outState.putString("estimateProjectId",estimateProjectId); outState.putString("pendingCameraName",pendingCameraName);outState.putInt("pendingCameraTarget",pendingCameraTarget);outState.putString("pendingHandoverDefect",pendingHandoverDefect);outState.putString("pendingHandoverPhase",pendingHandoverPhase);super.onSaveInstanceState(outState) }
     override fun onDestroy() { worker.shutdown(); super.onDestroy() }
     private fun refresh(write: (() -> Unit)? = null) {
         if (busy) return
@@ -199,6 +204,7 @@ class MainActivity : Activity() {
                     warranties=snapshot.warranties
                     warrantyEvents=snapshot.warrantyEvents
                     warrantyPhotos=snapshot.warrantyPhotos
+                    handoverPhotos=snapshot.handoverPhotos
                     ready=true
                     savingDialog?.dismiss()
                 }.onFailure {
@@ -323,7 +329,7 @@ class MainActivity : Activity() {
         })
         if(project!=null)body.addView(label(listOf(project.street,project.city,clients.find{it.id==project.clientId}?.name.orEmpty()).filter{it.isNotBlank()}.joinToString(" · ")))
         val id=project?.id;val today=LocalDate.now()
-        val snapshot=SiteSnapshot(clients,projects,diary,photos,workers,shifts,tasks,taskDependencies,estimates,estimateLines,changes,financialEntries,receipts,safetyRounds,safetyCounts,safetyFindings,safetyPhotos,suppliers,purchases,purchaseDeliveries,handovers,handoverDefects,warranties,warrantyEvents,warrantyPhotos)
+        val snapshot=SiteSnapshot(clients,projects,diary,photos,workers,shifts,tasks,taskDependencies,estimates,estimateLines,changes,financialEntries,receipts,safetyRounds,safetyCounts,safetyFindings,safetyPhotos,suppliers,purchases,purchaseDeliveries,handovers,handoverDefects,warranties,warrantyEvents,warrantyPhotos,handoverPhotos)
         val summary=DashboardSummary.calculate(snapshot,id,today)
         body.addView(label(t(273),19f).apply{setTypeface(null,Typeface.BOLD)})
         fun metric(key:Int,value:Int,target:Int):LinearLayout {
@@ -532,6 +538,7 @@ class MainActivity : Activity() {
             104->{pendingScanProjectId=null;pendingScanCurrency=null}
             105->{pendingSafetyFinding=null;pendingSafetyPhase=null}
             106->{pendingWarrantyEvent=null;pendingWarrantyPhase=null}
+            112->{pendingHandoverDefect=null;pendingHandoverPhase=null}
         }
     }
     private fun choosePhotoSource(target:Int) {
@@ -556,10 +563,10 @@ class MainActivity : Activity() {
         }.setNegativeButton(t(14)){_,_->clearPhotoTarget(target)}.setOnCancelListener{clearPhotoTarget(target)}.show()
     }
     private fun handlePhotoResult(target:Int,uri:Uri?,cameraFile:File?) {
-        val id=when(target){101->pendingDiaryId;103->pendingReceiptId;104->pendingScanProjectId;105->pendingSafetyFinding;106->pendingWarrantyEvent;else->null}
-        val extra=when(target){104->pendingScanCurrency;105->pendingSafetyPhase;106->pendingWarrantyPhase;else->null}
+        val id=when(target){101->pendingDiaryId;103->pendingReceiptId;104->pendingScanProjectId;105->pendingSafetyFinding;106->pendingWarrantyEvent;112->pendingHandoverDefect;else->null}
+        val extra=when(target){104->pendingScanCurrency;105->pendingSafetyPhase;106->pendingWarrantyPhase;112->pendingHandoverPhase;else->null}
         clearPhotoTarget(target)
-        if(id==null || uri==null || (target in setOf(104,105,106) && extra==null)){
+        if(id==null || uri==null || (target in setOf(104,105,106,112) && extra==null)){
             cameraFile?.let{PhotoCapture.cleanup(this,it)}
             Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return
         }
@@ -587,6 +594,7 @@ class MainActivity : Activity() {
                         103->dao.addReceipt(ReceiptImage(entryId=id,jpeg=jpeg))
                         105->dao.addSafetyPhoto(SafetyPhoto(findingId=id,phase=requireNotNull(extra),jpeg=jpeg))
                         106->dao.addWarrantyPhoto(WarrantyPhoto(eventId=id,phase=requireNotNull(extra),jpeg=jpeg))
+                        112->dao.addHandoverPhoto(HandoverPhoto(defectId=id,phase=requireNotNull(extra),jpeg=jpeg))
                         else->error("Unsupported photo target")
                     }
                 }
@@ -1634,6 +1642,41 @@ class MainActivity : Activity() {
                 if(h.decision=="draft" || v.closedDate==null) handoverDefectDialog(h,v)
                 else AlertDialog.Builder(this).setTitle(v.description).setMessage(v.verifiedBy+"\n"+v.closureNote).setPositiveButton(t(14),null).show()
             }
+            for(phase in listOf("before","after")){
+                val count=handoverPhotos.count{it.defectId==v.id && it.phase==phase}
+                if(count>0 || HandoverEvidence.editable(h,v,phase))
+                    body.addView(button(t(if(phase=="before")186 else 187)+" ("+count+")"){handoverPhotoDialog(h,v,phase)})
+            }
+        }
+    }
+    private fun handoverPhotoDialog(h:Handover,d:HandoverDefect,phase:String) {
+        val key=if(phase=="before")186 else 187
+        val rows=handoverPhotos.filter{it.defectId==d.id && it.phase==phase}
+        val canAdd=HandoverEvidence.editable(h,d,phase) && rows.size<20
+        val choices=(if(canAdd)listOf(t(33))else emptyList())+rows.mapIndexed{i,p->t(key)+" "+(i+1)+" · "+p.createdAt.take(10)}
+        if(choices.isEmpty())return
+        AlertDialog.Builder(this).setTitle(t(key)).setItems(choices.toTypedArray()){_,index->
+            if(canAdd && index==0){
+                pendingHandoverDefect=d.id;pendingHandoverPhase=phase;choosePhotoSource(112)
+            }else showHandoverPhoto(rows[index-if(canAdd)1 else 0],h,d)
+        }.setNegativeButton(t(14),null).show()
+    }
+    private fun showHandoverPhoto(info:HandoverPhotoInfo,h:Handover,d:HandoverDefect) {
+        busy=true
+        worker.execute{
+            val result=runCatching{val bytes=requireNotNull(dao.handoverPhotoBytes(info.id));requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size))}
+            runOnUiThread{
+                busy=false
+                if(isDestroyed || isFinishing){result.getOrNull()?.recycle();return@runOnUiThread}
+                result.onSuccess{bitmap->
+                    val img=ImageView(this).apply{setImageBitmap(bitmap);adjustViewBounds=true;maxHeight=dp(480);contentDescription=t(if(info.phase=="before")186 else 187)}
+                    val builder=AlertDialog.Builder(this).setTitle(img.contentDescription).setView(img).setNegativeButton(t(14),null)
+                    if(HandoverEvidence.editable(h,d,info.phase))builder.setNeutralButton(t(34)){_,_->
+                        AlertDialog.Builder(this).setMessage(t(35)).setNegativeButton(t(14),null).setPositiveButton(t(34)){_,_->refresh{dao.removeHandoverPhoto(info.id,info.defectId)}}.show()
+                    }
+                    val dlg=builder.create();dlg.setOnDismissListener{img.setImageDrawable(null);bitmap.recycle()};dlg.show()
+                }.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+            }
         }
     }
     private fun handoverDialog(old:Handover?) {
@@ -1678,7 +1721,10 @@ class MainActivity : Activity() {
         val file=File(cacheDir,"handover-"+java.util.UUID.randomUUID()+".pdf")
         busy=true
         worker.execute {
-            val result=runCatching{EstimatePdf.write(file,HandoverDocument.create(project,client,h,rows,lang))}
+            val result=runCatching{
+                val images=HandoverEvidence.pages(rows,dao.handoverPhotos(),lang){requireNotNull(dao.handoverPhotoBytes(it))}
+                EstimatePdf.write(file,HandoverDocument.create(project,client,h,rows,lang),images)
+            }
             runOnUiThread {
                 busy=false
                 if(isDestroyed || isFinishing){file.delete();return@runOnUiThread}
@@ -1807,7 +1853,7 @@ class MainActivity : Activity() {
             }.show()
         })
         body.addView(label(t(231),14f))
-        val snapshot=SiteSnapshot(clients,projects,diary,photos,workers,shifts,tasks,taskDependencies,estimates,estimateLines,changes,financialEntries,receipts,safetyRounds,safetyCounts,safetyFindings,safetyPhotos,suppliers,purchases,purchaseDeliveries,handovers,handoverDefects,warranties,warrantyEvents,warrantyPhotos)
+        val snapshot=SiteSnapshot(clients,projects,diary,photos,workers,shifts,tasks,taskDependencies,estimates,estimateLines,changes,financialEntries,receipts,safetyRounds,safetyCounts,safetyFindings,safetyPhotos,suppliers,purchases,purchaseDeliveries,handovers,handoverDefects,warranties,warrantyEvents,warrantyPhotos,handoverPhotos)
         val catalog=BundleCatalog.create(snapshot,project,bundleInternal,language)
         val keys=catalog.map{it.key}.toSet()
         bundleSelection.retainAll(keys)
