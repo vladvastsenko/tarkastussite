@@ -17,8 +17,8 @@ internal object SiteBackup {
     private val tables=listOf("clients","projects","diary","diary_photos","workers","work_shifts","site_tasks","task_dependencies",
         "estimates","estimate_lines","change_orders","financial_entries","receipt_images","safety_rounds","safety_counts","safety_findings",
         "safety_photos","suppliers","purchase_items","purchase_deliveries","handovers","handover_defects","warranties","warranty_events",
-        "warranty_photos","tep_roots","tep_revisions","workspace_documents","workspace_log","handover_photos")
-    private const val VERSION=18
+        "warranty_photos","tep_roots","tep_revisions","workspace_documents","workspace_log","handover_photos","photo_markup")
+    private const val VERSION=19
     private const val TOTAL=512L*1024*1024
     private const val DATA=256L*1024*1024
     private const val CELL=1024*1024

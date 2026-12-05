@@ -618,16 +618,82 @@ class MainActivity : Activity() {
             } else showPhoto(existing[index-1])
         }.setNegativeButton(t(14),null).show()
     }
+    private fun editPhoto(kind:String,id:String) {
+        if(busy)return
+        busy=true
+        worker.execute{
+            val result=runCatching{
+                val bytes=PhotoMarkupRenderer.original(dao,kind,id)
+                val marks=dao.photoMarkup(kind,id)?.let{PhotoMarks.decode(it.marks)}.orEmpty()
+                requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size)) to marks
+            }
+            runOnUiThread{
+                busy=false
+                if(isDestroyed || isFinishing){result.getOrNull()?.first?.recycle();return@runOnUiThread}
+                result.onSuccess{(bitmap,marks)->
+                    val f=form()
+                    val tools=PhotoMarks.tools+listOf("pan")
+                    val tool=spinner(f,288,listOf(t(289),t(290),t(291),t(292),t(293),t(294),t(295)),0)
+                    val view=PhotoMarkupView(this,bitmap,marks)
+                    view.contentDescription=t(287)
+                    view.onRejected={Toast.makeText(this,t(17),Toast.LENGTH_SHORT).show()}
+                    tool.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
+                        override fun onItemSelected(parent:android.widget.AdapterView<*>?,v:View?,position:Int,id:Long){view.tool=tools[position]}
+                        override fun onNothingSelected(parent:android.widget.AdapterView<*>?){}
+                    }
+                    val colors=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+                    PhotoMarks.colors.forEachIndexed{i,c->
+                        colors.addView(Button(this).apply{
+                            text="●";setTextColor(c);setBackgroundColor(if(c==Color.WHITE)Color.DKGRAY else Color.rgb(226,232,229))
+                            contentDescription=t(296)+" "+(i+1);setOnClickListener{view.color=c;alpha=0.65f;for(j in 0 until colors.childCount)if(colors.getChildAt(j)!==this)colors.getChildAt(j).alpha=1f}
+                        },LinearLayout.LayoutParams(0,dp(48),1f))
+                    }
+                    f.addView(label(t(296),14f));f.addView(colors)
+                    f.addView(label(t(297),14f))
+                    f.addView(SeekBar(this).apply{max=18;progress=3;setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+                        override fun onProgressChanged(bar:SeekBar?,p:Int,user:Boolean){view.lineWidth=0.002f+p*0.002f}
+                        override fun onStartTrackingTouch(bar:SeekBar?){};override fun onStopTrackingTouch(bar:SeekBar?){}
+                    })})
+                    val text=field(f,294,"").apply{filters=arrayOf(android.text.InputFilter.LengthFilter(120))}
+                    text.addTextChangedListener(object:android.text.TextWatcher{
+                        override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
+                        override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){view.caption=s?.toString().orEmpty()}
+                        override fun afterTextChanged(s:android.text.Editable?){}
+                    })
+                    f.addView(label(t(298),14f));f.addView(SeekBar(this).apply{max=6;setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+                        override fun onProgressChanged(bar:SeekBar?,p:Int,user:Boolean){view.setZoom(1f+p*0.5f)}
+                        override fun onStartTrackingTouch(bar:SeekBar?){};override fun onStopTrackingTouch(bar:SeekBar?){}
+                    })})
+                    val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+                    actions.addView(button(t(299)){view.undo()},LinearLayout.LayoutParams(0,-2,1f))
+                    actions.addView(button(t(300)){view.redo()},LinearLayout.LayoutParams(0,-2,1f))
+                    f.addView(actions)
+                    f.addView(view,LinearLayout.LayoutParams(-1,dp(if(resources.configuration.screenWidthDp>=600)420 else 310)))
+                    f.addView(label(t(301),14f))
+                    val dlg=AlertDialog.Builder(this).setTitle(t(287)).setView(ScrollView(this).apply{addView(f)})
+                        .setNegativeButton(t(14),null).setPositiveButton(t(13),null).create()
+                    dlg.setOnDismissListener{bitmap.recycle()}
+                    dlg.show()
+                    dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+                        val data=runCatching{PhotoMarks.encode(view.values())}.getOrElse{invalid();return@setOnClickListener}
+                        dlg.dismiss()
+                        refresh{dao.savePhotoMarkup(kind,id,data)}
+                    }
+                    if(resources.configuration.screenWidthDp>=600)dlg.window?.setLayout(dp(minOf(resources.configuration.screenWidthDp-24,800)),-1)
+                }.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+            }
+        }
+    }
     private fun showPhoto(info: DiaryPhotoInfo) {
         busy=true
         worker.execute {
-            val result=runCatching { val bytes=requireNotNull(dao.photoBytes(info.id)); requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size)) }
+            val result=runCatching { val bytes=requireNotNull(PhotoMarkupRenderer.renderBytes(dao,"diary",info.id)); requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size)) }
             runOnUiThread {
                 busy=false
                 if(isDestroyed || isFinishing) { result.getOrNull()?.recycle(); return@runOnUiThread }
                 result.onSuccess { bitmap ->
                     val img=ImageView(this).apply { setImageBitmap(bitmap); adjustViewBounds=true; maxHeight=dp(420); contentDescription=t(32) }
-                    val dialog=AlertDialog.Builder(this).setTitle(t(32)).setView(img).setNegativeButton(t(14),null)
+                    val dialog=AlertDialog.Builder(this).setTitle(t(32)).setView(img).setNegativeButton(t(14),null).setPositiveButton(t(287)){_,_->editPhoto("diary",info.id)}
                         .setNeutralButton(t(34)) { _,_ -> AlertDialog.Builder(this).setMessage(t(35)).setNegativeButton(t(14),null).setPositiveButton(t(34)) { _,_ -> refresh { check(dao.deletePhoto(info.id,info.diaryId)==1) } }.show() }.create()
                     dialog.setOnDismissListener { img.setImageDrawable(null); bitmap.recycle() }
                     dialog.show()
@@ -1293,13 +1359,13 @@ class MainActivity : Activity() {
     private fun showReceipt(info:ReceiptInfo) {
         busy=true
         worker.execute {
-            val result=runCatching { val bytes=requireNotNull(dao.receiptBytes(info.id)); requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size)) }
+            val result=runCatching { val bytes=requireNotNull(PhotoMarkupRenderer.renderBytes(dao,"receipt",info.id)); requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size)) }
             runOnUiThread {
                 busy=false
                 if(isDestroyed || isFinishing) { result.getOrNull()?.recycle(); return@runOnUiThread }
                 result.onSuccess { bitmap ->
                     val img=ImageView(this).apply{setImageBitmap(bitmap);adjustViewBounds=true;contentDescription=t(135)}
-                    val dlg=AlertDialog.Builder(this).setTitle(t(135)).setView(img).setNegativeButton(t(14),null).setNeutralButton(t(34)){_,_->
+                    val dlg=AlertDialog.Builder(this).setTitle(t(135)).setView(img).setNegativeButton(t(14),null).setPositiveButton(t(287)){_,_->editPhoto("receipt",info.id)}.setNeutralButton(t(34)){_,_->
                         AlertDialog.Builder(this).setMessage(t(35)).setNegativeButton(t(14),null).setPositiveButton(t(34)){_,_->refresh{check(dao.deleteReceipt(info.id,info.entryId)==1)}}.show()
                     }.create()
                     dlg.setOnDismissListener{img.setImageDrawable(null);bitmap.recycle()}; dlg.show()
@@ -1473,13 +1539,13 @@ class MainActivity : Activity() {
     private fun showSafetyPhoto(info:SafetyPhotoInfo) {
         busy=true
         worker.execute {
-            val result=runCatching {val bytes=requireNotNull(dao.safetyPhotoBytes(info.id));requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size))}
+            val result=runCatching {val bytes=requireNotNull(PhotoMarkupRenderer.renderBytes(dao,"safety",info.id));requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size))}
             runOnUiThread {
                 busy=false
                 if(isDestroyed || isFinishing) {result.getOrNull()?.recycle();return@runOnUiThread}
                 result.onSuccess { bitmap ->
                     val img=ImageView(this).apply{setImageBitmap(bitmap);adjustViewBounds=true;contentDescription=t(if(info.phase=="before")186 else 187)}
-                    val dlg=AlertDialog.Builder(this).setTitle(img.contentDescription).setView(img).setNegativeButton(t(14),null).setNeutralButton(t(34)){_,_->
+                    val dlg=AlertDialog.Builder(this).setTitle(img.contentDescription).setView(img).setNegativeButton(t(14),null).setPositiveButton(t(287)){_,_->editPhoto("safety",info.id)}.setNeutralButton(t(34)){_,_->
                         AlertDialog.Builder(this).setMessage(t(35)).setNegativeButton(t(14),null).setPositiveButton(t(34)){_,_->refresh{check(dao.deleteSafetyPhoto(info.id,info.findingId)==1)}}.show()
                     }.create()
                     dlg.setOnDismissListener{img.setImageDrawable(null);bitmap.recycle()};dlg.show()
@@ -1498,7 +1564,7 @@ class MainActivity : Activity() {
                 val attached=dao.safetyPhotos().filter{it.findingId in byId}.sortedWith(compareBy<SafetyPhotoInfo>{it.findingId}.thenBy{if(it.phase=="before")0 else 1}.thenBy{it.createdAt})
                 val images=attached.map { photo ->
                     val finding=byId.getValue(photo.findingId)
-                    EstimatePdf.PhotoPage(Labels.text(lang,if(photo.phase=="before")186 else 187)+" · "+finding.zone+" · "+finding.description.take(300)+" · "+photo.createdAt.take(10)+" · "+finding.id) { requireNotNull(dao.safetyPhotoBytes(photo.id)) }
+                    EstimatePdf.PhotoPage(Labels.text(lang,if(photo.phase=="before")186 else 187)+" · "+finding.zone+" · "+finding.description.take(300)+" · "+photo.createdAt.take(10)+" · "+finding.id) { PhotoMarkupRenderer.renderBytes(dao,"safety",photo.id) }
                 }
                 EstimatePdf.write(file,SafetyDocument.create(project,round,counts,findings,lang),images)
             }
@@ -1664,13 +1730,14 @@ class MainActivity : Activity() {
     private fun showHandoverPhoto(info:HandoverPhotoInfo,h:Handover,d:HandoverDefect) {
         busy=true
         worker.execute{
-            val result=runCatching{val bytes=requireNotNull(dao.handoverPhotoBytes(info.id));requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size))}
+            val result=runCatching{val bytes=requireNotNull(PhotoMarkupRenderer.renderBytes(dao,"handover",info.id));requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size))}
             runOnUiThread{
                 busy=false
                 if(isDestroyed || isFinishing){result.getOrNull()?.recycle();return@runOnUiThread}
                 result.onSuccess{bitmap->
                     val img=ImageView(this).apply{setImageBitmap(bitmap);adjustViewBounds=true;maxHeight=dp(480);contentDescription=t(if(info.phase=="before")186 else 187)}
                     val builder=AlertDialog.Builder(this).setTitle(img.contentDescription).setView(img).setNegativeButton(t(14),null)
+                    if(HandoverEvidence.editable(h,d,info.phase))builder.setPositiveButton(t(287)){_,_->editPhoto("handover",info.id)}
                     if(HandoverEvidence.editable(h,d,info.phase))builder.setNeutralButton(t(34)){_,_->
                         AlertDialog.Builder(this).setMessage(t(35)).setNegativeButton(t(14),null).setPositiveButton(t(34)){_,_->refresh{dao.removeHandoverPhoto(info.id,info.defectId)}}.show()
                     }
@@ -1722,7 +1789,7 @@ class MainActivity : Activity() {
         busy=true
         worker.execute {
             val result=runCatching{
-                val images=HandoverEvidence.pages(rows,dao.handoverPhotos(),lang){requireNotNull(dao.handoverPhotoBytes(it))}
+                val images=HandoverEvidence.pages(rows,dao.handoverPhotos(),lang){PhotoMarkupRenderer.renderBytes(dao,"handover",it)}
                 EstimatePdf.write(file,HandoverDocument.create(project,client,h,rows,lang),images)
             }
             runOnUiThread {
@@ -1805,13 +1872,13 @@ class MainActivity : Activity() {
     private fun showWarrantyPhoto(info:WarrantyPhotoInfo) {
         busy=true
         worker.execute {
-            val result=runCatching{val bytes=requireNotNull(dao.warrantyPhotoBytes(info.id));requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size))}
+            val result=runCatching{val bytes=requireNotNull(PhotoMarkupRenderer.renderBytes(dao,"warranty",info.id));requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size))}
             runOnUiThread {
                 busy=false
                 if(isDestroyed || isFinishing){result.getOrNull()?.recycle();return@runOnUiThread}
                 result.onSuccess{bitmap->
                     val img=ImageView(this).apply{setImageBitmap(bitmap);adjustViewBounds=true;contentDescription=t(if(info.phase=="before")186 else 187)}
-                    val dlg=AlertDialog.Builder(this).setTitle(img.contentDescription).setView(img).setNegativeButton(t(14),null).setNeutralButton(t(34)){_,_->
+                    val dlg=AlertDialog.Builder(this).setTitle(img.contentDescription).setView(img).setNegativeButton(t(14),null).setPositiveButton(t(287)){_,_->editPhoto("warranty",info.id)}.setNeutralButton(t(34)){_,_->
                         AlertDialog.Builder(this).setMessage(t(35)).setNegativeButton(t(14),null).setPositiveButton(t(34)){_,_->refresh{check(dao.deleteWarrantyPhoto(info.id,info.eventId)==1)}}.show()
                     }.create()
                     dlg.setOnDismissListener{img.setImageDrawable(null);bitmap.recycle()};dlg.show()
@@ -1828,7 +1895,7 @@ class MainActivity : Activity() {
             val result=runCatching {
                 val byId=rows.associateBy{it.id}
                 val attached=dao.warrantyPhotos().filter{it.eventId in byId}.sortedWith(compareBy<WarrantyPhotoInfo>{it.eventId}.thenBy{if(it.phase=="before")0 else 1}.thenBy{it.createdAt})
-                val images=attached.map{photo->val event=byId.getValue(photo.eventId);EstimatePdf.PhotoPage(Labels.text(lang,if(photo.phase=="before")186 else 187)+" · "+event.location+" · "+event.description.take(300)+" · "+photo.createdAt.take(10)+" · "+event.id){requireNotNull(dao.warrantyPhotoBytes(photo.id))}}
+                val images=attached.map{photo->val event=byId.getValue(photo.eventId);EstimatePdf.PhotoPage(Labels.text(lang,if(photo.phase=="before")186 else 187)+" · "+event.location+" · "+event.description.take(300)+" · "+photo.createdAt.take(10)+" · "+event.id){PhotoMarkupRenderer.renderBytes(dao,"warranty",photo.id)}}
                 EstimatePdf.write(file,WarrantyDocument.create(project,w,rows,lang),images)
             }
             runOnUiThread {

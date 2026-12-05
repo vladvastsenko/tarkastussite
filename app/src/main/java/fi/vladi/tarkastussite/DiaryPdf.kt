@@ -57,7 +57,7 @@ internal object DiaryPdf {
                     if(value.isNotBlank()) text(t(key)+": "+value)
                 }
                 for((i,photo) in photos[record.id].orEmpty().withIndex()) {
-                    val bytes=requireNotNull(dao.photoBytes(photo.id))
+                    val bytes=PhotoMarkupRenderer.renderBytes(dao,"diary",photo.id)
                     val bitmap=requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size))
                     try {
                         val scale=minOf(523f/bitmap.width,310f/bitmap.height,1f)

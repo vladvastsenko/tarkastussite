@@ -160,6 +160,9 @@ data class WorkspaceLog(@PrimaryKey val id:String=newId(),val operation:String,v
 data class HandoverPhoto(@PrimaryKey val id:String=newId(),val defectId:String,val phase:String,val jpeg:ByteArray,val createdAt:String=now())
 data class HandoverPhotoInfo(val id:String,val defectId:String,val phase:String,val createdAt:String)
 
+@Entity(tableName="photo_markup",primaryKeys=["kind","photoId"])
+data class PhotoMarkup(val kind:String,val photoId:String,val marks:String,val modifiedAt:String=now())
+
 @Dao
 interface SiteDao {
     @Query("SELECT * FROM workspace_documents WHERE projectId=:projectId AND workspaceId=:workspaceId ORDER BY createdAt DESC,id") fun workspaceDocuments(projectId:String,workspaceId:String):List<WorkspaceDocument>
@@ -187,7 +190,12 @@ interface SiteDao {
     @Insert(onConflict=OnConflictStrategy.ABORT) fun insertWarrantyEvent(value:WarrantyEvent)
     @Update fun updateWarrantyEvent(value:WarrantyEvent):Int
     @Insert(onConflict=OnConflictStrategy.ABORT) fun insertWarrantyPhoto(value:WarrantyPhoto)
-    @Query("DELETE FROM warranty_photos WHERE id=:id AND eventId=:eventId") fun deleteWarrantyPhoto(id:String,eventId:String):Int
+    @Query("DELETE FROM warranty_photos WHERE id=:id AND eventId=:eventId") fun deleteWarrantyPhotoRow(id:String,eventId:String):Int
+    @Transaction fun deleteWarrantyPhoto(id:String,eventId:String):Int {
+        val n=deleteWarrantyPhotoRow(id,eventId)
+        if(n==1)deletePhotoMarkup("warranty",id)
+        return n
+    }
     @Transaction fun saveWarranty(value:Warranty,existing:Boolean) {
         require(fi.vladi.tarkastussite.WarrantyRules.valid(value))
         val old=warranties().find{it.id==value.id}
@@ -211,6 +219,28 @@ interface SiteDao {
         insertWarrantyPhoto(value)
     }
     @Query("SELECT * FROM handovers ORDER BY date DESC,createdAt DESC,id") fun handovers():List<Handover>
+    @Query("SELECT * FROM photo_markup WHERE kind=:kind AND photoId=:photoId") fun photoMarkup(kind:String,photoId:String):PhotoMarkup?
+    @Insert(onConflict=OnConflictStrategy.REPLACE) fun putPhotoMarkup(value:PhotoMarkup)
+    @Query("DELETE FROM photo_markup WHERE kind=:kind AND photoId=:photoId") fun deletePhotoMarkup(kind:String,photoId:String)
+    @Transaction fun savePhotoMarkup(kind:String,id:String,marks:String) {
+        require(fi.vladi.tarkastussite.PhotoMarks.decode(marks).let{it.size<=128})
+        val bytes=when(kind){
+            "diary"->photoBytes(id)
+            "receipt"->receiptBytes(id)
+            "safety"->safetyPhotoBytes(id)
+            "warranty"->warrantyPhotoBytes(id)
+            "handover"->{
+                val photo=requireNotNull(handoverPhotos().find{it.id==id})
+                val defect=requireNotNull(handoverDefects().find{it.id==photo.defectId})
+                val h=requireNotNull(handovers().find{it.id==defect.handoverId})
+                require(fi.vladi.tarkastussite.HandoverEvidence.editable(h,defect,photo.phase))
+                handoverPhotoBytes(id)
+            }
+            else->null
+        }
+        require(bytes!=null)
+        if(marks=="[]")deletePhotoMarkup(kind,id) else putPhotoMarkup(PhotoMarkup(kind,id,marks))
+    }
     @Query("SELECT id,defectId,phase,createdAt FROM handover_photos ORDER BY createdAt,id") fun handoverPhotos():List<HandoverPhotoInfo>
     @Query("SELECT jpeg FROM handover_photos WHERE id=:id") fun handoverPhotoBytes(id:String):ByteArray?
     @Insert(onConflict=OnConflictStrategy.ABORT) fun insertHandoverPhoto(value:HandoverPhoto)
@@ -229,6 +259,7 @@ interface SiteDao {
         val h=requireNotNull(handovers().find{it.id==defect.handoverId})
         require(fi.vladi.tarkastussite.HandoverEvidence.editable(h,defect,photo.phase))
         check(deleteHandoverPhotoRow(id,defectId)==1)
+        deletePhotoMarkup("handover",id)
     }
     @Query("SELECT * FROM handover_defects ORDER BY createdAt,id") fun handoverDefects():List<HandoverDefect>
     @Insert(onConflict=OnConflictStrategy.ABORT) fun insertHandover(value:Handover)
@@ -277,7 +308,12 @@ interface SiteDao {
     @Query("SELECT id, findingId, phase, createdAt FROM safety_photos ORDER BY createdAt,id") fun safetyPhotos():List<SafetyPhotoInfo>
     @Query("SELECT jpeg FROM safety_photos WHERE id=:id") fun safetyPhotoBytes(id:String):ByteArray?
     @Insert(onConflict=OnConflictStrategy.ABORT) fun insertSafetyPhoto(value:SafetyPhoto)
-    @Query("DELETE FROM safety_photos WHERE id=:id AND findingId=:findingId") fun deleteSafetyPhoto(id:String,findingId:String):Int
+    @Query("DELETE FROM safety_photos WHERE id=:id AND findingId=:findingId") fun deleteSafetyPhotoRow(id:String,findingId:String):Int
+    @Transaction fun deleteSafetyPhoto(id:String,findingId:String):Int {
+        val n=deleteSafetyPhotoRow(id,findingId)
+        if(n==1)deletePhotoMarkup("safety",id)
+        return n
+    }
     @Transaction fun addSafetyPhoto(value:SafetyPhoto) {
         require(value.phase in listOf("before","after") && value.jpeg.isNotEmpty() && value.jpeg.size<=350000)
         require(safetyPhotos().count{it.findingId==value.findingId && it.phase==value.phase}<20)
@@ -318,7 +354,12 @@ interface SiteDao {
     @Query("SELECT id, entryId, createdAt FROM receipt_images ORDER BY createdAt, id") fun receipts(): List<ReceiptInfo>
     @Query("SELECT jpeg FROM receipt_images WHERE id = :id") fun receiptBytes(id: String): ByteArray?
     @Insert(onConflict = OnConflictStrategy.ABORT) fun insertReceipt(value: ReceiptImage)
-    @Query("DELETE FROM receipt_images WHERE id = :id AND entryId = :entryId") fun deleteReceipt(id: String, entryId: String): Int
+    @Query("DELETE FROM receipt_images WHERE id = :id AND entryId = :entryId") fun deleteReceiptRow(id: String, entryId: String): Int
+    @Transaction fun deleteReceipt(id:String,entryId:String):Int {
+        val n=deleteReceiptRow(id,entryId)
+        if(n==1)deletePhotoMarkup("receipt",id)
+        return n
+    }
     @Transaction fun saveFinancial(value: FinancialEntry, existing: Boolean) {
         require(fi.vladi.tarkastussite.FinanceMath.valid(value))
         val old=financialEntries().find{it.id==value.id}
@@ -404,7 +445,12 @@ interface SiteDao {
         require(photos().count{it.diaryId==value.diaryId}<100)
         insertPhoto(value)
     }
-    @Query("DELETE FROM diary_photos WHERE id = :id AND diaryId = :diaryId") fun deletePhoto(id: String, diaryId: String): Int
+    @Query("DELETE FROM diary_photos WHERE id = :id AND diaryId = :diaryId") fun deletePhotoRow(id: String, diaryId: String): Int
+    @Transaction fun deletePhoto(id:String,diaryId:String):Int {
+        val n=deletePhotoRow(id,diaryId)
+        if(n==1)deletePhotoMarkup("diary",id)
+        return n
+    }
     @Insert(onConflict = OnConflictStrategy.ABORT) fun insertClient(value: Client)
     @Insert(onConflict = OnConflictStrategy.ABORT) fun insertProject(value: Project)
     @Insert(onConflict = OnConflictStrategy.ABORT) fun insertDiary(value: DiaryEntry)
@@ -412,7 +458,7 @@ interface SiteDao {
     @Update fun updateProject(value: Project): Int
     @Update fun updateDiary(value: DiaryEntry): Int
 }
-@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class, Worker::class, WorkShift::class, SiteTask::class, TaskDependency::class, Estimate::class, EstimateLine::class, ChangeOrder::class, FinancialEntry::class, ReceiptImage::class, SafetyRound::class, SafetyCount::class, SafetyFinding::class, SafetyPhoto::class, Supplier::class, PurchaseItem::class, PurchaseDelivery::class, Handover::class, HandoverDefect::class, Warranty::class, WarrantyEvent::class, WarrantyPhoto::class, TepRoot::class, TepRevision::class, WorkspaceDocument::class, WorkspaceLog::class, HandoverPhoto::class], version = 18, exportSchema = true)
+@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class, Worker::class, WorkShift::class, SiteTask::class, TaskDependency::class, Estimate::class, EstimateLine::class, ChangeOrder::class, FinancialEntry::class, ReceiptImage::class, SafetyRound::class, SafetyCount::class, SafetyFinding::class, SafetyPhoto::class, Supplier::class, PurchaseItem::class, PurchaseDelivery::class, Handover::class, HandoverDefect::class, Warranty::class, WarrantyEvent::class, WarrantyPhoto::class, TepRoot::class, TepRevision::class, WorkspaceDocument::class, WorkspaceLog::class, HandoverPhoto::class, PhotoMarkup::class], version = 19, exportSchema = true)
 abstract class SiteDatabase : RoomDatabase() {
     abstract fun dao(): SiteDao
     companion object {
@@ -548,9 +594,14 @@ abstract class SiteDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_handover_photos_defectId ON handover_photos(defectId)")
             }
         }
+        internal val MIGRATION_18_19=object:Migration(18,19) {
+            override fun migrate(db:SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS photo_markup (kind TEXT NOT NULL, photoId TEXT NOT NULL, marks TEXT NOT NULL, modifiedAt TEXT NOT NULL, PRIMARY KEY(kind,photoId))")
+            }
+        }
         @Volatile private var instance: SiteDatabase? = null
         fun get(context: Context): SiteDatabase = instance ?: synchronized(this) {
-            instance ?: Room.databaseBuilder(context.applicationContext, SiteDatabase::class.java, "site.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18).build().also { instance = it }
+            instance ?: Room.databaseBuilder(context.applicationContext, SiteDatabase::class.java, "site.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19).build().also { instance = it }
         }
     }
 }
