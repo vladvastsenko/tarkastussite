@@ -105,8 +105,47 @@ data class SafetyFinding(@PrimaryKey val id: String = newId(), val roundId: Stri
 data class SafetyPhoto(@PrimaryKey val id:String=newId(),val findingId:String,val phase:String,val jpeg:ByteArray,val createdAt:String=now())
 data class SafetyPhotoInfo(val id:String,val findingId:String,val phase:String,val createdAt:String)
 
+@Entity(tableName="suppliers")
+data class Supplier(@PrimaryKey val id:String=newId(),val name:String,val contact:String="",val reference:String="",val createdAt:String=now(),val modifiedAt:String=createdAt)
+
+@Entity(tableName="purchase_items",foreignKeys=[
+    ForeignKey(entity=Project::class,parentColumns=["id"],childColumns=["projectId"],onDelete=ForeignKey.RESTRICT),
+    ForeignKey(entity=Supplier::class,parentColumns=["id"],childColumns=["supplierId"],onDelete=ForeignKey.RESTRICT)
+],indices=[Index("projectId"),Index("supplierId")])
+data class PurchaseItem(@PrimaryKey val id:String=newId(),val projectId:String,val supplierId:String,val description:String,
+    val quantity:String,val unit:String,val unitCost:String,val vatPercent:String,val currency:String,val date:String,val expectedDate:String?,
+    val status:String="planned",val reference:String="",val notes:String="",val createdAt:String=now(),val modifiedAt:String=createdAt)
+
+@Entity(tableName="purchase_deliveries",foreignKeys=[ForeignKey(entity=PurchaseItem::class,parentColumns=["id"],childColumns=["purchaseId"],onDelete=ForeignKey.RESTRICT)],indices=[Index("purchaseId")])
+data class PurchaseDelivery(@PrimaryKey val id:String=newId(),val purchaseId:String,val date:String,val accepted:String,val rejected:String,
+    val reference:String,val receivedBy:String,val notes:String="",val createdAt:String=now())
+
 @Dao
 interface SiteDao {
+    @Query("SELECT * FROM suppliers ORDER BY name,id") fun suppliers():List<Supplier>
+    @Query("SELECT * FROM purchase_items ORDER BY date DESC,createdAt DESC,id") fun purchases():List<PurchaseItem>
+    @Query("SELECT * FROM purchase_deliveries ORDER BY date DESC,createdAt DESC,id") fun deliveries():List<PurchaseDelivery>
+    @Insert(onConflict=OnConflictStrategy.ABORT) fun insertSupplier(value:Supplier)
+    @Update fun updateSupplier(value:Supplier):Int
+    @Insert(onConflict=OnConflictStrategy.ABORT) fun insertPurchase(value:PurchaseItem)
+    @Update fun updatePurchase(value:PurchaseItem):Int
+    @Insert(onConflict=OnConflictStrategy.ABORT) fun insertDelivery(value:PurchaseDelivery)
+    @Transaction fun saveSupplier(value:Supplier,existing:Boolean) {
+        require(value.name.isNotBlank())
+        if(existing) check(updateSupplier(value)==1) else insertSupplier(value)
+    }
+    @Transaction fun savePurchase(value:PurchaseItem,existing:Boolean) {
+        val old=purchases().find{it.id==value.id}
+        require(existing==(old!=null))
+        require(fi.vladi.tarkastussite.PurchaseRules.valid(value))
+        require(fi.vladi.tarkastussite.PurchaseRules.transition(old,value,deliveries().filter{it.purchaseId==value.id}))
+        if(existing) check(updatePurchase(value)==1) else insertPurchase(value)
+    }
+    @Transaction fun receivePurchase(value:PurchaseDelivery) {
+        val purchase=requireNotNull(purchases().find{it.id==value.purchaseId})
+        require(fi.vladi.tarkastussite.PurchaseRules.validDelivery(purchase,value,deliveries().filter{it.purchaseId==purchase.id}))
+        insertDelivery(value)
+    }
     @Query("SELECT id, findingId, phase, createdAt FROM safety_photos ORDER BY createdAt,id") fun safetyPhotos():List<SafetyPhotoInfo>
     @Query("SELECT jpeg FROM safety_photos WHERE id=:id") fun safetyPhotoBytes(id:String):ByteArray?
     @Insert(onConflict=OnConflictStrategy.ABORT) fun insertSafetyPhoto(value:SafetyPhoto)
@@ -240,7 +279,7 @@ interface SiteDao {
     @Update fun updateProject(value: Project): Int
     @Update fun updateDiary(value: DiaryEntry): Int
 }
-@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class, Worker::class, WorkShift::class, SiteTask::class, TaskDependency::class, Estimate::class, EstimateLine::class, ChangeOrder::class, FinancialEntry::class, ReceiptImage::class, SafetyRound::class, SafetyCount::class, SafetyFinding::class, SafetyPhoto::class], version = 11, exportSchema = true)
+@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class, Worker::class, WorkShift::class, SiteTask::class, TaskDependency::class, Estimate::class, EstimateLine::class, ChangeOrder::class, FinancialEntry::class, ReceiptImage::class, SafetyRound::class, SafetyCount::class, SafetyFinding::class, SafetyPhoto::class, Supplier::class, PurchaseItem::class, PurchaseDelivery::class], version = 12, exportSchema = true)
 abstract class SiteDatabase : RoomDatabase() {
     abstract fun dao(): SiteDao
     companion object {
@@ -322,9 +361,19 @@ abstract class SiteDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_safety_photos_findingId ON safety_photos(findingId)")
             }
         }
+        internal val MIGRATION_11_12 = object : Migration(11,12) {
+            override fun migrate(db:SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS suppliers (id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, contact TEXT NOT NULL, reference TEXT NOT NULL, createdAt TEXT NOT NULL, modifiedAt TEXT NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS purchase_items (id TEXT NOT NULL PRIMARY KEY, projectId TEXT NOT NULL, supplierId TEXT NOT NULL, description TEXT NOT NULL, quantity TEXT NOT NULL, unit TEXT NOT NULL, unitCost TEXT NOT NULL, vatPercent TEXT NOT NULL, currency TEXT NOT NULL, date TEXT NOT NULL, expectedDate TEXT, status TEXT NOT NULL, reference TEXT NOT NULL, notes TEXT NOT NULL, createdAt TEXT NOT NULL, modifiedAt TEXT NOT NULL, FOREIGN KEY(projectId) REFERENCES projects(id) ON UPDATE NO ACTION ON DELETE RESTRICT, FOREIGN KEY(supplierId) REFERENCES suppliers(id) ON UPDATE NO ACTION ON DELETE RESTRICT)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_purchase_items_projectId ON purchase_items(projectId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_purchase_items_supplierId ON purchase_items(supplierId)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS purchase_deliveries (id TEXT NOT NULL PRIMARY KEY, purchaseId TEXT NOT NULL, date TEXT NOT NULL, accepted TEXT NOT NULL, rejected TEXT NOT NULL, reference TEXT NOT NULL, receivedBy TEXT NOT NULL, notes TEXT NOT NULL, createdAt TEXT NOT NULL, FOREIGN KEY(purchaseId) REFERENCES purchase_items(id) ON UPDATE NO ACTION ON DELETE RESTRICT)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_purchase_deliveries_purchaseId ON purchase_deliveries(purchaseId)")
+            }
+        }
         @Volatile private var instance: SiteDatabase? = null
         fun get(context: Context): SiteDatabase = instance ?: synchronized(this) {
-            instance ?: Room.databaseBuilder(context.applicationContext, SiteDatabase::class.java, "site.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11).build().also { instance = it }
+            instance ?: Room.databaseBuilder(context.applicationContext, SiteDatabase::class.java, "site.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12).build().also { instance = it }
         }
     }
 }
