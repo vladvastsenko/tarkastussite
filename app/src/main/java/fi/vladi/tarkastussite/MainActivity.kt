@@ -25,6 +25,8 @@ class MainActivity : Activity() {
     private var diary = emptyList<DiaryEntry>()
     private var ready = false
     private var busy = false
+    private var savingDialog: AlertDialog? = null
+    private var diaryProjectId: String? = null
     private val prefs by lazy { getSharedPreferences("site_settings", MODE_PRIVATE) }
     private var language = "en"
     private fun t(key: Int) = Labels.text(language, key)
@@ -36,6 +38,7 @@ class MainActivity : Activity() {
         super.onCreate(state)
         language = prefs.getString("ui_language", "en") ?: "en"
         screen = state?.getInt("screen") ?: 0
+        diaryProjectId = state?.getString("diaryProjectId")
         dao = SiteDatabase.get(this).dao()
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(241,245,243)) }
         root.setOnApplyWindowInsetsListener { view, insets ->
@@ -48,7 +51,7 @@ class MainActivity : Activity() {
         render()
         refresh()
     }
-    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); super.onSaveInstanceState(outState) }
+    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); super.onSaveInstanceState(outState) }
     override fun onDestroy() { worker.shutdown(); super.onDestroy() }
     private fun refresh(write: (() -> Unit)? = null) {
         if (busy) return
@@ -58,8 +61,19 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 busy = false
-                result.onSuccess { (c,p,d) -> clients=c; projects=p; diary=d; ready=true }
-                    .onFailure { Toast.makeText(this,t(18),Toast.LENGTH_LONG).show() }
+                result.onSuccess { (c,p,d) ->
+                    clients=c; projects=p; diary=d; ready=true
+                    savingDialog?.dismiss()
+                }.onFailure {
+                    savingDialog?.let { dialog ->
+                        dialog.setCancelable(true)
+                        dialog.setCanceledOnTouchOutside(true)
+                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
+                        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).isEnabled = true
+                    }
+                    Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
+                }
+                savingDialog = null
                 render()
             }
         }
@@ -78,7 +92,7 @@ class MainActivity : Activity() {
         when (screen) {
             0 -> { body.addView(label(t(0),22f)); body.addView(button(t(4)) { clientDialog(null) }); if(clients.isEmpty()) body.addView(label(t(15))); clients.forEach { c -> card(c.name, c.contact) { clientDialog(c) } } }
             1 -> { body.addView(label(t(1),22f)); body.addView(button(t(5)) { projectDialog(null) }); if(projects.isEmpty()) body.addView(label(t(15))); projects.forEach { p -> card(p.name, listOf(p.street,p.city,p.country,clients.find { it.id==p.clientId }?.name.orEmpty()).filter{it.isNotBlank()}.joinToString(" · ")) { projectDialog(p) } } }
-            2 -> { body.addView(label(t(2),22f)); body.addView(button(t(6)) { diaryDialog(null) }); if(diary.isEmpty()) body.addView(label(t(15))); diary.forEach { d -> card(d.date+" · "+projects.find { it.id==d.projectId }?.name.orEmpty(), d.notes) { diaryDialog(d) } } }
+            2 -> diaryScreen()
             3 -> settings()
         }
     }
@@ -99,7 +113,19 @@ class MainActivity : Activity() {
     private fun dialog(title: Int, content: LinearLayout, save: () -> Boolean) {
         val scroll=ScrollView(this).apply { addView(content) }
         val dlg=AlertDialog.Builder(this).setTitle(t(title)).setView(scroll).setNegativeButton(t(14),null).setPositiveButton(t(13),null).create()
-        dlg.setOnShowListener { dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { if(!busy && save()) dlg.dismiss() } }
+        dlg.setOnShowListener {
+            dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if (!busy && save()) {
+                    if (busy) {
+                        savingDialog = dlg
+                        dlg.setCancelable(false)
+                        dlg.setCanceledOnTouchOutside(false)
+                        dlg.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+                        dlg.getButton(AlertDialog.BUTTON_NEGATIVE).isEnabled = false
+                    } else dlg.dismiss()
+                }
+            }
+        }
         dlg.show()
     }
     private fun form() = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(18),dp(8),dp(18),dp(8)) }
@@ -117,11 +143,65 @@ class MainActivity : Activity() {
             if(n.isBlank() || !co.matches(Regex("[A-Z]{2}"))) invalid() else { refresh { if(old==null) dao.insertProject(Project(clientId=client,name=n,street=a,city=ct,country=co)) else check(dao.updateProject(old.copy(clientId=client,name=n,street=a,city=ct,country=co,modifiedAt=Instant.now().toString()))==1) }; true }
         }
     }
+    private fun diaryScreen() {
+        body.addView(label(t(2),22f))
+        body.addView(button(projects.find { it.id == diaryProjectId }?.name ?: t(31)) {
+            val choices = listOf(t(31)) + projects.map { it.name + " · " + it.street }
+            AlertDialog.Builder(this).setTitle(t(1)).setItems(choices.toTypedArray()) { _, i ->
+                diaryProjectId = projects.getOrNull(i-1)?.id
+                render()
+            }.setNegativeButton(t(14),null).show()
+        })
+        body.addView(button(t(6)) { diaryDialog(null) })
+        val shown = diary.filter { diaryProjectId == null || it.projectId == diaryProjectId }
+        if (shown.isEmpty()) body.addView(label(t(15)))
+        shown.forEach { d ->
+            val summary = listOf(
+                d.workPerformed, d.notes,
+                d.workerCount?.let { t(25) + ": " + it }.orEmpty(),
+                d.weather
+            ).filter { it.isNotBlank() }.joinToString("\n")
+            card(d.date + " · " + projects.find { it.id == d.projectId }?.name.orEmpty(), summary) { diaryDialog(d) }
+        }
+    }
     private fun diaryDialog(old: DiaryEntry?) {
         if(projects.isEmpty()) { Toast.makeText(this,t(16),Toast.LENGTH_LONG).show(); return }
-        val f=form(); val p=spinner(f,1,projects.map{it.name},projects.indexOfFirst{it.id==old?.projectId}); val date=field(f,12,old?.date ?: LocalDate.now().toString()); val notes=field(f,20,old?.notes.orEmpty(),true)
-        dialog(6,f) { val d=date.text.toString().trim(); val n=notes.text.toString().trim(); val project=projects[p.selectedItemPosition].id
-            if(n.isBlank() || runCatching{LocalDate.parse(d)}.isFailure) invalid() else { refresh { if(old==null) dao.insertDiary(DiaryEntry(projectId=project,date=d,notes=n)) else check(dao.updateDiary(old.copy(projectId=project,date=d,notes=n,modifiedAt=Instant.now().toString()))==1) }; true }
+        val f=form()
+        val p=spinner(f,1,projects.map { it.name + " · " + it.street },projects.indexOfFirst { it.id == (old?.projectId ?: diaryProjectId) })
+        val date=field(f,12,old?.date ?: LocalDate.now().toString()).apply { isFocusable = false; isClickable = true }
+        date.setOnClickListener {
+            val initial = runCatching { LocalDate.parse(date.text.toString()) }.getOrDefault(LocalDate.now())
+            android.app.DatePickerDialog(this, { _, y,m,d -> date.setText(LocalDate.of(y,m+1,d).toString()) }, initial.year,initial.monthValue-1,initial.dayOfMonth).show()
+        }
+        val weather=field(f,24,old?.weather.orEmpty())
+        val workers=field(f,25,old?.workerCount?.toString().orEmpty()).apply { inputType=android.text.InputType.TYPE_CLASS_NUMBER }
+        val responsible=field(f,30,old?.responsible.orEmpty())
+        val work=field(f,26,old?.workPerformed.orEmpty(),true)
+        val deliveries=field(f,27,old?.deliveries.orEmpty(),true)
+        val interruptions=field(f,28,old?.interruptions.orEmpty(),true)
+        val safety=field(f,29,old?.safety.orEmpty(),true)
+        val notes=field(f,20,old?.notes.orEmpty(),true)
+        dialog(6,f) {
+            val d=date.text.toString().trim()
+            val n=notes.text.toString().trim()
+            val w=work.text.toString().trim()
+            val workerText=workers.text.toString().trim()
+            val count=workerText.toIntOrNull()
+            val project=projects[p.selectedItemPosition].id
+            val we=weather.text.toString().trim()
+            val re=responsible.text.toString().trim()
+            val de=deliveries.text.toString().trim()
+            val it=interruptions.text.toString().trim()
+            val sa=safety.text.toString().trim()
+            if (!DiaryValidation.valid(d,workerText,listOf(n,w,we,re,de,it,sa))) invalid()
+            else {
+                val entry=(old ?: DiaryEntry(projectId=project,date=d,notes=n)).copy(
+                    projectId=project,date=d,notes=n,weather=we,workerCount=count,responsible=re,
+                    workPerformed=w,deliveries=de,interruptions=it,safety=sa,modifiedAt=Instant.now().toString()
+                )
+                refresh { if(old==null) dao.insertDiary(entry) else check(dao.updateDiary(entry)==1) }
+                true
+            }
         }
     }
     private fun settings() {
