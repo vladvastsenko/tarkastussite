@@ -26,7 +26,9 @@ class MainActivity : Activity() {
     private lateinit var dao: SiteDao
     private lateinit var root: LinearLayout
     private lateinit var body: LinearLayout
-    private var screen = 0
+    private var screen = SiteNavigation.HOME
+    private var homeProjectId:String?=null
+    private var estimateProjectId:String?=null
     private var welcomeVisible = false
     private var welcomeSkip = false
     private var clients = emptyList<Client>()
@@ -102,7 +104,10 @@ class MainActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         language = prefs.getString("ui_language", "en") ?: "en"
-        screen = state?.getInt("screen") ?: 0
+        screen = state?.getInt("screen") ?: SiteNavigation.HOME
+        if(screen !in SiteNavigation.screens) screen=SiteNavigation.HOME
+        homeProjectId=state?.getString("homeProjectId") ?: prefs.getString("home_project",null)
+        estimateProjectId=state?.getString("estimateProjectId")
         welcomeVisible = state?.getBoolean("welcomeVisible") ?: !prefs.getBoolean("skip_welcome",false)
         welcomeSkip = state?.getBoolean("welcomeSkip") ?: prefs.getBoolean("skip_welcome",false)
         diaryProjectId = state?.getString("diaryProjectId")
@@ -152,7 +157,7 @@ class MainActivity : Activity() {
         render()
         refresh()
     }
-    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("welcomeSkip",welcomeSkip); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); outState.putString("selectedHandoverId",selectedHandoverId); outState.putString("handoverProjectId",handoverProjectId); outState.putString("selectedWarrantyId",selectedWarrantyId); outState.putString("warrantyProjectId",warrantyProjectId); outState.putString("pendingWarrantyEvent",pendingWarrantyEvent); outState.putString("pendingWarrantyPhase",pendingWarrantyPhase); outState.putString("bundleProjectId",bundleProjectId);outState.putBoolean("bundleInternal",bundleInternal);outState.putStringArrayList("bundleSelection",ArrayList(bundleSelection)); outState.putString("pendingWorkspaceProject",pendingWorkspaceProject);outState.putString("pendingWorkspaceKind",pendingWorkspaceKind);outState.putString("pendingWorkspaceTitle",pendingWorkspaceTitle); super.onSaveInstanceState(outState) }
+    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("welcomeSkip",welcomeSkip); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); outState.putString("selectedHandoverId",selectedHandoverId); outState.putString("handoverProjectId",handoverProjectId); outState.putString("selectedWarrantyId",selectedWarrantyId); outState.putString("warrantyProjectId",warrantyProjectId); outState.putString("pendingWarrantyEvent",pendingWarrantyEvent); outState.putString("pendingWarrantyPhase",pendingWarrantyPhase); outState.putString("bundleProjectId",bundleProjectId);outState.putBoolean("bundleInternal",bundleInternal);outState.putStringArrayList("bundleSelection",ArrayList(bundleSelection)); outState.putString("pendingWorkspaceProject",pendingWorkspaceProject);outState.putString("pendingWorkspaceKind",pendingWorkspaceKind);outState.putString("pendingWorkspaceTitle",pendingWorkspaceTitle); outState.putString("homeProjectId",homeProjectId);outState.putString("estimateProjectId",estimateProjectId); super.onSaveInstanceState(outState) }
     override fun onDestroy() { worker.shutdown(); super.onDestroy() }
     private fun refresh(write: (() -> Unit)? = null) {
         if (busy) return
@@ -207,24 +212,86 @@ class MainActivity : Activity() {
             }
         }
     }
+    private fun navigate(id:Int,projectScope:Boolean=false) {
+        if(busy || id !in SiteNavigation.screens)return
+        val project=if(projectScope)projects.find{it.id==homeProjectId}?.id else null
+        when(id){
+            2->diaryProjectId=project
+            4->{timeProjectId=project;timeWorkerId=null;timeFrom=null;timeTo=null}
+            5->{taskProjectId=project;taskStatus=null}
+            6->{estimateProjectId=project;selectedEstimateId=null}
+            7->{estimateProjectId=project;changeEstimateId=null}
+            8->{financeProjectId=project;financeEstimateId=null}
+            9->{safetyProjectId=project;selectedSafetyId=null}
+            10->{purchaseProjectId=project;selectedPurchaseId=null}
+            11->{handoverProjectId=project;selectedHandoverId=null}
+            12->{warrantyProjectId=project;selectedWarrantyId=null}
+            13->{bundleProjectId=project;bundleSelection.clear()}
+        }
+        screen=id;render()
+    }
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if(busy)return
+        if(welcomeVisible){welcomeVisible=false;render();return}
+        if(screen!=SiteNavigation.HOME){navigate(SiteNavigation.HOME);return}
+        super.onBackPressed()
+    }
+    private fun showModuleMenu() {
+        val sections=SiteNavigation.groups.flatMap{it.modules}
+        val options=listOf(t(270))+sections.map{t(it.label)}
+        AlertDialog.Builder(this).setTitle(t(271)).setItems(options.toTypedArray()){_,i->
+            navigate(if(i==0)SiteNavigation.HOME else sections[i-1].id)
+        }.setNegativeButton(t(14),null).show()
+    }
+    private fun navigationTile(id:Int,key:Int,selected:Boolean=false,projectScope:Boolean=false):LinearLayout {
+        val green=Color.rgb(35,101,93)
+        val box=LinearLayout(this).apply{
+            orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER_VERTICAL
+            minimumHeight=dp(64);setPadding(dp(10),dp(10),dp(10),dp(10))
+            background=background(if(selected)Color.rgb(210,233,222) else Color.WHITE)
+            isClickable=true;isFocusable=true
+            contentDescription=t(key)
+            setOnClickListener{navigate(id,projectScope)}
+        }
+        box.addView(SiteModuleIcon(this,id,green),LinearLayout.LayoutParams(dp(32),dp(32)))
+        box.addView(label(t(key),16f).apply{setTypeface(null,Typeface.BOLD);setPadding(dp(9),dp(2),dp(2),dp(2))},LinearLayout.LayoutParams(0,-2,1f))
+        return box
+    }
     private fun render() {
         root.removeAllViews()
         if(welcomeVisible) { renderWelcome(); return }
-        root.addView(label("Tarkastus Site", 26f).apply { setTypeface(null, Typeface.BOLD) })
-        val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val sections=listOf(0 to 0,1 to 1,2 to 2,4 to 42,5 to 63,6 to 86,7 to 110,8 to 128,9 to 153,10 to 190,11 to 207,12 to 217,13 to 228,3 to 3)
-        val navScroll=HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled=false }
-        sections.forEach { (id,key) -> nav.addView(button(t(key)) { screen=id; render() }) }
-        navScroll.addView(nav)
-        root.addView(navScroll)
+        val header=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER_VERTICAL}
+        val logo=ImageView(this).apply{setImageResource(R.drawable.siteicon);scaleType=ImageView.ScaleType.FIT_CENTER;contentDescription="Tarkastus Site"}
+        header.addView(logo,LinearLayout.LayoutParams(dp(42),dp(42)))
+        header.addView(label("Tarkastus Site",23f).apply{setTypeface(null,Typeface.BOLD)},LinearLayout.LayoutParams(0,-2,1f))
+        if(screen!=SiteNavigation.HOME)header.addView(button(t(270)){navigate(SiteNavigation.HOME)})
+        header.addView(button("☰"){showModuleMenu()}.apply{contentDescription=t(271);minWidth=dp(48);minimumWidth=dp(48)})
+        root.addView(header)
+        val wide=SiteNavigation.wide(resources.configuration.screenWidthDp)
+        val frame=LinearLayout(this).apply{orientation=if(wide)LinearLayout.HORIZONTAL else LinearLayout.VERTICAL}
+        if(wide) {
+            val side=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(0,dp(8),dp(8),dp(8))}
+            fun addSide(id:Int,key:Int){side.addView(navigationTile(id,key,screen==id),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(5)})}
+            addSide(SiteNavigation.HOME,270)
+            for(group in SiteNavigation.groups){
+                side.addView(label(t(group.label),14f).apply{setTypeface(null,Typeface.BOLD)})
+                group.modules.forEach{addSide(it.id,it.label)}
+            }
+            frame.addView(ScrollView(this).apply{addView(side)},LinearLayout.LayoutParams(dp(226),-1))
+        }
         val scroll = ScrollView(this).apply { isFillViewport = true }
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(2),dp(8),dp(2),dp(8)) }
         scroll.addView(body)
-        root.addView(scroll, LinearLayout.LayoutParams(-1,0,1f))
-        if (screen != 3 && !ready) { body.addView(label(t(19))); if(!busy) body.addView(button(t(150+1)){refresh()}); return }
+        frame.addView(scroll,if(wide)LinearLayout.LayoutParams(0,-1,1f) else LinearLayout.LayoutParams(-1,-1))
+        root.addView(frame, LinearLayout.LayoutParams(-1,0,1f))
+        if (screen != 3 && !ready) { body.addView(label(t(19))); if(!busy) body.addView(button(t(151)){refresh()}); return }
         when (screen) {
+            SiteNavigation.HOME -> homeScreen()
             0 -> { body.addView(label(t(0),22f)); body.addView(button(t(4)) { clientDialog(null) }); if(clients.isEmpty()) body.addView(label(t(15))); clients.forEach { c -> card(c.name, c.contact) { clientDialog(c) } } }
-            1 -> { body.addView(label(t(1),22f)); body.addView(button(t(5)) { projectDialog(null) }); if(projects.isEmpty()) body.addView(label(t(15))); projects.forEach { p -> card(p.name, listOf(p.street,p.city,p.country,clients.find { it.id==p.clientId }?.name.orEmpty()).filter{it.isNotBlank()}.joinToString(" · ")) { projectDialog(p) } } }
+            1 -> { body.addView(label(t(1),22f)); body.addView(button(t(5)) { projectDialog(null) }); if(projects.isEmpty()) body.addView(label(t(15))); projects.forEach { p -> card(p.name, listOf(p.street,p.city,p.country,clients.find { it.id==p.clientId }?.name.orEmpty()).filter{it.isNotBlank()}.joinToString(" · ")) {
+                    homeProjectId=p.id;prefs.edit().putString("home_project",p.id).apply();screen=SiteNavigation.HOME;render()
+                };body.addView(button(t(5)+" · "+p.name){projectDialog(p)}) } }
             2 -> diaryScreen()
             3 -> settings()
             4 -> timeScreen()
@@ -237,6 +304,44 @@ class MainActivity : Activity() {
             11 -> handoverScreen()
             12 -> warrantyScreen()
             13 -> bundleScreen()
+        }
+    }
+    private fun homeScreen() {
+        body.addView(label(t(270),24f).apply{setTypeface(null,Typeface.BOLD)})
+        val project=projects.find{it.id==homeProjectId}
+        body.addView(button(t(272)+": "+(project?.name ?: t(31))){
+            AlertDialog.Builder(this).setTitle(t(272)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()){_,i->
+                homeProjectId=projects.getOrNull(i-1)?.id
+                val edit=prefs.edit();if(homeProjectId==null)edit.remove("home_project")else edit.putString("home_project",homeProjectId)
+                edit.apply();render()
+            }.show()
+        })
+        if(project!=null)body.addView(label(listOf(project.street,project.city,clients.find{it.id==project.clientId}?.name.orEmpty()).filter{it.isNotBlank()}.joinToString(" · ")))
+        val id=project?.id;val today=LocalDate.now()
+        val snapshot=SiteSnapshot(clients,projects,diary,photos,workers,shifts,tasks,taskDependencies,estimates,estimateLines,changes,financialEntries,receipts,safetyRounds,safetyCounts,safetyFindings,safetyPhotos,suppliers,purchases,purchaseDeliveries,handovers,handoverDefects,warranties,warrantyEvents,warrantyPhotos)
+        val summary=DashboardSummary.calculate(snapshot,id,today)
+        body.addView(label(t(273),19f).apply{setTypeface(null,Typeface.BOLD)})
+        fun metric(key:Int,value:Int,target:Int):LinearLayout {
+            val view=LinearLayout(this).apply{
+                orientation=LinearLayout.VERTICAL;setPadding(dp(10),dp(8),dp(10),dp(8));background=background(Color.WHITE)
+                isClickable=true;isFocusable=true;setOnClickListener{navigate(target,true)}
+            }
+            view.addView(label(value.toString(),26f).apply{setTypeface(null,Typeface.BOLD);setTextColor(if(value>0 && key!=1)Color.rgb(159,72,26) else Color.rgb(35,101,93))})
+            view.addView(label(t(key),14f));return view
+        }
+        val metrics=listOf(Triple(1,summary.projects,1),Triple(279,summary.overdueTasks,5),Triple(280,summary.openSafety,9),
+            Triple(281,summary.overduePurchases,10),Triple(282,summary.openHandover,11),Triple(283,summary.openWarranty,12))
+        val columns=if(resources.configuration.screenWidthDp<360)1 else 2
+        fun rowOf(views:List<View>){
+            val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+            for(view in views)row.addView(view,LinearLayout.LayoutParams(0,-1,1f).apply{setMargins(dp(3),dp(3),dp(3),dp(3))})
+            repeat(columns-views.size){row.addView(View(this),LinearLayout.LayoutParams(0,1,1f))}
+            body.addView(row,LinearLayout.LayoutParams(-1,-2))
+        }
+        metrics.chunked(columns).forEach{group->rowOf(group.map{metric(it.first,it.second,it.third)})}
+        for(group in SiteNavigation.groups) {
+            body.addView(label(t(group.label),19f).apply{setTypeface(null,Typeface.BOLD);setPadding(dp(4),dp(16),dp(4),dp(4))})
+            group.modules.chunked(columns).forEach{modules->rowOf(modules.map{navigationTile(it.id,it.label,projectScope=true)})}
         }
     }
     private fun renderWelcome() {
@@ -820,8 +925,10 @@ class MainActivity : Activity() {
         val selected=estimates.find { it.id==selectedEstimateId }
         if(selected==null) {
             body.addView(button(t(87)) { estimateDialog(null) })
-            if(estimates.isEmpty()) body.addView(label(t(15)))
-            estimates.forEach { e ->
+            estimateProjectFilter()
+            val shown=estimates.filter{estimateProjectId==null || it.projectId==estimateProjectId}
+            if(shown.isEmpty()) body.addView(label(t(15)))
+            shown.forEach { e ->
                 val sum=EstimateMath.total(estimateLines.filter { it.estimateId==e.id },e.currency)
                 card(e.title, listOf(projects.find { it.id==e.projectId }?.name.orEmpty(),e.date,EstimateMath.money(sum.gross,e.currency)).joinToString("\n")) { selectedEstimateId=e.id; render() }
             }
@@ -831,7 +938,7 @@ class MainActivity : Activity() {
         body.addView(label(selected.title,22f))
         body.addView(button(t(87)) { estimateDialog(selected) })
         body.addView(button(t(88)) { estimateLineDialog(selected,null) })
-        body.addView(button(t(110)) { changeEstimateId=selected.id; screen=7; render() })
+        body.addView(button(t(110)) { changeEstimateId=selected.id; estimateProjectId=selected.projectId; screen=7; render() })
         val lines=estimateLines.filter { it.estimateId==selected.id }
         val sum=EstimateMath.total(lines,selected.currency)
         fun amount(value:java.math.BigDecimal)=EstimateMath.money(value,selected.currency)
@@ -849,9 +956,16 @@ class MainActivity : Activity() {
             })
         }
     }
+    private fun estimateProjectFilter() {
+        body.addView(button(projects.find{it.id==estimateProjectId}?.name ?: t(31)){
+            AlertDialog.Builder(this).setTitle(t(1)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()){_,i->
+                estimateProjectId=projects.getOrNull(i-1)?.id;render()
+            }.show()
+        })
+    }
     private fun estimateDialog(old:Estimate?) {
         if(projects.isEmpty()) { Toast.makeText(this,t(16),Toast.LENGTH_LONG).show(); return }
-        val f=form(); val p=spinner(f,1,projects.map { it.name+" · "+it.street },projects.indexOfFirst { it.id==old?.projectId })
+        val f=form(); val p=spinner(f,1,projects.map { it.name+" · "+it.street },projects.indexOfFirst { it.id==(old?.projectId ?: estimateProjectId) })
         val name=field(f,7,old?.title.orEmpty())
         val currency=spinner(f,106,EstimateMath.currencies,EstimateMath.currencies.indexOf(old?.currency ?: "EUR"))
         if(old!=null && (estimateLines.any{it.estimateId==old.id} || changes.any{it.estimateId==old.id})) currency.isEnabled=false
@@ -922,8 +1036,10 @@ class MainActivity : Activity() {
         body.addView(label(t(110),22f))
         val estimate=estimates.find { it.id==changeEstimateId }
         if(estimate==null) {
-            if(estimates.isEmpty()) body.addView(label(t(15)))
-            estimates.forEach { e -> card(e.title,projects.find{it.id==e.projectId}?.name.orEmpty()) { changeEstimateId=e.id; render() } }
+            estimateProjectFilter()
+            val shown=estimates.filter{estimateProjectId==null || it.projectId==estimateProjectId}
+            if(shown.isEmpty()) body.addView(label(t(15)))
+            shown.forEach { e -> card(e.title,projects.find{it.id==e.projectId}?.name.orEmpty()) { changeEstimateId=e.id; render() } }
             return
         }
         body.addView(button("‹ "+t(86)) { changeEstimateId=null; render() })
