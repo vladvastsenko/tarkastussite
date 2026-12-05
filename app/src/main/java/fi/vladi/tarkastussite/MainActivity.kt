@@ -122,6 +122,56 @@ class MainActivity : Activity() {
     private fun background(color: Int, radius: Int = 12) = GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat() }
     private fun label(value: String, size: Float = 16f) = TextView(this).apply { text = value; textSize = size; setTextColor(Color.rgb(28,48,44)); setPadding(dp(4),dp(6),dp(4),dp(6)) }
     private fun button(value: String, action: () -> Unit) = Button(this).apply { text = value; isAllCaps = false; setOnClickListener { if (!busy) action() } }
+    private fun pencil(view:TextView){
+        view.setCompoundDrawablesRelativeWithIntrinsicBounds(0,0,R.drawable.ic_edit_pencil,0)
+        view.compoundDrawablePadding=dp(10)
+        view.compoundDrawableTintList=android.content.res.ColorStateList(
+            arrayOf(intArrayOf(-android.R.attr.state_enabled),intArrayOf()),
+            intArrayOf(Color.TRANSPARENT,Color.rgb(35,101,93)))
+    }
+    private fun styleInput(input:EditText){
+        input.textSize=16f
+        input.minimumHeight=dp(48)
+        input.background=formFieldBackground()
+        input.setPaddingRelative(dp(12),dp(10),dp(12),dp(10))
+        pencil(input)
+    }
+    private fun fieldLabel(value:String)=label(value,16f).apply{setTypeface(null,Typeface.BOLD);setTextColor(Color.rgb(28,66,59))}
+    private fun addEntryButton(value:String,action:()->Unit)=button(value,action).apply{
+        setTypeface(null,Typeface.BOLD);textSize=16f;setTextColor(Color.WHITE)
+        minHeight=dp(52);minimumHeight=dp(52)
+        setPaddingRelative(dp(14),dp(10),dp(14),dp(10))
+        setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_add_entry,0,0,0)
+        compoundDrawablePadding=dp(8)
+        background=android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(0x33FFFFFF),
+            this@MainActivity.background(Color.rgb(35,101,93),10),null)
+    }
+    private fun editEntryButton(value:String,action:()->Unit)=button(value,action).apply{
+        setTypeface(null,Typeface.BOLD);pencil(this)
+    }
+    private fun editableDirectory(title:Int,add:Int,rows:List<String>,create:()->Unit,edit:(Int)->Unit){
+        val adapter=object:ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,rows){
+            override fun getView(position:Int,convertView:View?,parent:android.view.ViewGroup):View{
+                return (super.getView(position,convertView,parent) as TextView).apply{
+                    setTypeface(null,Typeface.BOLD);textSize=16f;minimumHeight=dp(52)
+                    setPaddingRelative(dp(16),dp(10),dp(16),dp(10));pencil(this)
+                }
+            }
+        }
+        val dlg=AlertDialog.Builder(this).setTitle(t(title))
+            .setAdapter(adapter){_,i->edit(i)}
+            .setNegativeButton(t(14),null)
+            .setPositiveButton(t(add)){_,_->create()}.create()
+        dlg.setOnShowListener{
+            dlg.getButton(AlertDialog.BUTTON_POSITIVE).apply{
+                setTypeface(null,Typeface.BOLD);textSize=16f;setTextColor(Color.rgb(35,101,93))
+                setCompoundDrawablesRelativeWithIntrinsicBounds(android.R.drawable.ic_input_add,0,0,0)
+                compoundDrawablePadding=dp(5)
+            }
+        }
+        dlg.show()
+    }
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         language = prefs.getString("ui_language", "en") ?: "en"
@@ -334,10 +384,10 @@ class MainActivity : Activity() {
         if (screen != 3 && !ready) { body.addView(label(t(19))); if(!busy) body.addView(button(t(151)){refresh()}); return }
         when (screen) {
             SiteNavigation.HOME -> homeScreen()
-            0 -> { body.addView(label(t(0),22f)); body.addView(button(t(4)) { clientDialog(null) }); if(clients.isEmpty()) body.addView(label(t(15))); clients.forEach { c -> card(c.name, c.contact) { clientDialog(c) } } }
-            1 -> { body.addView(label(t(1),22f)); body.addView(button(t(5)) { projectDialog(null) }); if(projects.isEmpty()) body.addView(label(t(15))); projects.forEach { p -> card(p.name, listOf(p.street,p.city,p.country,clients.find { it.id==p.clientId }?.name.orEmpty()).filter{it.isNotBlank()}.joinToString(" · ")) {
+            0 -> { body.addView(label(t(0),22f)); body.addView(addEntryButton(t(4)) { clientDialog(null) }); if(clients.isEmpty()) body.addView(label(t(15))); clients.forEach { c -> card(c.name, c.contact,editable=true) { clientDialog(c) } } }
+            1 -> { body.addView(label(t(1),22f)); body.addView(addEntryButton(t(5)) { projectDialog(null) }); if(projects.isEmpty()) body.addView(label(t(15))); projects.forEach { p -> card(p.name, listOf(p.street,p.city,p.country,clients.find { it.id==p.clientId }?.name.orEmpty()).filter{it.isNotBlank()}.joinToString(" · ")) {
                     homeProjectId=p.id;prefs.edit().putString("home_project",p.id).apply();screen=SiteNavigation.HOME;render()
-                };body.addView(button(t(5)+" · "+p.name){projectDialog(p)}) } }
+                };body.addView(editEntryButton(t(5)+" · "+p.name){projectDialog(p)}) } }
             2 -> diaryScreen()
             3 -> settings()
             4 -> timeScreen()
@@ -442,9 +492,9 @@ class MainActivity : Activity() {
         else content.addView(controlScroll,LinearLayout.LayoutParams(-1,-2))
         root.addView(content,LinearLayout.LayoutParams(-1,0,1f))
     }
-    private fun card(title: String, subtitle: String, action: () -> Unit) {
+    private fun card(title: String, subtitle: String, editable:Boolean=false, action: () -> Unit) {
         val box = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(12),dp(8),dp(12),dp(8)); background=background(Color.WHITE); isClickable=true; isFocusable=true; setOnClickListener { if(!busy) action() } }
-        box.addView(label(title,18f).apply { setTypeface(null,Typeface.BOLD) })
+        box.addView(label(title,18f).apply { setTypeface(null,Typeface.BOLD);if(editable)pencil(this) })
         if(subtitle.isNotBlank()) box.addView(label(subtitle))
         body.addView(box, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(8) })
     }
@@ -458,17 +508,17 @@ class MainActivity : Activity() {
     }
     private fun field(container: LinearLayout, key: Int, value: String = "", multiline: Boolean = false): EditText {
         val id=View.generateViewId()
-        container.addView(label(t(key),14f).apply{labelFor=id;setTypeface(null,Typeface.BOLD)})
+        container.addView(fieldLabel(t(key)).apply{labelFor=id})
         return EditText(this).apply {
-            this.id=id;setText(value);setSingleLine(!multiline);textSize=16f
+            this.id=id;setText(value);setSingleLine(!multiline)
             if(multiline){minLines=3;gravity=android.view.Gravity.TOP or android.view.Gravity.START}
-            minimumHeight=dp(48);background=formFieldBackground();setPadding(dp(12),dp(10),dp(12),dp(10))
+            styleInput(this)
             container.addView(this,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(6)})
         }
     }
     private fun spinner(container: LinearLayout, key: Int, names: List<String>, selected: Int): Spinner {
         val id=View.generateViewId()
-        container.addView(label(t(key),14f).apply{labelFor=id;setTypeface(null,Typeface.BOLD)})
+        container.addView(fieldLabel(t(key)).apply{labelFor=id})
         return Spinner(this).apply {
             this.id=id;adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,names)
             setSelection(selected.coerceAtLeast(0));minimumHeight=dp(48)
@@ -529,7 +579,7 @@ class MainActivity : Activity() {
                 d.workerCount?.let { t(25) + ": " + it }.orEmpty(),
                 d.weather
             ).filter { it.isNotBlank() }.joinToString("\n")
-            card(d.date + " · " + projects.find { it.id == d.projectId }?.name.orEmpty(), summary) { diaryDialog(d) }
+            card(d.date + " · " + projects.find { it.id == d.projectId }?.name.orEmpty(), summary,editable=true) { diaryDialog(d) }
             val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             actions.addView(button(t(32) + " (" + photos.count { it.diaryId == d.id } + ")") { photoDialog(d.id) }, LinearLayout.LayoutParams(0,-2,1f))
             actions.addView(button("PDF") { generatePdf(listOf(d)) },LinearLayout.LayoutParams(0,-2,1f))
@@ -948,8 +998,9 @@ class MainActivity : Activity() {
     }
     private fun timeScreen() {
         body.addView(label(t(42),22f))
-        body.addView(button(t(43)) { workerList() })
-        body.addView(button(t(45)) { shiftDialog(null) })
+        body.addView(addEntryButton(t(327)) { workerDialog(null) })
+        if(workers.isNotEmpty())body.addView(editEntryButton(t(43)) { workerList() })
+        body.addView(addEntryButton(t(329)) { shiftDialog(null) })
         body.addView(button(projects.find { it.id==timeProjectId }?.name ?: t(31)) {
             AlertDialog.Builder(this).setTitle(t(1)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()) { _,i ->
                 timeProjectId=projects.getOrNull(i-1)?.id; render()
@@ -974,7 +1025,7 @@ class MainActivity : Activity() {
             val w=workers.find { it.id==s.workerId }?.name.orEmpty()
             val p=projects.find { it.id==s.projectId }?.name.orEmpty()
             val summary=listOf(p,WorkTime.formatTime(s.startMinute)+" – "+WorkTime.formatTime(s.endMinute)+(if(s.overnight) " (+1)" else ""),t(48)+": "+s.breakMinutes,t(50)+": "+WorkTime.formatDuration(requireNotNull(WorkTime.minutes(s)).toLong()),s.notes).filter{it.isNotBlank()}.joinToString("\n")
-            card(s.date+" · "+w,summary) { shiftDialog(s) }
+            card(s.date+" · "+w,summary,editable=true) { shiftDialog(s) }
         }
     }
     private fun exportTime(records: List<WorkShift>, xlsx: Boolean) {
@@ -1015,12 +1066,13 @@ class MainActivity : Activity() {
         dialog.show()
     }
     private fun workerList() {
-        val names=listOf(t(44))+workers.map { it.name+" · "+it.employer }
-        AlertDialog.Builder(this).setTitle(t(43)).setItems(names.toTypedArray()) { _,i -> workerDialog(workers.getOrNull(i-1)) }.setNegativeButton(t(14),null).show()
+        val records=workers.toList()
+        editableDirectory(43,327,records.map{listOf(it.name,it.employer).filter(String::isNotBlank).joinToString(" · ")},
+            {workerDialog(null)},{i->workerDialog(records[i])})
     }
     private fun workerDialog(old: Worker?) {
-        val f=form(); val name=field(f,7,old?.name.orEmpty()); val employer=field(f,53,old?.employer.orEmpty())
-        dialog(44,f) {
+        val f=form(); val name=field(f,330,old?.name.orEmpty()); val employer=field(f,53,old?.employer.orEmpty())
+        dialog(if(old==null)327 else 44,f) {
             val n=name.text.toString().trim(); val e=employer.text.toString().trim()
             if(n.isBlank()) invalid() else {
                 val value=(old ?: Worker(name=n)).copy(name=n,employer=e,modifiedAt=Instant.now().toString())
@@ -1113,7 +1165,7 @@ class MainActivity : Activity() {
                 value.startDate+" – "+value.endDate,statusLabel(value.status)+" · "+value.progress+"%",
                 if(TaskRules.overdue(value,today)) t(74) else "",
                 if(TaskRules.scheduleConflict(value,tasks,taskDependencies)) t(84) else "",value.notes).filter{it.isNotBlank()}.joinToString("\n")
-            card(value.title,summary) { taskDialog(value) }
+            card(value.title,summary,editable=true) { taskDialog(value) }
         }
     }
     private fun statusLabel(status:String):String=t(66+TaskRules.statuses.indexOf(status).coerceAtLeast(0))
@@ -1203,7 +1255,7 @@ class MainActivity : Activity() {
         }
         lines.forEach { line ->
             val a=requireNotNull(EstimateMath.amounts(line,selected.currency))
-            card(line.description,t(89+EstimateMath.categories.indexOf(line.category))+" · "+line.quantity+" "+line.unit+"\n"+amount(a.net)+" + "+t(98)+" "+line.vatPercent+"%") { estimateLineDialog(selected,line) }
+            card(line.description,t(89+EstimateMath.categories.indexOf(line.category))+" · "+line.quantity+" "+line.unit+"\n"+amount(a.net)+" + "+t(98)+" "+line.vatPercent+"%",editable=true) { estimateLineDialog(selected,line) }
             body.addView(button(t(34)) {
                 AlertDialog.Builder(this).setMessage(t(105)).setNegativeButton(t(14),null).setPositiveButton(t(34)){_,_ -> refresh { check(dao.deleteEstimateLine(line.id,selected.id)==1) }}.show()
             })
@@ -1418,7 +1470,7 @@ class MainActivity : Activity() {
         if(selected.isNotEmpty()) body.addView(button("PDF") { exportFinance(project,selected,estimate) })
         selected.forEach { entry ->
             val total=requireNotNull(FinanceMath.money(entry.net,entry.currency))+requireNotNull(FinanceMath.money(entry.vat,entry.currency))
-            card(entry.description,listOf(entry.date,t(129+FinanceMath.directions.indexOf(entry.direction)),entry.counterparty,money(total),entry.reference).filter{it.isNotBlank()}.joinToString("\n")) { financialDialog(project,entry) }
+            card(entry.description,listOf(entry.date,t(129+FinanceMath.directions.indexOf(entry.direction)),entry.counterparty,money(total),entry.reference).filter{it.isNotBlank()}.joinToString("\n"),editable=true) { financialDialog(project,entry) }
             body.addView(button(t(135)+" ("+receipts.count{it.entryId==entry.id}+")") { receiptDialog(entry) })
         }
     }
@@ -1544,7 +1596,7 @@ class MainActivity : Activity() {
             val group=counts.filter{it.category==category}
             val s=SafetyRules.score(group)
             body.addView(label(t(SafetyRules.categoryKey(round.method,category))+": "+s.correct+" / "+s.incorrect+" · "+(s.percent?.toPlainString()?.plus("%") ?: "—")))
-            group.forEach { value -> card(value.zone,t(157)+": "+value.correct+" · "+t(158)+": "+value.incorrect) { safetyCountDialog(round,value) } }
+            group.forEach { value -> card(value.zone,t(157)+": "+value.correct+" · "+t(158)+": "+value.incorrect,editable=true) { safetyCountDialog(round,value) } }
         }
         body.addView(label(t(173)+" ("+findings.count{it.closedDate==null}+")",20f))
         findings.forEach { finding ->
@@ -1575,9 +1627,10 @@ class MainActivity : Activity() {
         val zone=field(f,156,old?.zone.orEmpty())
         val category=spinner(f,109,cats.map{t(SafetyRules.categoryKey(round.method,it))},cats.indexOf(old?.category))
         fun counter(key:Int,initial:Int):EditText {
-            f.addView(label(t(key),14f))
+            val id=View.generateViewId()
+            f.addView(fieldLabel(t(key)).apply{labelFor=id})
             val line=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
-            val value=EditText(this).apply{setText(initial.toString());inputType=android.text.InputType.TYPE_CLASS_NUMBER;setSingleLine(true)}
+            val value=EditText(this).apply{this.id=id;setText(initial.toString());inputType=android.text.InputType.TYPE_CLASS_NUMBER;setSingleLine(true);styleInput(this)}
             line.addView(button("−") { value.setText(((value.text.toString().toIntOrNull() ?: 0)-1).coerceIn(0,1000000).toString()) })
             line.addView(value,LinearLayout.LayoutParams(0,-2,1f))
             line.addView(button("+") { value.setText(((value.text.toString().toLongOrNull() ?: 0L)+1L).coerceIn(0L,1000000L).toString()) })
@@ -1695,8 +1748,9 @@ class MainActivity : Activity() {
         body.addView(label(t(190),22f))
         val selected=purchases.find{it.id==selectedPurchaseId}
         if(selected==null) {
-            body.addView(button(t(191)) { supplierList() })
-            body.addView(button(t(192)) { purchaseDialog(null) })
+            body.addView(addEntryButton(t(328)) { supplierDialog(null) })
+            if(suppliers.isNotEmpty())body.addView(editEntryButton(t(191)) { supplierList() })
+            body.addView(addEntryButton(t(192)) { purchaseDialog(null) })
             body.addView(button(projects.find{it.id==purchaseProjectId}?.name ?: t(31)) {
                 AlertDialog.Builder(this).setTitle(t(1)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()){_,i->purchaseProjectId=projects.getOrNull(i-1)?.id;render()}.show()
             })
@@ -1726,17 +1780,18 @@ class MainActivity : Activity() {
         body.addView(label(t(99)+": "+EstimateMath.money(a.net,selected.currency)))
         body.addView(label(t(101)+": "+EstimateMath.money(a.gross,selected.currency)))
         body.addView(label(t(205),14f))
-        if(PurchaseRules.next(selected,rows).isNotEmpty()) body.addView(button(t(192)){purchaseDialog(selected)})
+        if(PurchaseRules.next(selected,rows).isNotEmpty()) body.addView(editEntryButton(t(192)){purchaseDialog(selected)})
         if(selected.status=="ordered" && PurchaseRules.remaining(selected,rows).signum()>0) body.addView(button(t(193)){deliveryDialog(selected)})
         body.addView(button("PDF"){exportPurchase(selected,rows)})
         rows.forEach { d -> card(d.date+" · "+d.reference,t(197)+": "+d.accepted+" · "+t(198)+": "+d.rejected+"\n"+d.receivedBy+"\n"+d.notes){AlertDialog.Builder(this).setTitle(d.reference).setMessage(d.date+"\n"+d.receivedBy+"\n"+d.notes).setPositiveButton(t(14),null).show()} }
     }
     private fun supplierList() {
-        AlertDialog.Builder(this).setTitle(t(191)).setItems((listOf(t(194))+suppliers.map{it.name}).toTypedArray()){_,i->supplierDialog(suppliers.getOrNull(i-1))}.setNegativeButton(t(14),null).show()
+        val records=suppliers.toList()
+        editableDirectory(191,328,records.map{it.name},{supplierDialog(null)},{i->supplierDialog(records[i])})
     }
     private fun supplierDialog(old:Supplier?) {
         val f=form();val name=field(f,7,old?.name.orEmpty());val contact=field(f,8,old?.contact.orEmpty(),true);val reference=field(f,203,old?.reference.orEmpty())
-        dialog(194,f) {
+        dialog(if(old==null)328 else 194,f) {
             val value=(old ?: Supplier(name="")).copy(name=name.text.toString().trim(),contact=contact.text.toString().trim(),reference=reference.text.toString().trim(),modifiedAt=Instant.now().toString())
             if(value.name.isBlank()) invalid() else {refresh{dao.saveSupplier(value,old!=null)};true}
         }
@@ -2133,7 +2188,7 @@ class MainActivity : Activity() {
         panel.addView(label(t(320),20f).apply{setTypeface(null,Typeface.BOLD)})
         panel.addView(label(t(321)+": "+first.ifBlank{"—"}))
         panel.addView(label(t(322)+": "+last.ifBlank{"—"}))
-        panel.addView(button(t(323)){editPersonalSettings()})
+        panel.addView(editEntryButton(t(323)){editPersonalSettings()})
         body.addView(panel,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
     }
     private fun editPersonalSettings(){
