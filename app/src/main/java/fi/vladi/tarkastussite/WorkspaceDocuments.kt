@@ -26,7 +26,7 @@ internal object WorkspaceDocuments {
     }
     private fun decode(raw:ByteArray,workspace:String,project:String,kind:String,source:String?,id:String):WorkspaceDocument {
         require(raw.size in 1..16384 && SiteTep.validId(id))
-        val r=Json.parseToJsonElement(raw.toString(Charsets.UTF_8)).jsonObject
+        val r=fi.vladi.tarkastussite.tep.StrictJson.objectOf(raw)
         require(r.str("protocol")=="TEP-PDF" && r.str("formatVersion")=="1.0")
         require(r.str("workspaceId")==workspace && r.str("projectId")==project && r.str("documentId")==id && r.str("kind")==kind)
         val app=r.str("sourceApp");require(app in sources && (source==null || app==source))

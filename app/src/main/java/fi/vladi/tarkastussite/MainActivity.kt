@@ -2364,7 +2364,7 @@ class MainActivity : Activity() {
                 val result=runCatching{
                     val records=dao.exportTepRoots(workspace,device,project.id)
                     file.outputStream().use{fi.vladi.tarkastussite.tep.Tep.write(it,workspace,"site","0.1.0",records)}
-                    file.inputStream().use{SiteTep.validateProfile(fi.vladi.tarkastussite.tep.Tep.read(it),workspace)}
+                    file.inputStream().use{SiteTep.validateProfile(SiteTep.read(it),workspace)}
                 }
                 runOnUiThread{
                     busy=false
@@ -2378,7 +2378,7 @@ class MainActivity : Activity() {
         val workspace=prefs.getString("tep_workspace",null) ?: return
         busy=true;worker.execute{
             val result=runCatching{
-                val pack=requireNotNull(contentResolver.openInputStream(uri)).use{fi.vladi.tarkastussite.tep.Tep.read(it)}
+                val pack=requireNotNull(contentResolver.openInputStream(uri)).use{SiteTep.read(it)}
                 SiteTep.validateProfile(pack,workspace);pack
             }
             runOnUiThread{

@@ -12,7 +12,7 @@ internal object WorkspaceProtocol {
     const val PACKAGE_LIMIT=16*1024*1024
     data class Folders(val packages:String,val commits:String)
     data class Commit(val packageId:String,val bytes:Int,val sha256:String,val createdAt:String)
-    private fun parse(bytes:ByteArray)=Json.parseToJsonElement(bytes.toString(Charsets.UTF_8)).jsonObject
+    private fun parse(bytes:ByteArray)=fi.vladi.tarkastussite.tep.StrictJson.objectOf(bytes)
     private fun JsonObject.str(k:String)=getValue(k).jsonPrimitive.let{require(it.isString);it.content}
     private fun JsonObject.bytes()=toString().toByteArray(Charsets.UTF_8)
     private fun marker(id:String)=buildJsonObject {
@@ -27,6 +27,7 @@ internal object WorkspaceProtocol {
         }
         val m=parse(t.read(t.root,MARKER,META_LIMIT))
         require(m.str("protocol")=="TEP" && m.str("formatVersion")=="1.0" && m.str("workspaceId")==id)
+        Instant.parse(m.str("createdAt"))
         val exchange=t.directory(t.root,"_TEP")
         return Folders(t.directory(exchange,"Packages"),t.directory(exchange,"Commits"))
     }
@@ -43,7 +44,7 @@ internal object WorkspaceProtocol {
     }
     fun publish(t:WorkspaceTransport,id:String,bytes:ByteArray):Commit {
         require(bytes.size in 1..PACKAGE_LIMIT)
-        val pack=Tep.read(ByteArrayInputStream(bytes));SiteTep.validateProfile(pack,id)
+        val pack=SiteTep.read(ByteArrayInputStream(bytes));SiteTep.validateProfile(pack,id)
         val key=pack.manifest.str("packageId");require(SiteTep.validId(key))
         val f=check(t,id)
         val zipName=key+".zip";val commitName=key+".json"
@@ -57,7 +58,8 @@ internal object WorkspaceProtocol {
             put("path","_TEP/Packages/"+zipName);put("bytes",bytes.size);put("sha256",hash);put("createdAt",Instant.now().toString())
         }.bytes()
         t.create(f.commits,commitName,"application/json",c)
-        return commit(t,f,id,commitName)
+        require(t.read(f.commits,commitName,META_LIMIT).contentEquals(c))
+        return commit(t,f,id,commitName).also{require(it.bytes==bytes.size && it.sha256==hash)}
     }
     fun list(t:WorkspaceTransport,id:String):List<Commit> {
         val f=check(t,id);val names=t.names(f.packages).toSet()
@@ -69,7 +71,7 @@ internal object WorkspaceProtocol {
         val f=check(t,id);require(commit(t,f,id,selected.packageId+".json")==selected)
         val bytes=t.read(f.packages,selected.packageId+".zip",PACKAGE_LIMIT)
         require(bytes.size==selected.bytes && Tep.sha256(bytes)==selected.sha256)
-        val pack=Tep.read(ByteArrayInputStream(bytes))
+        val pack=SiteTep.read(ByteArrayInputStream(bytes))
         require(pack.manifest.str("packageId")==selected.packageId)
         SiteTep.validateProfile(pack,id)
         return pack

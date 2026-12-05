@@ -10,7 +10,7 @@ internal object TepHistory {
     }
     fun parse(raw:ByteArray,workspace:String):Revision {
         require(raw.size in 1..65536)
-        val r=Tep.record(Json.parseToJsonElement(raw.toString(Charsets.UTF_8)).jsonObject,workspace)
+        val r=Tep.record(fi.vladi.tarkastussite.tep.StrictJson.objectOf(raw),workspace)
         fun str(k:String)=r.getValue(k).jsonPrimitive.content
         return Revision(str("revisionId"),str("entityId"),str("entityType"),r.getValue("revision").jsonPrimitive.long,r.getValue("parents").jsonArray.map{it.jsonPrimitive.content},str("createdAt"),raw)
     }

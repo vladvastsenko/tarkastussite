@@ -26,14 +26,23 @@ internal object SiteTep {
         put("createdAt",created);put("modifiedAt",modified);put("revision",1)
         put("revisionId",UUID.randomUUID().toString());put("parents",buildJsonArray{});put("status","active");put("payload",payload)
     }
+    // Common records only: avoid materializing large unknown attachments on phones.
+    private const val RAW_BUDGET=8L*1024*1024
+    private val limits=Tep.Limits(totalBytes=RAW_BUDGET,entryBytes=65536,manifestBytes=256*1024,entries=501,
+        compressedBytes=16L*1024*1024,recordsOnly=true)
+    fun read(input:java.io.InputStream)=Tep.read(input,limits)
     fun validateProfile(pack:Tep.Package,workspace:String) {
         require(validId(workspace) && pack.manifest.str("workspaceId")==workspace)
         require(pack.records.isNotEmpty() && pack.records.size<=500 && pack.records.size==pack.manifest.getValue("entries").jsonArray.size)
+        require(pack.recordBytes.size==pack.records.size && pack.recordBytes.values.sumOf{it.size.toLong()}<=RAW_BUDGET)
+        require(pack.records.map{it.str("revisionId")}.toSet()==pack.recordBytes.keys)
+        require(pack.recordBytes.values.all{it.size in 1..65536})
         for(r in pack.records) {
             require(r.str("schemaVersion")=="1.0" && r.str("entityType") in listOf("client","project") && r.str("status")=="active")
             require(r.getValue("revision").jsonPrimitive.long in 1L..500L && r.getValue("parents").jsonArray.size<=1)
             require(validId(r.str("entityId")) && validId(r.str("revisionId")))
-            require(pack.recordBytes.getValue(r.str("revisionId")).size<=65536)
+            val raw=pack.recordBytes.getValue(r.str("revisionId"))
+            require(fi.vladi.tarkastussite.tep.StrictJson.objectOf(raw)==r)
             if(r.str("entityType")=="client") require(r["projectId"]==null || r["projectId"]==JsonNull)
             else require(r.str("projectId")==r.str("entityId"))
             if(r.str("entityType")=="client")decodeClient(r) else decodeProject(r)
@@ -145,7 +154,7 @@ internal object SiteTep {
             return previous.map{it.raw}+listOf(raw)
         }
         val records=revisions("client",c.id,c.createdAt,c.modifiedAt,clientPayload(c))+revisions("project",p.id,p.createdAt,p.modifiedAt,projectPayload(p))
-        require(records.size<=500)
+        require(records.size<=500 && records.sumOf{it.size.toLong()}<=RAW_BUDGET-256*1024)
         return records
     }
 }
