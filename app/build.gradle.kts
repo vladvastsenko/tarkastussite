@@ -21,6 +21,7 @@ kapt { arguments { arg("room.schemaLocation", "$projectDir/schemas") } }
 dependencies {
     implementation(project(":tep-core"))
     implementation("androidx.room:room-runtime:2.7.2")
+    implementation("com.google.mlkit:text-recognition:16.0.1")
     kapt("androidx.room:room-compiler:2.7.2")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")

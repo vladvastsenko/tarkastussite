@@ -54,6 +54,8 @@ class MainActivity : Activity() {
     private var financeCurrency = "EUR"
     private var financeEstimateId: String? = null
     private var pendingReceiptId: String? = null
+    private var pendingScanProjectId: String? = null
+    private var pendingScanCurrency: String? = null
     private var ready = false
     private var busy = false
     private var savingDialog: AlertDialog? = null
@@ -84,6 +86,8 @@ class MainActivity : Activity() {
         financeCurrency=state?.getString("financeCurrency") ?: "EUR"
         financeEstimateId=state?.getString("financeEstimateId")
         pendingReceiptId=state?.getString("pendingReceiptId")
+        pendingScanProjectId=state?.getString("pendingScanProjectId")
+        pendingScanCurrency=state?.getString("pendingScanCurrency")
         dao = SiteDatabase.get(this).dao()
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(241,245,243)) }
         root.setOnApplyWindowInsetsListener { view, insets ->
@@ -96,7 +100,7 @@ class MainActivity : Activity() {
         render()
         refresh()
     }
-    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); super.onSaveInstanceState(outState) }
+    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); super.onSaveInstanceState(outState) }
     override fun onDestroy() { worker.shutdown(); super.onDestroy() }
     private fun refresh(write: (() -> Unit)? = null) {
         if (busy) return
@@ -309,6 +313,12 @@ class MainActivity : Activity() {
             if(resultCode==RESULT_OK && id!=null && uri!=null) refresh {
                 dao.addReceipt(ReceiptImage(entryId=id,jpeg=DiaryPhotoCodec.read(contentResolver,uri)))
             }
+        }
+        if(requestCode==104) {
+            val projectId=pendingScanProjectId; val currency=pendingScanCurrency
+            pendingScanProjectId=null; pendingScanCurrency=null
+            val uri=data?.data
+            if(resultCode==RESULT_OK && projectId!=null && currency!=null && uri!=null) scanReceipt(projectId,currency,uri)
         }
         if(requestCode==102) {
             val name=pendingPdf; pendingPdf=null
@@ -859,6 +869,11 @@ class MainActivity : Activity() {
         }
         body.addView(label(t(141),14f))
         body.addView(button(t(134)) { financialDialog(project,null) })
+        body.addView(button(t(144)) {
+            pendingScanProjectId=project.id; pendingScanCurrency=financeCurrency
+            try { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply { type="image/*"; addCategory(Intent.CATEGORY_OPENABLE) },104) }
+            catch(e:Exception) { pendingScanProjectId=null; pendingScanCurrency=null; Toast.makeText(this,t(18),Toast.LENGTH_LONG).show() }
+        })
         if(selected.isNotEmpty()) body.addView(button("PDF") { exportFinance(project,selected,estimate) })
         selected.forEach { entry ->
             val total=java.math.BigDecimal(entry.net)+java.math.BigDecimal(entry.vat)
@@ -866,26 +881,59 @@ class MainActivity : Activity() {
             body.addView(button(t(135)+" ("+receipts.count{it.entryId==entry.id}+")") { receiptDialog(entry) })
         }
     }
-    private fun financialDialog(project:Project,old:FinancialEntry?) {
+    private fun scanReceipt(projectId:String,currency:String,uri:Uri) {
+        busy=true
+        worker.execute {
+            val loaded=runCatching { DiaryPhotoCodec.read(contentResolver,uri) }
+            val bytes=loaded.getOrNull()
+            val recognized=bytes?.let { runCatching { ReceiptOcr.read(it) }.getOrNull() }
+            val proposal=recognized?.let { ReceiptParser.parse(it) }
+            runOnUiThread {
+                busy=false
+                if(isDestroyed || isFinishing) return@runOnUiThread
+                val project=projects.find{it.id==projectId}
+                if(project==null || bytes==null) { Toast.makeText(this,t(18),Toast.LENGTH_LONG).show(); return@runOnUiThread }
+                if(recognized.isNullOrBlank()) Toast.makeText(this,t(147),Toast.LENGTH_LONG).show()
+                financialDialog(project,null,bytes,proposal,recognized,currency)
+            }
+        }
+    }
+    private fun financialDialog(project:Project,old:FinancialEntry?,scan:ByteArray?=null,proposal:ReceiptParser.Suggestion?=null,recognized:String?=null,scanCurrency:String?=null) {
         val f=form()
+        val currency=old?.currency ?: scanCurrency ?: financeCurrency
+        if(scan!=null) {
+            f.addView(label(t(145),16f))
+            f.addView(label(t(106)+": "+currency))
+            proposal?.gross?.let { f.addView(label(t(101)+": "+it+" "+(proposal.currency ?: ""))) }
+            proposal?.currency?.takeIf{it!=currency}?.let { f.addView(label(t(148)+": "+it+" / "+currency)) }
+            if(!recognized.isNullOrBlank()) f.addView(button(t(146)) {
+                val text=TextView(this).apply { setText(recognized); setTextIsSelectable(true); setPadding(dp(16),dp(8),dp(16),dp(8)) }
+                AlertDialog.Builder(this).setTitle(t(146)).setView(ScrollView(this).apply { addView(text) }).setPositiveButton(t(14),null).show()
+            })
+        }
+        val usable=proposal?.takeIf { it.currency==currency }
         val direction=spinner(f,65,FinanceMath.directions.indices.map{t(129+it)},FinanceMath.directions.indexOf(old?.direction ?: "expense"))
+        if(scan!=null) direction.isEnabled=false
         val category=spinner(f,109,EstimateMath.categories.indices.map{t(89+it)},EstimateMath.categories.indexOf(old?.category ?: "other"))
         val description=field(f,7,old?.description.orEmpty())
-        val date=field(f,12,old?.date ?: LocalDate.now().toString())
+        val date=field(f,12,old?.date ?: if(scan!=null) proposal?.date.orEmpty() else LocalDate.now().toString())
         val party=field(f,142,old?.counterparty.orEmpty())
         val reference=field(f,143,old?.reference.orEmpty())
-        val net=field(f,99,old?.net.orEmpty())
-        val vat=field(f,100,old?.vat.orEmpty())
+        val net=field(f,99,old?.net ?: usable?.net.orEmpty())
+        val vat=field(f,100,old?.vat ?: usable?.vat.orEmpty())
+        val confirmed=if(scan!=null) CheckBox(this).apply { text=t(149); f.addView(this) } else null
         dialog(134,f) {
             val n=EstimateMath.decimal(net.text.toString())?.toPlainString()
             val tax=EstimateMath.decimal(vat.text.toString())?.toPlainString()
-            if(n==null || tax==null) invalid()
+            if(n==null || tax==null || confirmed?.isChecked==false) invalid()
             else {
                 val d=direction.selectedItemPosition; val c=category.selectedItemPosition
                 val name=description.text.toString().trim(); val day=date.text.toString().trim()
-                val value=(old ?: FinancialEntry(projectId=project.id,direction=FinanceMath.directions[d],category=EstimateMath.categories[c],date=day,description=name,counterparty="",reference="",currency=financeCurrency,net=n,vat=tax)).copy(
+                val value=(old ?: FinancialEntry(projectId=project.id,direction=FinanceMath.directions[d],category=EstimateMath.categories[c],date=day,description=name,counterparty="",reference="",currency=currency,net=n,vat=tax)).copy(
                     direction=FinanceMath.directions[d],category=EstimateMath.categories[c],date=day,description=name,counterparty=party.text.toString().trim(),reference=reference.text.toString().trim(),net=n,vat=tax,modifiedAt=Instant.now().toString())
-                if(!FinanceMath.valid(value)) invalid() else { refresh { dao.saveFinancial(value,old!=null) }; true }
+                if(!FinanceMath.valid(value)) invalid() else {
+                    refresh { if(scan!=null) dao.saveScannedExpense(value,scan) else dao.saveFinancial(value,old!=null) }; true
+                }
             }
         }
     }

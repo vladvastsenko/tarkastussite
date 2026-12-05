@@ -103,6 +103,11 @@ interface SiteDao {
         if(existing) { require(old?.projectId==value.projectId && old.currency==value.currency); check(updateFinancial(value)==1) }
         else insertFinancial(value)
     }
+    @Transaction fun saveScannedExpense(value: FinancialEntry, image: ByteArray) {
+        require(value.direction=="expense")
+        saveFinancial(value,false)
+        addReceipt(ReceiptImage(entryId=value.id,jpeg=image))
+    }
     @Transaction fun addReceipt(value: ReceiptImage) {
         require(value.jpeg.isNotEmpty() && value.jpeg.size<=350000 && receipts().count{it.entryId==value.entryId}<20)
         insertReceipt(value)
