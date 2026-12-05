@@ -48,6 +48,12 @@ class MainActivity : Activity() {
     private var selectedEstimateId: String? = null
     private var changes = emptyList<ChangeOrder>()
     private var changeEstimateId: String? = null
+    private var financialEntries = emptyList<FinancialEntry>()
+    private var receipts = emptyList<ReceiptInfo>()
+    private var financeProjectId: String? = null
+    private var financeCurrency = "EUR"
+    private var financeEstimateId: String? = null
+    private var pendingReceiptId: String? = null
     private var ready = false
     private var busy = false
     private var savingDialog: AlertDialog? = null
@@ -74,6 +80,10 @@ class MainActivity : Activity() {
         taskStatus = state?.getString("taskStatus")
         selectedEstimateId=state?.getString("selectedEstimateId")
         changeEstimateId=state?.getString("changeEstimateId")
+        financeProjectId=state?.getString("financeProjectId")
+        financeCurrency=state?.getString("financeCurrency") ?: "EUR"
+        financeEstimateId=state?.getString("financeEstimateId")
+        pendingReceiptId=state?.getString("pendingReceiptId")
         dao = SiteDatabase.get(this).dao()
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(241,245,243)) }
         root.setOnApplyWindowInsetsListener { view, insets ->
@@ -86,19 +96,19 @@ class MainActivity : Activity() {
         render()
         refresh()
     }
-    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); super.onSaveInstanceState(outState) }
+    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); super.onSaveInstanceState(outState) }
     override fun onDestroy() { worker.shutdown(); super.onDestroy() }
     private fun refresh(write: (() -> Unit)? = null) {
         if (busy) return
         busy = true
         worker.execute {
-            val result = runCatching { write?.invoke(); Triple(Triple(dao.clients(), dao.projects(), dao.diary()), dao.photos(), Triple(dao.workers(), dao.shifts(), Triple(dao.tasks(),dao.dependencies(),Triple(dao.estimates(),dao.estimateLines(),dao.changes())))) }
+            val result = runCatching { write?.invoke(); Triple(Triple(dao.clients(), dao.projects(), dao.diary()), dao.photos(), Triple(dao.workers(), dao.shifts(), Triple(dao.tasks(),dao.dependencies(),Triple(dao.estimates(),dao.estimateLines(),Triple(dao.changes(),dao.financialEntries(),dao.receipts()))))) }
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 busy = false
                 result.onSuccess { (records,images,time) ->
                     val (c,p,d)=records
-                    clients=c; projects=p; diary=d; photos=images; workers=time.first; shifts=time.second; tasks=time.third.first; taskDependencies=time.third.second; estimates=time.third.third.first; estimateLines=time.third.third.second; changes=time.third.third.third; ready=true
+                    clients=c; projects=p; diary=d; photos=images; workers=time.first; shifts=time.second; tasks=time.third.first; taskDependencies=time.third.second; estimates=time.third.third.first; estimateLines=time.third.third.second; changes=time.third.third.third.first; financialEntries=time.third.third.third.second; receipts=time.third.third.third.third; ready=true
                     savingDialog?.dismiss()
                 }.onFailure {
                     savingDialog?.let { dialog ->
@@ -118,7 +128,7 @@ class MainActivity : Activity() {
         root.removeAllViews()
         root.addView(label("Tarkastus Site", 26f).apply { setTypeface(null, Typeface.BOLD) })
         val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val sections=listOf(0 to 0,1 to 1,2 to 2,4 to 42,5 to 63,6 to 86,7 to 110,3 to 3)
+        val sections=listOf(0 to 0,1 to 1,2 to 2,4 to 42,5 to 63,6 to 86,7 to 110,8 to 128,3 to 3)
         val navScroll=HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled=false }
         sections.forEach { (id,key) -> nav.addView(button(t(key)) { screen=id; render() }) }
         navScroll.addView(nav)
@@ -137,6 +147,7 @@ class MainActivity : Activity() {
             5 -> taskScreen()
             6 -> estimateScreen()
             7 -> changeScreen()
+            8 -> financeScreen()
         }
     }
     private fun card(title: String, subtitle: String, action: () -> Unit) {
@@ -292,10 +303,17 @@ class MainActivity : Activity() {
                 dao.insertPhoto(DiaryPhoto(diaryId=id,jpeg=DiaryPhotoCodec.read(contentResolver,uri)))
             }
         }
+        if(requestCode==103) {
+            val id=pendingReceiptId; pendingReceiptId=null
+            val uri=data?.data
+            if(resultCode==RESULT_OK && id!=null && uri!=null) refresh {
+                dao.addReceipt(ReceiptImage(entryId=id,jpeg=DiaryPhotoCodec.read(contentResolver,uri)))
+            }
+        }
         if(requestCode==102) {
             val name=pendingPdf; pendingPdf=null
             val uri=data?.data
-            if(name!=null && name.matches(Regex("(diary|time|estimate|offer|change)-[a-f0-9-]+[.](pdf|xlsx)"))) {
+            if(name!=null && name.matches(Regex("(diary|time|estimate|offer|change|finance)-[a-f0-9-]+[.](pdf|xlsx)"))) {
                 val file=File(cacheDir,name)
                 if(resultCode==RESULT_OK && uri!=null) {
                     busy=true
@@ -796,6 +814,118 @@ class MainActivity : Activity() {
         busy=true
         worker.execute {
             val result=runCatching { EstimatePdf.write(file,ChangeDocument.create(estimate,value,project,client,lang)) }
+            runOnUiThread {
+                busy=false
+                if(isDestroyed || isFinishing) { file.delete(); return@runOnUiThread }
+                if(result.isSuccess) previewPdf(file) else { file.delete(); Toast.makeText(this,t(18),Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+    private fun financeScreen() {
+        body.addView(label(t(128),22f))
+        val project=projects.find{it.id==financeProjectId}
+        body.addView(button(project?.name ?: t(1)) {
+            AlertDialog.Builder(this).setTitle(t(1)).setItems(projects.map{it.name+" · "+it.street}.toTypedArray()){_,i->
+                financeProjectId=projects[i].id; financeEstimateId=null; render()
+            }.show()
+        })
+        if(project==null) { body.addView(label(t(16))); return }
+        body.addView(button(financeCurrency) {
+            AlertDialog.Builder(this).setTitle(t(106)).setItems(EstimateMath.currencies.toTypedArray()){_,i->
+                financeCurrency=EstimateMath.currencies[i]; financeEstimateId=null; render()
+            }.show()
+        })
+        val eligible=estimates.filter{it.projectId==project.id && it.currency==financeCurrency}
+        val estimate=eligible.find{it.id==financeEstimateId}
+        body.addView(button(estimate?.title ?: t(137)) {
+            AlertDialog.Builder(this).setTitle(t(137)).setItems((listOf(t(138))+eligible.map{it.title+" · "+it.date}).toTypedArray()){_,i->
+                financeEstimateId=eligible.getOrNull(i-1)?.id; render()
+            }.show()
+        })
+        val selected=FinanceMath.select(financialEntries,project.id,financeCurrency)
+        val balance=FinanceMath.balance(selected,project.id,financeCurrency)
+        fun money(v:java.math.BigDecimal)=EstimateMath.money(v,financeCurrency)
+        body.addView(label(t(129)+": "+money(balance.income.net)))
+        body.addView(label(t(130)+": "+money(balance.expense.net)))
+        body.addView(label(t(131)+": "+money(balance.net),22f))
+        body.addView(label(t(132)+": "+money(balance.gross)))
+        body.addView(label(t(133)+": "+(balance.margin?.toPlainString()?.plus("%") ?: "—")))
+        if(estimate!=null) {
+            val plan=EstimateMath.total(estimateLines.filter{it.estimateId==estimate.id},financeCurrency)
+            val approved=ChangeRules.total(changes,estimate.id,financeCurrency,"approved")
+            body.addView(label(t(139)+": "+money(plan.cost)))
+            body.addView(label(t(140)+": "+money(plan.cost-balance.expense.net)))
+            body.addView(label(t(126)+": "+money(plan.gross+approved.gross)))
+        }
+        body.addView(label(t(141),14f))
+        body.addView(button(t(134)) { financialDialog(project,null) })
+        if(selected.isNotEmpty()) body.addView(button("PDF") { exportFinance(project,selected,estimate) })
+        selected.forEach { entry ->
+            val total=java.math.BigDecimal(entry.net)+java.math.BigDecimal(entry.vat)
+            card(entry.description,listOf(entry.date,t(129+FinanceMath.directions.indexOf(entry.direction)),entry.counterparty,money(total),entry.reference).filter{it.isNotBlank()}.joinToString("\n")) { financialDialog(project,entry) }
+            body.addView(button(t(135)+" ("+receipts.count{it.entryId==entry.id}+")") { receiptDialog(entry) })
+        }
+    }
+    private fun financialDialog(project:Project,old:FinancialEntry?) {
+        val f=form()
+        val direction=spinner(f,65,FinanceMath.directions.indices.map{t(129+it)},FinanceMath.directions.indexOf(old?.direction ?: "expense"))
+        val category=spinner(f,109,EstimateMath.categories.indices.map{t(89+it)},EstimateMath.categories.indexOf(old?.category ?: "other"))
+        val description=field(f,7,old?.description.orEmpty())
+        val date=field(f,12,old?.date ?: LocalDate.now().toString())
+        val party=field(f,142,old?.counterparty.orEmpty())
+        val reference=field(f,143,old?.reference.orEmpty())
+        val net=field(f,99,old?.net.orEmpty())
+        val vat=field(f,100,old?.vat.orEmpty())
+        dialog(134,f) {
+            val n=EstimateMath.decimal(net.text.toString())?.toPlainString()
+            val tax=EstimateMath.decimal(vat.text.toString())?.toPlainString()
+            if(n==null || tax==null) invalid()
+            else {
+                val d=direction.selectedItemPosition; val c=category.selectedItemPosition
+                val name=description.text.toString().trim(); val day=date.text.toString().trim()
+                val value=(old ?: FinancialEntry(projectId=project.id,direction=FinanceMath.directions[d],category=EstimateMath.categories[c],date=day,description=name,counterparty="",reference="",currency=financeCurrency,net=n,vat=tax)).copy(
+                    direction=FinanceMath.directions[d],category=EstimateMath.categories[c],date=day,description=name,counterparty=party.text.toString().trim(),reference=reference.text.toString().trim(),net=n,vat=tax,modifiedAt=Instant.now().toString())
+                if(!FinanceMath.valid(value)) invalid() else { refresh { dao.saveFinancial(value,old!=null) }; true }
+            }
+        }
+    }
+    private fun receiptDialog(entry:FinancialEntry) {
+        val existing=receipts.filter{it.entryId==entry.id}
+        val options=listOf(t(136))+existing.mapIndexed{i,_->t(135)+" "+(i+1)}
+        AlertDialog.Builder(this).setTitle(t(135)).setItems(options.toTypedArray()){_,i->
+            if(i==0) {
+                if(existing.size>=20) { Toast.makeText(this,t(18),Toast.LENGTH_LONG).show(); return@setItems }
+                pendingReceiptId=entry.id
+                try { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="image/*";addCategory(Intent.CATEGORY_OPENABLE)},103) }
+                catch(e:Exception) { pendingReceiptId=null; Toast.makeText(this,t(18),Toast.LENGTH_LONG).show() }
+            } else showReceipt(existing[i-1])
+        }.setNegativeButton(t(14),null).show()
+    }
+    private fun showReceipt(info:ReceiptInfo) {
+        busy=true
+        worker.execute {
+            val result=runCatching { val bytes=requireNotNull(dao.receiptBytes(info.id)); requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size)) }
+            runOnUiThread {
+                busy=false
+                if(isDestroyed || isFinishing) { result.getOrNull()?.recycle(); return@runOnUiThread }
+                result.onSuccess { bitmap ->
+                    val img=ImageView(this).apply{setImageBitmap(bitmap);adjustViewBounds=true;contentDescription=t(135)}
+                    val dlg=AlertDialog.Builder(this).setTitle(t(135)).setView(img).setNegativeButton(t(14),null).setNeutralButton(t(34)){_,_->
+                        AlertDialog.Builder(this).setMessage(t(35)).setNegativeButton(t(14),null).setPositiveButton(t(34)){_,_->refresh{check(dao.deleteReceipt(info.id,info.entryId)==1)}}.show()
+                    }.create()
+                    dlg.setOnDismissListener{img.setImageDrawable(null);bitmap.recycle()}; dlg.show()
+                }.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+            }
+        }
+    }
+    private fun exportFinance(project:Project,selected:List<FinancialEntry>,estimate:Estimate?) {
+        val lang=prefs.getString("document_language","en") ?: "en"
+        val currency=financeCurrency
+        val lines=estimateLines.toList(); val orders=changes.toList()
+        val file=File(cacheDir,"finance-"+java.util.UUID.randomUUID()+".pdf")
+        busy=true
+        worker.execute {
+            val result=runCatching { EstimatePdf.write(file,FinanceDocument.create(project,currency,selected,estimate,lines,orders,lang)) }
             runOnUiThread {
                 busy=false
                 if(isDestroyed || isFinishing) { file.delete(); return@runOnUiThread }

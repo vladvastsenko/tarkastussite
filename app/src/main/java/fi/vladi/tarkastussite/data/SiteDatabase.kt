@@ -78,8 +78,35 @@ data class ChangeOrder(@PrimaryKey val id: String = newId(), val estimateId: Str
     val status: String = "draft", val decisionDate: String? = null, val decidedBy: String = "", val decisionReference: String = "",
     val createdAt: String = now(), val modifiedAt: String = createdAt)
 
+@Entity(tableName = "financial_entries", foreignKeys = [ForeignKey(entity = Project::class, parentColumns = ["id"], childColumns = ["projectId"], onDelete = ForeignKey.RESTRICT)], indices = [Index("projectId")])
+data class FinancialEntry(@PrimaryKey val id: String = newId(), val projectId: String, val direction: String,
+    val category: String, val date: String, val description: String, val counterparty: String, val reference: String,
+    val currency: String, val net: String, val vat: String, val createdAt: String = now(), val modifiedAt: String = createdAt)
+
+@Entity(tableName = "receipt_images", foreignKeys = [ForeignKey(entity = FinancialEntry::class, parentColumns = ["id"], childColumns = ["entryId"], onDelete = ForeignKey.RESTRICT)], indices = [Index("entryId")])
+data class ReceiptImage(@PrimaryKey val id: String = newId(), val entryId: String, val jpeg: ByteArray, val createdAt: String = now())
+data class ReceiptInfo(val id: String, val entryId: String, val createdAt: String)
+
 @Dao
 interface SiteDao {
+    @Query("SELECT * FROM financial_entries ORDER BY date DESC, createdAt DESC, id") fun financialEntries(): List<FinancialEntry>
+    @Insert(onConflict = OnConflictStrategy.ABORT) fun insertFinancial(value: FinancialEntry)
+    @Update fun updateFinancial(value: FinancialEntry): Int
+    @Query("SELECT id, entryId, createdAt FROM receipt_images ORDER BY createdAt, id") fun receipts(): List<ReceiptInfo>
+    @Query("SELECT jpeg FROM receipt_images WHERE id = :id") fun receiptBytes(id: String): ByteArray?
+    @Insert(onConflict = OnConflictStrategy.ABORT) fun insertReceipt(value: ReceiptImage)
+    @Query("DELETE FROM receipt_images WHERE id = :id AND entryId = :entryId") fun deleteReceipt(id: String, entryId: String): Int
+    @Transaction fun saveFinancial(value: FinancialEntry, existing: Boolean) {
+        require(fi.vladi.tarkastussite.FinanceMath.valid(value))
+        val old=financialEntries().find{it.id==value.id}
+        require(existing==(old!=null))
+        if(existing) { require(old?.projectId==value.projectId && old.currency==value.currency); check(updateFinancial(value)==1) }
+        else insertFinancial(value)
+    }
+    @Transaction fun addReceipt(value: ReceiptImage) {
+        require(value.jpeg.isNotEmpty() && value.jpeg.size<=350000 && receipts().count{it.entryId==value.entryId}<20)
+        insertReceipt(value)
+    }
     @Query("SELECT * FROM change_orders ORDER BY date DESC, createdAt DESC, id") fun changes(): List<ChangeOrder>
     @Insert(onConflict = OnConflictStrategy.ABORT) fun insertChange(value: ChangeOrder)
     @Update fun updateChange(value: ChangeOrder): Int
@@ -152,7 +179,7 @@ interface SiteDao {
     @Update fun updateProject(value: Project): Int
     @Update fun updateDiary(value: DiaryEntry): Int
 }
-@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class, Worker::class, WorkShift::class, SiteTask::class, TaskDependency::class, Estimate::class, EstimateLine::class, ChangeOrder::class], version = 8, exportSchema = true)
+@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class, Worker::class, WorkShift::class, SiteTask::class, TaskDependency::class, Estimate::class, EstimateLine::class, ChangeOrder::class, FinancialEntry::class, ReceiptImage::class], version = 9, exportSchema = true)
 abstract class SiteDatabase : RoomDatabase() {
     abstract fun dao(): SiteDao
     companion object {
@@ -210,9 +237,17 @@ abstract class SiteDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_change_orders_estimateId ON change_orders(estimateId)")
             }
         }
+        internal val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS financial_entries (id TEXT NOT NULL PRIMARY KEY, projectId TEXT NOT NULL, direction TEXT NOT NULL, category TEXT NOT NULL, date TEXT NOT NULL, description TEXT NOT NULL, counterparty TEXT NOT NULL, reference TEXT NOT NULL, currency TEXT NOT NULL, net TEXT NOT NULL, vat TEXT NOT NULL, createdAt TEXT NOT NULL, modifiedAt TEXT NOT NULL, FOREIGN KEY(projectId) REFERENCES projects(id) ON UPDATE NO ACTION ON DELETE RESTRICT)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_financial_entries_projectId ON financial_entries(projectId)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS receipt_images (id TEXT NOT NULL PRIMARY KEY, entryId TEXT NOT NULL, jpeg BLOB NOT NULL, createdAt TEXT NOT NULL, FOREIGN KEY(entryId) REFERENCES financial_entries(id) ON UPDATE NO ACTION ON DELETE RESTRICT)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_receipt_images_entryId ON receipt_images(entryId)")
+            }
+        }
         @Volatile private var instance: SiteDatabase? = null
         fun get(context: Context): SiteDatabase = instance ?: synchronized(this) {
-            instance ?: Room.databaseBuilder(context.applicationContext, SiteDatabase::class.java, "site.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8).build().also { instance = it }
+            instance ?: Room.databaseBuilder(context.applicationContext, SiteDatabase::class.java, "site.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).build().also { instance = it }
         }
     }
 }
