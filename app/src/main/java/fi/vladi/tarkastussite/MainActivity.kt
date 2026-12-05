@@ -82,6 +82,9 @@ class MainActivity : Activity() {
     private var warrantyProjectId:String?=null
     private var pendingWarrantyEvent:String?=null
     private var pendingWarrantyPhase:String?=null
+    private var bundleProjectId:String?=null
+    private var bundleInternal=false
+    private var bundleSelection=linkedSetOf<String>()
     private var ready = false
     private var busy = false
     private var savingDialog: AlertDialog? = null
@@ -124,6 +127,9 @@ class MainActivity : Activity() {
         selectedPurchaseId=state?.getString("selectedPurchaseId")
         selectedHandoverId=state?.getString("selectedHandoverId")
         handoverProjectId=state?.getString("handoverProjectId")
+        bundleProjectId=state?.getString("bundleProjectId")
+        bundleInternal=state?.getBoolean("bundleInternal") ?: false
+        bundleSelection.addAll(state?.getStringArrayList("bundleSelection").orEmpty())
         selectedWarrantyId=state?.getString("selectedWarrantyId")
         warrantyProjectId=state?.getString("warrantyProjectId")
         pendingWarrantyEvent=state?.getString("pendingWarrantyEvent")
@@ -140,7 +146,7 @@ class MainActivity : Activity() {
         render()
         refresh()
     }
-    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("welcomeSkip",welcomeSkip); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); outState.putString("selectedHandoverId",selectedHandoverId); outState.putString("handoverProjectId",handoverProjectId); outState.putString("selectedWarrantyId",selectedWarrantyId); outState.putString("warrantyProjectId",warrantyProjectId); outState.putString("pendingWarrantyEvent",pendingWarrantyEvent); outState.putString("pendingWarrantyPhase",pendingWarrantyPhase); super.onSaveInstanceState(outState) }
+    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("welcomeSkip",welcomeSkip); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); outState.putString("selectedHandoverId",selectedHandoverId); outState.putString("handoverProjectId",handoverProjectId); outState.putString("selectedWarrantyId",selectedWarrantyId); outState.putString("warrantyProjectId",warrantyProjectId); outState.putString("pendingWarrantyEvent",pendingWarrantyEvent); outState.putString("pendingWarrantyPhase",pendingWarrantyPhase); outState.putString("bundleProjectId",bundleProjectId);outState.putBoolean("bundleInternal",bundleInternal);outState.putStringArrayList("bundleSelection",ArrayList(bundleSelection)); super.onSaveInstanceState(outState) }
     override fun onDestroy() { worker.shutdown(); super.onDestroy() }
     private fun refresh(write: (() -> Unit)? = null) {
         if (busy) return
@@ -200,7 +206,7 @@ class MainActivity : Activity() {
         if(welcomeVisible) { renderWelcome(); return }
         root.addView(label("Tarkastus Site", 26f).apply { setTypeface(null, Typeface.BOLD) })
         val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val sections=listOf(0 to 0,1 to 1,2 to 2,4 to 42,5 to 63,6 to 86,7 to 110,8 to 128,9 to 153,10 to 190,11 to 207,12 to 217,3 to 3)
+        val sections=listOf(0 to 0,1 to 1,2 to 2,4 to 42,5 to 63,6 to 86,7 to 110,8 to 128,9 to 153,10 to 190,11 to 207,12 to 217,13 to 228,3 to 3)
         val navScroll=HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled=false }
         sections.forEach { (id,key) -> nav.addView(button(t(key)) { screen=id; render() }) }
         navScroll.addView(nav)
@@ -224,6 +230,7 @@ class MainActivity : Activity() {
             10 -> purchaseScreen()
             11 -> handoverScreen()
             12 -> warrantyScreen()
+            13 -> bundleScreen()
         }
     }
     private fun renderWelcome() {
@@ -471,7 +478,7 @@ class MainActivity : Activity() {
         if(requestCode==102) {
             val name=pendingPdf; pendingPdf=null
             val uri=data?.data
-            if(name!=null && name.matches(Regex("(diary|time|estimate|offer|change|finance|safety|purchase|handover|warranty)-[a-f0-9-]+[.](pdf|xlsx)"))) {
+            if(name!=null && name.matches(Regex("(diary|time|estimate|offer|change|finance|safety|purchase|handover|warranty)-[a-f0-9-]+[.](pdf|xlsx)|(bundle)-[a-f0-9-]+[.]zip"))) {
                 val file=File(cacheDir,name)
                 if(resultCode==RESULT_OK && uri!=null) {
                     busy=true
@@ -486,7 +493,7 @@ class MainActivity : Activity() {
                         runOnUiThread {
                             busy=false
                             if(!isDestroyed && !isFinishing) {
-                                if(result.isSuccess) Toast.makeText(this,t(if(file.extension=="xlsx") 61 else 41),Toast.LENGTH_SHORT).show()
+                                if(result.isSuccess) Toast.makeText(this,t(when(file.extension){"xlsx"->61;"zip"->234;else->41}),Toast.LENGTH_SHORT).show()
                                 else { Toast.makeText(this,t(18),Toast.LENGTH_LONG).show(); if(file.isFile) reopenExport(file) }
                             }
                         }
@@ -615,15 +622,17 @@ class MainActivity : Activity() {
     }
     private fun reopenExport(file: File) {
         if(file.extension=="pdf") { previewPdf(file); return }
+        val zip=file.extension=="zip"
+        val key=if(zip)233 else 60
         var keep=false
-        val dialog=AlertDialog.Builder(this).setTitle(t(60)).setMessage(file.name)
-            .setNegativeButton(t(14),null).setPositiveButton(t(60)) { _,_ ->
+        val dialog=AlertDialog.Builder(this).setTitle(t(key)).setMessage(file.name)
+            .setNegativeButton(t(14),null).setPositiveButton(t(key)) { _,_ ->
                 pendingPdf=file.name
                 try {
                     startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                        type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                        type=if(zip)"application/zip" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                         addCategory(Intent.CATEGORY_OPENABLE)
-                        putExtra(Intent.EXTRA_TITLE,"Tarkastus_Site_time_"+LocalDate.now()+"_"+file.name.substringAfter('-').take(8)+".xlsx")
+                        putExtra(Intent.EXTRA_TITLE,"Tarkastus_Site_"+(if(zip)"bundle_" else "time_")+LocalDate.now()+"_"+file.name.substringAfter('-').take(8)+"."+file.extension)
                     },102)
                     keep=true
                 } catch(e:Exception) { pendingPdf=null; Toast.makeText(this,t(18),Toast.LENGTH_LONG).show() }
@@ -1606,6 +1615,57 @@ class MainActivity : Activity() {
                 busy=false
                 if(isDestroyed || isFinishing){file.delete();return@runOnUiThread}
                 if(result.isSuccess)previewPdf(file) else {file.delete();Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+            }
+        }
+    }
+    private fun bundleScreen() {
+        body.addView(label(t(228),22f))
+        val project=projects.find{it.id==bundleProjectId}
+        body.addView(button(project?.name ?: t(1)){
+            AlertDialog.Builder(this).setTitle(t(1)).setItems(projects.map{it.name+" · "+it.street}.toTypedArray()){_,i->
+                bundleProjectId=projects[i].id;bundleSelection.clear();render()
+            }.show()
+        })
+        if(project==null){body.addView(label(t(16)));return}
+        body.addView(button(t(if(bundleInternal)230 else 229)){
+            AlertDialog.Builder(this).setTitle(t(228)).setItems(arrayOf(t(229),t(230))){_,i->
+                bundleInternal=i==1;bundleSelection.clear();render()
+            }.show()
+        })
+        body.addView(label(t(231),14f))
+        val snapshot=SiteSnapshot(clients,projects,diary,photos,workers,shifts,tasks,taskDependencies,estimates,estimateLines,changes,financialEntries,receipts,safetyRounds,safetyCounts,safetyFindings,safetyPhotos,suppliers,purchases,purchaseDeliveries,handovers,handoverDefects,warranties,warrantyEvents,warrantyPhotos)
+        val catalog=BundleCatalog.create(snapshot,project,bundleInternal,language)
+        val keys=catalog.map{it.key}.toSet()
+        bundleSelection.retainAll(keys)
+        body.addView(button(t(232)){bundleSelection.addAll(keys);render()})
+        body.addView(button(t(235)){bundleSelection.clear();render()})
+        if(catalog.isEmpty())body.addView(label(t(15)))
+        for(item in catalog) body.addView(CheckBox(this).apply{
+            text=item.title;isChecked=item.key in bundleSelection
+            setOnCheckedChangeListener{_,checked->if(checked)bundleSelection.add(item.key) else bundleSelection.remove(item.key)}
+        })
+        body.addView(button(t(233)){
+            val chosen=bundleSelection.toSet()
+            if(chosen.isEmpty() || chosen.size>200){invalid();return@button}
+            val internal=bundleInternal
+            AlertDialog.Builder(this).setTitle(t(233)).setMessage(t(231)+"\n"+t(if(internal)230 else 229)+" · "+chosen.size)
+                .setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->exportBundle(project.id,internal,chosen)}.show()
+        })
+    }
+    private fun exportBundle(projectId:String,internal:Boolean,selected:Set<String>) {
+        val lang=prefs.getString("document_language","en") ?: "en"
+        val file=File(cacheDir,"bundle-"+java.util.UUID.randomUUID()+".zip")
+        busy=true
+        worker.execute {
+            val result=runCatching {
+                val snapshot=SiteSnapshot.read(dao)
+                val project=requireNotNull(snapshot.projects.find{it.id==projectId})
+                BundleExporter.write(file,snapshot,project,internal,selected,lang,dao)
+            }
+            runOnUiThread {
+                busy=false
+                if(isDestroyed || isFinishing){file.delete();return@runOnUiThread}
+                if(result.isSuccess)reopenExport(file) else {file.delete();Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
             }
         }
     }
