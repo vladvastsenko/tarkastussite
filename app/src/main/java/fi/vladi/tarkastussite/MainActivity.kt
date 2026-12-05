@@ -23,6 +23,8 @@ import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
+    private val accountDelegate=lazy{SiteAccount(this)}
+    private val account by accountDelegate
     private lateinit var dao: SiteDao
     private lateinit var root: LinearLayout
     private lateinit var body: LinearLayout
@@ -181,7 +183,7 @@ class MainActivity : Activity() {
             if(runCatching{PhotoDraft.write(cacheDir,name,view.values())}.isFailure)Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
         }
         outState.putString("markupDraftName",markupDraftName);outState.putString("markupKind",markupKind);outState.putString("markupId",markupId);super.onSaveInstanceState(outState) }
-    override fun onDestroy() { worker.shutdown(); super.onDestroy() }
+    override fun onDestroy() { if(accountDelegate.isInitialized())account.close();worker.shutdown(); super.onDestroy() }
     private fun refresh(write: (() -> Unit)? = null) {
         if (busy) return
         busy = true
@@ -2055,6 +2057,7 @@ class MainActivity : Activity() {
         body.addView(button(Labels.names[language] ?: "English") { chooseLanguage("ui_language",21) })
         body.addView(label(t(22)))
         body.addView(button(Labels.names[prefs.getString("document_language","en")] ?: "English") { chooseLanguage("document_language",22) })
+        if(account.enabled)accountSettings()
         body.addView(label(t(262),20f))
         body.addView(label(t(265),14f))
         body.addView(button(t(263)){createSiteBackup()})
@@ -2093,6 +2096,35 @@ class MainActivity : Activity() {
             try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="*/*";addCategory(Intent.CATEGORY_OPENABLE)},107)}
             catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
         })
+    }
+    private fun accountSettings(){
+        body.addView(label(t(307),20f))
+        body.addView(label(t(308),14f))
+        val status=account.status()
+        if(!status.available){body.addView(label(t(18)));return}
+        fun complete(result:AccountResult){
+            busy=false
+            if(isDestroyed || isFinishing)return
+            when(result){
+                AccountResult.SUCCESS,AccountResult.CANCELLED->Unit
+                AccountResult.RECENT_LOGIN_REQUIRED->Toast.makeText(this,t(314),Toast.LENGTH_LONG).show()
+                AccountResult.FAILED->Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
+            }
+            render()
+        }
+        if(!status.signedIn){
+            body.addView(label(t(309)))
+            body.addView(button(t(310)){busy=true;account.signIn(::complete)})
+        }else{
+            body.addView(label(status.email ?: t(311)))
+            body.addView(button(t(312)){busy=true;account.signOut(::complete)})
+            body.addView(button(t(313)){
+                AlertDialog.Builder(this).setTitle(t(313)).setMessage(t(315))
+                    .setNegativeButton(t(14),null).setPositiveButton(t(313)){_,_->
+                        busy=true;account.delete(::complete)
+                    }.show()
+            })
+        }
     }
     private fun createSiteBackup() {
         AlertDialog.Builder(this).setTitle(t(263)).setMessage(t(265)).setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->

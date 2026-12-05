@@ -35,6 +35,15 @@ jobs:
           test -f "$sdk/platforms/android-36/android.jar"
       - name: Compile and run tests
         run: gradle --no-daemon :tep-core:test :app:testDebugUnitTest :app:compileDebugKotlin :app:compileDebugAndroidTestKotlin
+      - name: Prepare Site Firebase config
+        env:
+          SITE_GOOGLE_SERVICES_JSON: ${{ secrets.SITE_GOOGLE_SERVICES_JSON }}
+        run: python3 scripts/prepare-site-firebase.py
+      - name: Compile Firebase-enabled configuration
+        run: gradle --no-daemon :app:compileDebugKotlin :app:compileDebugAndroidTestKotlin -PsiteFirebase=true
+      - name: Remove Firebase config
+        if: always()
+        run: rm -f app/google-services.json
       - name: Test reports and schema
         if: always()
         uses: actions/upload-artifact@v4

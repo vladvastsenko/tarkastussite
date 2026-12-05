@@ -10,7 +10,7 @@ Native Android construction site management, part of Tarkastus Suite. Local-firs
 - Private local ZIP backup and restore into empty matching-schema database.
 - Manual TEP client/project exchange with linear revision history, conflict rejection, optional SAF shared folder, and verified project PDF publication/download.
 
-These features are under test, not a production release. Direct Drive interoperability, conflict merge, cross-schema ZIP restore, full-resolution originals, and physical-device acceptance remain outstanding. No ads, billing, Firebase, direct network permissions, release signing or automatic cloud sync.
+These features are under test, not a production release. Direct Drive interoperability, conflict merge, cross-schema ZIP restore, full-resolution originals, and physical-device acceptance remain outstanding. No ads, billing, or automatic cloud sync. Optional Firebase identity is enabled only with -PsiteFirebase=true and a matching private CI config; the default local-only build contains no Auth SDK or network permissions.
 
 ## Development
 JDK 17, Android SDK 36, Gradle 8.11.1.
@@ -21,3 +21,5 @@ JDK 17, Android SDK 36, Gradle 8.11.1.
 - Do not use destructive migrations; preserve schema exports. See docs/architecture.md and docs/test-plan.md.
 
 Manual ARM64 test APK workflow is documented in docs/signing.md. Requires a persistent repository signing key and expected certificate fingerprint; no fallback generated key.
+
+Firebase-enabled APK requires SITE_GOOGLE_SERVICES_JSON in repository Actions secrets. Optional Google sign-in, sign-out and Firebase account deletion in Settings. Local construction records are not sent to Firebase and remain available in guest mode. No account-based authorization or Premium entitlement is implemented. Live sign-in/delete must be tested on a signed physical build; Play account-deletion website and privacy disclosure remain release gates.

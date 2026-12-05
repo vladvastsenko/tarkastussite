@@ -3,7 +3,16 @@ plugins {
     kotlin("android")
     kotlin("kapt")
 }
+val siteFirebase = providers.gradleProperty("siteFirebase").orNull == "true"
+if (siteFirebase) {
+    require(file("google-services.json").isFile) { "Firebase configuration required for siteFirebase" }
+    apply(plugin = "com.google.gms.google-services")
+}
 android {
+    sourceSets.getByName("main") {
+        java.srcDir(if (siteFirebase) "src/firebaseEnabled/java" else "src/localOnly/java")
+        if (siteFirebase) manifest.srcFile("src/firebaseEnabled/AndroidManifest.xml")
+    }
     namespace = "fi.vladi.tarkastussite"
     compileSdk = 36
     defaultConfig {
@@ -22,6 +31,15 @@ android {
 }
 kapt { arguments { arg("room.schemaLocation", "$projectDir/schemas") } }
 dependencies {
+    if (siteFirebase) {
+        implementation(platform("com.google.firebase:firebase-bom:33.15.0"))
+        implementation("com.google.firebase:firebase-auth")
+        implementation("androidx.credentials:credentials:1.3.0")
+        implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+        implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+        implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+        implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
+    }
     implementation(project(":tep-core"))
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("androidx.room:room-runtime:2.7.2")
