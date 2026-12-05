@@ -552,6 +552,33 @@ class MainActivity : Activity() {
             container.addView(this,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(6)})
         }
     }
+    // A single calendar-only field preserves the existing ISO date format and TextWatchers.
+    private fun dateField(container:LinearLayout,key:Int,value:String="",optional:Boolean=false):EditText {
+        return field(container,key,value).apply {
+            keyListener=null
+            setTextIsSelectable(false)
+            isCursorVisible=false
+            showSoftInputOnFocus=false
+            isLongClickable=false
+            isFocusable=true
+            isFocusableInTouchMode=false
+            isClickable=true
+            hint="—"
+            setCompoundDrawablesRelativeWithIntrinsicBounds(0,0,android.R.drawable.ic_menu_my_calendar,0)
+            setOnClickListener {
+                if(!isEnabled || busy)return@setOnClickListener
+                val initial=runCatching{LocalDate.parse(text.toString())}.getOrDefault(LocalDate.now())
+                val picker=android.app.DatePickerDialog(this@MainActivity,{_,y,m,d->
+                    setText(LocalDate.of(y,m+1,d).toString())
+                },initial.year,initial.monthValue-1,initial.dayOfMonth)
+                picker.setTitle(t(key))
+                picker.setButton(AlertDialog.BUTTON_NEGATIVE,t(14),null as android.content.DialogInterface.OnClickListener?)
+                picker.setButton(AlertDialog.BUTTON_POSITIVE,t(13),picker)
+                if(optional)picker.setButton(AlertDialog.BUTTON_NEUTRAL,t(235)){_,_->setText("")}
+                picker.show()
+            }
+        }
+    }
     private fun spinner(container: LinearLayout, key: Int, names: List<String>, selected: Int): Spinner {
         val id=View.generateViewId()
         container.addView(fieldLabel(t(key)).apply{labelFor=id})
@@ -626,11 +653,7 @@ class MainActivity : Activity() {
         if(projects.isEmpty()) { Toast.makeText(this,t(16),Toast.LENGTH_LONG).show(); return }
         val f=form()
         val p=spinner(f,1,projects.map { it.name + " · " + it.street },projects.indexOfFirst { it.id == (old?.projectId ?: diaryProjectId) })
-        val date=field(f,12,old?.date ?: LocalDate.now().toString()).apply { isFocusable = false; isClickable = true }
-        date.setOnClickListener {
-            val initial = runCatching { LocalDate.parse(date.text.toString()) }.getOrDefault(LocalDate.now())
-            android.app.DatePickerDialog(this, { _, y,m,d -> date.setText(LocalDate.of(y,m+1,d).toString()) }, initial.year,initial.monthValue-1,initial.dayOfMonth).show()
-        }
+        val date=dateField(f,12,old?.date ?: LocalDate.now().toString())
         val weather=field(f,24,old?.weather.orEmpty())
         val workers=field(f,25,old?.workerCount?.toString().orEmpty()).apply { inputType=android.text.InputType.TYPE_CLASS_NUMBER }
         val responsible=field(f,30,old?.responsible.orEmpty())
@@ -942,8 +965,8 @@ class MainActivity : Activity() {
         val selected=projects.find { it.id==diaryProjectId }
         if(projects.isEmpty()) { Toast.makeText(this,t(16),Toast.LENGTH_LONG).show(); return }
         val f=form(); val p=spinner(f,1,projects.map { it.name+" · "+it.street },projects.indexOfFirst { it.id==selected?.id })
-        val from=field(f,38,LocalDate.now().withDayOfMonth(1).toString())
-        val to=field(f,39,LocalDate.now().toString())
+        val from=dateField(f,38,LocalDate.now().withDayOfMonth(1).toString())
+        val to=dateField(f,39,LocalDate.now().toString())
         dialog(37,f) {
             val start=runCatching { LocalDate.parse(from.text.toString()) }.getOrNull()
             val end=runCatching { LocalDate.parse(to.text.toString()) }.getOrNull()
@@ -1129,7 +1152,7 @@ class MainActivity : Activity() {
         val f=form()
         val w=spinner(f,43,workers.map{it.name+" · "+it.employer},workers.indexOfFirst{it.id==(old?.workerId ?: timeWorkerId)})
         val p=spinner(f,1,projects.map{it.name+" · "+it.street},projects.indexOfFirst{it.id==(old?.projectId ?: timeProjectId)})
-        val date=field(f,12,old?.date ?: LocalDate.now().toString())
+        val date=dateField(f,12,old?.date ?: LocalDate.now().toString())
         val start=field(f,46,WorkTime.formatTime(old?.startMinute ?: 420))
         val end=field(f,47,WorkTime.formatTime(old?.endMinute ?: 930))
         fun picker(input: EditText) {
@@ -1168,8 +1191,8 @@ class MainActivity : Activity() {
     }
     private fun timePeriod() {
         val f=form(); val today=LocalDate.now()
-        val from=field(f,38,timeFrom?.toString() ?: today.withDayOfMonth(1).toString())
-        val to=field(f,39,timeTo?.toString() ?: today.toString())
+        val from=dateField(f,38,timeFrom?.toString() ?: today.withDayOfMonth(1).toString(),optional=true)
+        val to=dateField(f,39,timeTo?.toString() ?: today.toString(),optional=true)
         val options=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
         fun range(a: LocalDate?,b: LocalDate?) { from.setText(a?.toString().orEmpty()); to.setText(b?.toString().orEmpty()) }
         options.addView(button(t(56)) { range(today,today) })
@@ -1219,20 +1242,16 @@ class MainActivity : Activity() {
         val p=spinner(f,1,projects.map{it.name+" · "+it.street},projects.indexOfFirst{it.id==(old?.projectId ?: taskProjectId)})
         val title=field(f,7,old?.title.orEmpty())
         val w=spinner(f,30,listOf(t(71))+workers.map{it.name+" · "+it.employer},workers.indexOfFirst{it.id==old?.workerId}+1)
-        val start=field(f,72,old?.startDate ?: LocalDate.now().toString()).apply { isFocusable=false; isClickable=true }
-        val end=field(f,73,old?.endDate ?: LocalDate.now().toString()).apply { isFocusable=false; isClickable=true }
-        for(input in listOf(start,end)) input.setOnClickListener {
-            val initial=runCatching{LocalDate.parse(input.text.toString())}.getOrDefault(LocalDate.now())
-            android.app.DatePickerDialog(this,{_,y,m,d->input.setText(LocalDate.of(y,m+1,d).toString())},initial.year,initial.monthValue-1,initial.dayOfMonth).show()
-        }
+        val start=dateField(f,72,old?.startDate ?: LocalDate.now().toString())
+        val end=dateField(f,73,old?.endDate ?: LocalDate.now().toString())
         val state=spinner(f,65,TaskRules.statuses.map(::statusLabel),TaskRules.statuses.indexOf(old?.status ?: "planned"))
         val resources=field(f,75,old?.resources.orEmpty(),true)
         val materials=field(f,76,old?.materials.orEmpty(),true)
         val risks=field(f,77,old?.risks.orEmpty(),true)
         val quality=field(f,78,old?.quality.orEmpty(),true)
         val progress=field(f,79,(old?.progress ?: 0).toString()).apply { inputType=android.text.InputType.TYPE_CLASS_NUMBER }
-        val actualStart=field(f,80,old?.actualStart.orEmpty())
-        val actualEnd=field(f,81,old?.actualEnd.orEmpty())
+        val actualStart=dateField(f,80,old?.actualStart.orEmpty(),optional=true)
+        val actualEnd=dateField(f,81,old?.actualEnd.orEmpty(),optional=true)
         val notes=field(f,20,old?.notes.orEmpty(),true)
         val selected=taskDependencies.filter { it.taskId==old?.id }.map{it.predecessorId}.toMutableSet()
         val dependencyButton=button(t(83)+" ("+selected.size+")") {
@@ -1319,8 +1338,8 @@ class MainActivity : Activity() {
         val currency=spinner(f,106,EstimateMath.currencies,EstimateMath.currencies.indexOf(old?.currency ?: "EUR"))
         if(old!=null && (estimateLines.any{it.estimateId==old.id} || changes.any{it.estimateId==old.id})) currency.isEnabled=false
         if(old!=null && changes.any{it.estimateId==old.id}) p.isEnabled=false
-        val date=field(f,12,old?.date ?: LocalDate.now().toString())
-        val valid=field(f,107,old?.validUntil.orEmpty())
+        val date=dateField(f,12,old?.date ?: LocalDate.now().toString())
+        val valid=dateField(f,107,old?.validUntil.orEmpty(),optional=true)
         val terms=field(f,108,old?.terms.orEmpty(),true)
         dialog(87,f) {
             val project=projects[p.selectedItemPosition].id
@@ -1421,11 +1440,11 @@ class MainActivity : Activity() {
         val title=field(f,7,old?.title.orEmpty())
         val description=field(f,118,old?.description.orEmpty(),true)
         val kind=spinner(f,109,ChangeRules.kinds.indices.map { t(112+it) },ChangeRules.kinds.indexOf(old?.kind ?: "extra"))
-        val date=field(f,12,old?.date ?: LocalDate.now().toString())
+        val date=dateField(f,12,old?.date ?: LocalDate.now().toString())
         val net=field(f,119,old?.net.orEmpty())
         val vat=field(f,98,old?.vatPercent.orEmpty())
         val status=spinner(f,65,allowed.map { t(114+ChangeRules.statuses.indexOf(it)) },0)
-        val decision=field(f,120,old?.decisionDate.orEmpty())
+        val decision=dateField(f,120,old?.decisionDate.orEmpty(),optional=true)
         val person=field(f,121,old?.decidedBy.orEmpty())
         val reference=field(f,122,old?.decisionReference.orEmpty(),true)
         if(old?.status=="proposed") { listOf(title,description,kind,date,net,vat).forEach { it.isEnabled=false } }
@@ -1540,7 +1559,7 @@ class MainActivity : Activity() {
         if(scan!=null) direction.isEnabled=false
         val category=spinner(f,109,EstimateMath.categories.indices.map{t(89+it)},EstimateMath.categories.indexOf(old?.category ?: "other"))
         val description=field(f,7,old?.description.orEmpty())
-        val date=field(f,12,old?.date ?: if(scan!=null) proposal?.date.orEmpty() else LocalDate.now().toString())
+        val date=dateField(f,12,old?.date ?: if(scan!=null) proposal?.date.orEmpty() else LocalDate.now().toString())
         val party=field(f,142,old?.counterparty.orEmpty())
         val reference=field(f,143,old?.reference.orEmpty())
         val net=field(f,99,old?.net ?: usable?.net.orEmpty())
@@ -1661,7 +1680,7 @@ class MainActivity : Activity() {
         val p=spinner(f,1,projects.map{it.name+" · "+it.street},projects.indexOfFirst{it.id==(old?.projectId ?: safetyProjectId)})
         val method=spinner(f,183,SafetyRules.methods,SafetyRules.methods.indexOf(old?.method ?: "TR2010"))
         if(old!=null) { p.isEnabled=false; method.isEnabled=false }
-        val date=field(f,12,old?.date ?: LocalDate.now().toString())
+        val date=dateField(f,12,old?.date ?: LocalDate.now().toString())
         if(old!=null) date.isEnabled=false
         val people=field(f,174,old?.participants.orEmpty(),true)
         val scope=field(f,175,old?.scope.orEmpty(),true)
@@ -1704,12 +1723,12 @@ class MainActivity : Activity() {
         val description=field(f,176,old?.description.orEmpty(),true)
         val action=field(f,177,old?.action.orEmpty(),true)
         val responsible=field(f,30,old?.responsible.orEmpty())
-        val due=field(f,178,old?.dueDate.orEmpty())
+        val due=dateField(f,178,old?.dueDate.orEmpty(),optional=true)
         val immediate=CheckBox(this).apply {text=t(179);isChecked=old?.immediateDanger ?: false;f.addView(this)}
         immediate.setOnCheckedChangeListener { _,checked -> if(checked) {due.setText(round.date); Toast.makeText(this,t(185),Toast.LENGTH_LONG).show()}; due.isEnabled=!checked }
         if(immediate.isChecked) due.isEnabled=false
         f.addView(label(t(185),14f))
-        val closed=field(f,180,old?.closedDate.orEmpty())
+        val closed=dateField(f,180,old?.closedDate.orEmpty(),optional=true)
         val closure=field(f,181,old?.closureNote.orEmpty(),true)
         dialog(172,f) {
             val name=zone.text.toString().trim(); val cat=cats[category.selectedItemPosition]
@@ -1859,7 +1878,7 @@ class MainActivity : Activity() {
         val desc=field(f,7,old?.description.orEmpty());val qty=field(f,94,old?.quantity ?: "1");val unit=field(f,95,old?.unit.orEmpty())
         val cost=field(f,96,old?.unitCost.orEmpty());val vat=field(f,98,old?.vatPercent.orEmpty())
         val cur=spinner(f,106,EstimateMath.currencies,EstimateMath.currencies.indexOf(old?.currency ?: "EUR"))
-        val date=field(f,12,old?.date ?: LocalDate.now().toString());val expected=field(f,202,old?.expectedDate.orEmpty())
+        val date=dateField(f,12,old?.date ?: LocalDate.now().toString());val expected=dateField(f,202,old?.expectedDate.orEmpty(),optional=true)
         val ref=field(f,203,old?.reference.orEmpty());val notes=field(f,20,old?.notes.orEmpty(),true)
         val state=spinner(f,65,allowed.map{when(it){"planned"->t(66);"ordered"->t(195);else->t(196)}},allowed.indexOf(old?.status ?: "planned"))
         if(old?.status=="ordered") listOf(p,s,desc,qty,unit,cost,vat,cur,date,ref).forEach{it.isEnabled=false}
@@ -1877,7 +1896,7 @@ class MainActivity : Activity() {
     private fun deliveryDialog(purchase:PurchaseItem) {
         val f=form();val rows=purchaseDeliveries.filter{it.purchaseId==purchase.id}
         f.addView(label(t(201)+": "+PurchaseRules.remaining(purchase,rows).toPlainString()+" "+purchase.unit))
-        val date=field(f,12,LocalDate.now().toString());val accepted=field(f,197,"0");val rejected=field(f,198,"0")
+        val date=dateField(f,12,LocalDate.now().toString());val accepted=field(f,197,"0");val rejected=field(f,198,"0")
         val ref=field(f,203,"");val person=field(f,204,"");val notes=field(f,20,"",true)
         dialog(193,f) {
             val a=EstimateMath.decimal(accepted.text.toString())?.toPlainString();val r=EstimateMath.decimal(rejected.text.toString())?.toPlainString()
@@ -1975,12 +1994,12 @@ class MainActivity : Activity() {
         if(projects.isEmpty()){Toast.makeText(this,t(16),Toast.LENGTH_LONG).show();return}
         if(old!=null && old.decision!="draft") return
         val f=form();val p=spinner(f,1,projects.map{it.name+" · "+it.street},projects.indexOfFirst{it.id==(old?.projectId ?: handoverProjectId)})
-        val title=field(f,7,old?.title.orEmpty());val date=field(f,12,old?.date ?: LocalDate.now().toString())
+        val title=field(f,7,old?.title.orEmpty());val date=dateField(f,12,old?.date ?: LocalDate.now().toString())
         if(old!=null){p.isEnabled=false;date.isEnabled=false}
         val people=field(f,174,old?.participants.orEmpty(),true);val scope=field(f,175,old?.scope.orEmpty(),true);val notes=field(f,20,old?.notes.orEmpty(),true)
         val allowed=if(old==null) listOf("draft") else HandoverRules.decisions
         val state=spinner(f,65,allowed.map{t(210+HandoverRules.decisions.indexOf(it))},0)
-        val decisionDate=field(f,120,"");val who=field(f,121,"");val ref=field(f,122,"",true)
+        val decisionDate=dateField(f,120,"",optional=true);val who=field(f,121,"");val ref=field(f,122,"",true)
         f.addView(label(t(216),14f))
         dialog(208,f) {
             val st=allowed[state.selectedItemPosition]
@@ -1995,9 +2014,9 @@ class MainActivity : Activity() {
     private fun handoverDefectDialog(h:Handover,old:HandoverDefect?) {
         if(h.decision!="draft" && (old==null || old.closedDate!=null)) return
         val f=form();val loc=field(f,156,old?.location.orEmpty());val desc=field(f,176,old?.description.orEmpty(),true)
-        val action=field(f,177,old?.action.orEmpty(),true);val responsible=field(f,30,old?.responsible.orEmpty());val due=field(f,178,old?.dueDate.orEmpty())
+        val action=field(f,177,old?.action.orEmpty(),true);val responsible=field(f,30,old?.responsible.orEmpty());val due=dateField(f,178,old?.dueDate.orEmpty(),optional=true)
         if(h.decision!="draft") listOf(loc,desc,action,responsible,due).forEach{it.isEnabled=false}
-        val closed=field(f,180,old?.closedDate.orEmpty());val verified=field(f,214,old?.verifiedBy.orEmpty());val closure=field(f,181,old?.closureNote.orEmpty(),true)
+        val closed=dateField(f,180,old?.closedDate.orEmpty(),optional=true);val verified=field(f,214,old?.verifiedBy.orEmpty());val closure=field(f,181,old?.closureNote.orEmpty(),true)
         dialog(209,f) {
             val v=(old ?: HandoverDefect(handoverId=h.id,location="",description="",action="",responsible="",dueDate=null)).copy(
                 location=loc.text.toString().trim(),description=desc.text.toString().trim(),action=action.text.toString().trim(),responsible=responsible.text.toString().trim(),
@@ -2061,7 +2080,7 @@ class MainActivity : Activity() {
         val f=form();val p=spinner(f,1,projects.map{it.name+" · "+it.street},projects.indexOfFirst{it.id==(old?.projectId ?: warrantyProjectId)})
         val title=field(f,7,old?.title.orEmpty());val scope=field(f,175,old?.scope.orEmpty(),true)
         val provider=field(f,222,old?.provider.orEmpty());val reference=field(f,122,old?.reference.orEmpty())
-        val start=field(f,72,old?.startDate ?: LocalDate.now().toString());val end=field(f,73,old?.endDate.orEmpty());val notes=field(f,20,old?.notes.orEmpty(),true)
+        val start=dateField(f,72,old?.startDate ?: LocalDate.now().toString());val end=dateField(f,73,old?.endDate.orEmpty());val notes=field(f,20,old?.notes.orEmpty(),true)
         if(old!=null) p.isEnabled=false
         if(old!=null && warrantyEvents.any{it.warrantyId==old.id}) listOf(scope,provider,reference,start,end).forEach{it.isEnabled=false}
         f.addView(label(t(227),14f))
@@ -2074,10 +2093,10 @@ class MainActivity : Activity() {
     }
     private fun warrantyEventDialog(w:Warranty,old:WarrantyEvent?) {
         val f=form();val kind=spinner(f,65,WarrantyRules.kinds.indices.map{t(220+it)},WarrantyRules.kinds.indexOf(old?.kind ?: "claim"))
-        val date=field(f,12,old?.date ?: LocalDate.now().toString());val location=field(f,156,old?.location.orEmpty())
+        val date=dateField(f,12,old?.date ?: LocalDate.now().toString());val location=field(f,156,old?.location.orEmpty())
         if(old!=null){kind.isEnabled=false;date.isEnabled=false}
         val desc=field(f,176,old?.description.orEmpty(),true);val person=field(f,30,old?.responsible.orEmpty());val action=field(f,177,old?.action.orEmpty(),true)
-        val due=field(f,178,old?.dueDate.orEmpty());val closed=field(f,180,old?.closedDate.orEmpty());val verified=field(f,214,old?.verifiedBy.orEmpty());val closure=field(f,181,old?.closureNote.orEmpty(),true)
+        val due=dateField(f,178,old?.dueDate.orEmpty(),optional=true);val closed=dateField(f,180,old?.closedDate.orEmpty(),optional=true);val verified=field(f,214,old?.verifiedBy.orEmpty());val closure=field(f,181,old?.closureNote.orEmpty(),true)
         dialog(219,f) {
             val v=(old ?: WarrantyEvent(warrantyId=w.id,kind=WarrantyRules.kinds[kind.selectedItemPosition],date=date.text.toString().trim(),location="",description="",responsible="",action="",dueDate=null)).copy(
                 location=location.text.toString().trim(),description=desc.text.toString().trim(),responsible=person.text.toString().trim(),action=action.text.toString().trim(),
