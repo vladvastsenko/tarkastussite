@@ -917,9 +917,11 @@ class MainActivity : Activity() {
         }
     }
     private fun generatePdf(records: List<DiaryEntry>) {
+        chooseDocumentLanguage("PDF"){chosen->generatePdf(records,chosen)}
+    }
+    private fun generatePdf(records: List<DiaryEntry>,language:String) {
         val project=projects.find { it.id==records.firstOrNull()?.projectId } ?: return
         val client=clients.find { it.id==project.clientId }
-        val language=prefs.getString("document_language","en") ?: "en"
         val file=File(cacheDir,"diary-"+java.util.UUID.randomUUID()+".pdf")
         busy=true
         worker.execute {
@@ -1029,7 +1031,9 @@ class MainActivity : Activity() {
         }
     }
     private fun exportTime(records: List<WorkShift>, xlsx: Boolean) {
-        val documentLanguage=prefs.getString("document_language","en") ?: "en"
+        chooseDocumentLanguage(if(xlsx)"XLSX" else "PDF"){chosen->exportTime(records,xlsx,chosen)}
+    }
+    private fun exportTime(records: List<WorkShift>, xlsx: Boolean,documentLanguage:String) {
         val snapshot=TimeReport.create(records,workers,projects,documentLanguage,timeFrom,timeTo)
         val file=File(cacheDir,"time-"+java.util.UUID.randomUUID()+if(xlsx) ".xlsx" else ".pdf")
         busy=true
@@ -1323,9 +1327,11 @@ class MainActivity : Activity() {
         }
     }
     private fun exportEstimate(estimate:Estimate,lines:List<EstimateLine>,offer:Boolean) {
+        chooseDocumentLanguage("PDF"){chosen->exportEstimate(estimate,lines,offer,chosen)}
+    }
+    private fun exportEstimate(estimate:Estimate,lines:List<EstimateLine>,offer:Boolean,lang:String) {
         val project=projects.find { it.id==estimate.projectId } ?: return
         val client=clients.find { it.id==project.clientId }
-        val lang=prefs.getString("document_language","en") ?: "en"
         val file=File(cacheDir,(if(offer) "offer-" else "estimate-")+java.util.UUID.randomUUID()+".pdf")
         busy=true
         worker.execute {
@@ -1411,9 +1417,11 @@ class MainActivity : Activity() {
         }
     }
     private fun exportChange(estimate:Estimate,value:ChangeOrder) {
+        chooseDocumentLanguage("PDF"){chosen->exportChange(estimate,value,chosen)}
+    }
+    private fun exportChange(estimate:Estimate,value:ChangeOrder,lang:String) {
         val project=projects.find { it.id==estimate.projectId } ?: return
         val client=clients.find { it.id==project.clientId }
-        val lang=prefs.getString("document_language","en") ?: "en"
         val file=File(cacheDir,"change-"+java.util.UUID.randomUUID()+".pdf")
         busy=true
         worker.execute {
@@ -1542,7 +1550,9 @@ class MainActivity : Activity() {
         }
     }
     private fun exportFinance(project:Project,selected:List<FinancialEntry>,estimate:Estimate?) {
-        val lang=prefs.getString("document_language","en") ?: "en"
+        chooseDocumentLanguage("PDF"){chosen->exportFinance(project,selected,estimate,chosen)}
+    }
+    private fun exportFinance(project:Project,selected:List<FinancialEntry>,estimate:Estimate?,lang:String) {
         val currency=financeCurrency
         val lines=estimateLines.toList(); val orders=changes.toList()
         val file=File(cacheDir,"finance-"+java.util.UUID.randomUUID()+".pdf")
@@ -1723,8 +1733,10 @@ class MainActivity : Activity() {
         }
     }
     private fun exportSafety(round:SafetyRound,counts:List<SafetyCount>,findings:List<SafetyFinding>) {
+        chooseDocumentLanguage("PDF"){chosen->exportSafety(round,counts,findings,chosen)}
+    }
+    private fun exportSafety(round:SafetyRound,counts:List<SafetyCount>,findings:List<SafetyFinding>,lang:String) {
         val project=projects.find{it.id==round.projectId} ?: return
-        val lang=prefs.getString("document_language","en") ?: "en"
         val file=File(cacheDir,"safety-"+java.util.UUID.randomUUID()+".pdf")
         busy=true
         worker.execute {
@@ -1836,9 +1848,11 @@ class MainActivity : Activity() {
         }
     }
     private fun exportPurchase(v:PurchaseItem,rows:List<PurchaseDelivery>) {
+        chooseDocumentLanguage("PDF"){chosen->exportPurchase(v,rows,chosen)}
+    }
+    private fun exportPurchase(v:PurchaseItem,rows:List<PurchaseDelivery>,lang:String) {
         val project=projects.find{it.id==v.projectId} ?: return
         val supplier=suppliers.find{it.id==v.supplierId} ?: return
-        val lang=prefs.getString("document_language","en") ?: "en"
         val file=File(cacheDir,"purchase-"+java.util.UUID.randomUUID()+".pdf")
         busy=true
         worker.execute {
@@ -1953,9 +1967,11 @@ class MainActivity : Activity() {
         }
     }
     private fun exportHandover(h:Handover,rows:List<HandoverDefect>) {
+        chooseDocumentLanguage("PDF"){chosen->exportHandover(h,rows,chosen)}
+    }
+    private fun exportHandover(h:Handover,rows:List<HandoverDefect>,lang:String) {
         val project=projects.find{it.id==h.projectId} ?: return
         val client=clients.find{it.id==project.clientId}
-        val lang=prefs.getString("document_language","en") ?: "en"
         val file=File(cacheDir,"handover-"+java.util.UUID.randomUUID()+".pdf")
         busy=true
         worker.execute {
@@ -2058,8 +2074,10 @@ class MainActivity : Activity() {
         }
     }
     private fun exportWarranty(w:Warranty,rows:List<WarrantyEvent>) {
+        chooseDocumentLanguage("PDF"){chosen->exportWarranty(w,rows,chosen)}
+    }
+    private fun exportWarranty(w:Warranty,rows:List<WarrantyEvent>,lang:String) {
         val project=projects.find{it.id==w.projectId} ?: return
-        val lang=prefs.getString("document_language","en") ?: "en"
         val file=File(cacheDir,"warranty-"+java.util.UUID.randomUUID()+".pdf")
         busy=true
         worker.execute {
@@ -2111,7 +2129,9 @@ class MainActivity : Activity() {
         })
     }
     private fun exportBundle(projectId:String,internal:Boolean,selected:Set<String>) {
-        val lang=prefs.getString("document_language","en") ?: "en"
+        chooseDocumentLanguage("ZIP"){chosen->exportBundle(projectId,internal,selected,chosen)}
+    }
+    private fun exportBundle(projectId:String,internal:Boolean,selected:Set<String>,lang:String) {
         val file=File(cacheDir,"bundle-"+java.util.UUID.randomUUID()+".zip")
         busy=true
         worker.execute {
@@ -2127,14 +2147,21 @@ class MainActivity : Activity() {
             }
         }
     }
+    private fun chooseDocumentLanguage(format:String,generate:(String)->Unit){
+        if(busy)return
+        val codes=Labels.names.keys.toList()
+        var selected=codes.indexOf(language).coerceAtLeast(0)
+        AlertDialog.Builder(this).setTitle(t(331)+" · "+format)
+            .setSingleChoiceItems(codes.map{Labels.names.getValue(it)}.toTypedArray(),selected){_,i->selected=i}
+            .setNegativeButton(t(14),null)
+            .setPositiveButton(t(151)){_,_->if(!busy && !isDestroyed && !isFinishing)generate(codes[selected])}
+            .show()
+    }
     private fun settings() {
         body.addView(label(t(3),22f))
         personalSettings()
-        body.addView(label(t(21)))
-        body.addView(button(Labels.names[language] ?: "English") { chooseLanguage("ui_language",21) })
-        body.addView(label(t(22)))
-        body.addView(button(Labels.names[prefs.getString("document_language","en")] ?: "English") { chooseLanguage("document_language",22) })
-        if(account.enabled)accountSettings()
+        val accountStatus=if(account.enabled)account.status() else null
+        if(accountStatus!=null)accountSettings(accountStatus)
         body.addView(label(t(262),20f))
         body.addView(label(t(265),14f))
         body.addView(button(t(263)){createSiteBackup()})
@@ -2177,6 +2204,7 @@ class MainActivity : Activity() {
             try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="*/*";addCategory(Intent.CATEGORY_OPENABLE)},107)}
             catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
         })
+        if(accountStatus?.available==true && accountStatus.signedIn)accountActions()
     }
     private fun personalSettings(){
         val first=prefs.getString("profile_first_name","").orEmpty()
@@ -2188,6 +2216,7 @@ class MainActivity : Activity() {
         panel.addView(label(t(320),20f).apply{setTypeface(null,Typeface.BOLD)})
         panel.addView(label(t(321)+": "+first.ifBlank{"—"}))
         panel.addView(label(t(322)+": "+last.ifBlank{"—"}))
+        panel.addView(label(t(21)+": "+(Labels.names[language] ?: "English")))
         panel.addView(editEntryButton(t(323)){editPersonalSettings()})
         body.addView(panel,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
     }
@@ -2195,6 +2224,8 @@ class MainActivity : Activity() {
         val f=form()
         val first=field(f,321,prefs.getString("profile_first_name","").orEmpty())
         val last=field(f,322,prefs.getString("profile_last_name","").orEmpty())
+        val codes=Labels.names.keys.toList()
+        val ui=spinner(f,21,codes.map{Labels.names.getValue(it)},codes.indexOf(language))
         listOf(first,last).forEach{it.inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS or android.text.InputType.TYPE_TEXT_VARIATION_PERSON_NAME
             it.filters=arrayOf(android.text.InputFilter.LengthFilter(100));it.setSingleLine(true)}
         val d=AlertDialog.Builder(this).setTitle(t(320)).setView(f)
@@ -2203,9 +2234,11 @@ class MainActivity : Activity() {
             d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
                 val a=first.text.toString().trim();val b=last.text.toString().trim()
                 if(!SiteProfile.validName(a)||!SiteProfile.validName(b)){invalid();return@setOnClickListener}
-                if(!prefs.edit().putString("profile_first_name",a).putString("profile_last_name",b).commit()){
+                val chosen=codes.getOrNull(ui.selectedItemPosition) ?: language
+                if(!prefs.edit().putString("profile_first_name",a).putString("profile_last_name",b).putString("ui_language",chosen).commit()){
                     Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return@setOnClickListener
                 }
+                language=chosen
                 d.dismiss();render()
             }
         }
@@ -2217,26 +2250,25 @@ class MainActivity : Activity() {
         check(sharedWorkspaceAllowed()){"Test Premium required"}
         return SafWorkspace(contentResolver,uri)
     }
-    private fun accountSettings(){
+    private fun completeAccount(result:AccountResult){
+        busy=false
+        if(isDestroyed || isFinishing)return
+        when(result){
+            AccountResult.SUCCESS,AccountResult.CANCELLED->Unit
+            AccountResult.RECENT_LOGIN_REQUIRED->Toast.makeText(this,t(314),Toast.LENGTH_LONG).show()
+            AccountResult.FAILED->Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
+        }
+        render()
+    }
+    private fun accountSettings(status:AccountStatus){
         body.addView(label(t(307),20f))
         body.addView(label(t(308),14f))
-        val status=account.status()
         if(!status.available){body.addView(label(t(18)));return}
-        fun complete(result:AccountResult){
-            busy=false
-            if(isDestroyed || isFinishing)return
-            when(result){
-                AccountResult.SUCCESS,AccountResult.CANCELLED->Unit
-                AccountResult.RECENT_LOGIN_REQUIRED->Toast.makeText(this,t(314),Toast.LENGTH_LONG).show()
-                AccountResult.FAILED->Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
-            }
-            render()
-        }
         if(!status.signedIn){
             body.addView(label(t(309)))
-            body.addView(button(t(310)){busy=true;account.signIn(::complete)})
+            body.addView(button(t(310)){busy=true;account.signIn(::completeAccount)})
         }else{
-            body.addView(label(status.email ?: t(311)))
+            body.addView(label(t(311)))
             if(DeveloperPremium.eligible(BuildConfig.SITE_DEVELOPER_TEST,status)){
                 val active=DeveloperPremium.premium(true,status)
                 body.addView(label(t(316)+": "+t(if(active)317 else 318)))
@@ -2244,18 +2276,29 @@ class MainActivity : Activity() {
                     if(DeveloperPremium.select(true,account.status(),active))render()
                 })
             }
-            body.addView(button(t(312)){busy=true;account.signOut(::complete)})
-            body.addView(button(t(313)){
-                AlertDialog.Builder(this).setTitle(t(313)).setMessage(t(315))
-                    .setNegativeButton(t(14),null).setPositiveButton(t(313)){_,_->
-                        busy=true;account.delete(::complete)
-                    }.show()
-            })
         }
+    }
+    private fun accountActions(){
+        body.addView(label(t(307),20f).apply{setPadding(dp(4),dp(20),dp(4),dp(4))})
+        body.addView(button(t(312)){busy=true;account.signOut(::completeAccount)})
+        val danger=Color.rgb(168,39,39)
+        body.addView(button(t(313)){
+            val confirmation=AlertDialog.Builder(this).setTitle(t(313)).setMessage(t(315))
+                .setNegativeButton(t(14),null).setPositiveButton(t(313)){_,_->
+                    if(!busy && account.status().signedIn){busy=true;account.delete(::completeAccount)}
+                }.create()
+            confirmation.setOnShowListener{confirmation.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(danger)}
+            confirmation.show()
+        }.apply{
+            setTypeface(null,Typeface.BOLD);setTextColor(Color.WHITE);minimumHeight=dp(52)
+            background=android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x33FFFFFF),
+                this@MainActivity.background(danger,10),null)
+        })
     }
     private fun createSiteBackup() {
         AlertDialog.Builder(this).setTitle(t(263)).setMessage(t(265)).setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
-            val settings=SiteBackup.Settings(language,prefs.getString("document_language","en") ?: "en",prefs.getBoolean("onboarding_complete",false),prefs.getString("tep_workspace",null))
+            val settings=SiteBackup.Settings(language,language,prefs.getBoolean("onboarding_complete",false),prefs.getString("tep_workspace",null))
             val file=File(cacheDir,"backup-"+java.util.UUID.randomUUID()+".zip")
             busy=true;worker.execute{
                 val result=runCatching{SiteBackup.write(file,SiteDatabase.get(this),filesDir,settings)}
@@ -2272,7 +2315,7 @@ class MainActivity : Activity() {
             val result=runCatching{
                 val restored=requireNotNull(contentResolver.openInputStream(uri)).use{SiteBackup.restore(it,SiteDatabase.get(this),filesDir,cacheDir)}
                 val old=prefs.getString("tep_tree",null)
-                val edit=prefs.edit().putString("ui_language",restored.ui).putString("document_language",restored.document).putBoolean("skip_welcome",true).putBoolean("onboarding_complete",true)
+                val edit=prefs.edit().putString("ui_language",restored.ui).remove("document_language").putBoolean("skip_welcome",true).putBoolean("onboarding_complete",true)
                     .remove("tep_tree").remove("tep_device")
                 if(restored.workspace==null)edit.remove("tep_workspace") else edit.putString("tep_workspace",restored.workspace)
                 val settingsSaved=edit.commit()
