@@ -376,6 +376,11 @@ interface SiteDao {
     @Query("SELECT id, diaryId, createdAt FROM diary_photos ORDER BY createdAt, id") fun photos(): List<DiaryPhotoInfo>
     @Query("SELECT jpeg FROM diary_photos WHERE id = :id") fun photoBytes(id: String): ByteArray?
     @Insert(onConflict = OnConflictStrategy.ABORT) fun insertPhoto(value: DiaryPhoto)
+    @Transaction fun addDiaryPhoto(value:DiaryPhoto) {
+        require(value.jpeg.isNotEmpty() && value.jpeg.size<=350000)
+        require(photos().count{it.diaryId==value.diaryId}<100)
+        insertPhoto(value)
+    }
     @Query("DELETE FROM diary_photos WHERE id = :id AND diaryId = :diaryId") fun deletePhoto(id: String, diaryId: String): Int
     @Insert(onConflict = OnConflictStrategy.ABORT) fun insertClient(value: Client)
     @Insert(onConflict = OnConflictStrategy.ABORT) fun insertProject(value: Project)

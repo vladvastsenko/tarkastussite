@@ -90,6 +90,9 @@ class MainActivity : Activity() {
     private var pendingWorkspaceProject:String?=null
     private var pendingWorkspaceKind:String?=null
     private var pendingWorkspaceTitle:String?=null
+    private var pendingCameraName:String?=null
+    private var pendingCameraTarget:Int=0
+    private var photoImportInFlight=false
     private var ready = false
     private var busy = false
     private var savingDialog: AlertDialog? = null
@@ -111,6 +114,8 @@ class MainActivity : Activity() {
         welcomeVisible = state?.getBoolean("welcomeVisible") ?: !prefs.getBoolean("skip_welcome",false)
         welcomeSkip = state?.getBoolean("welcomeSkip") ?: prefs.getBoolean("skip_welcome",false)
         diaryProjectId = state?.getString("diaryProjectId")
+        pendingCameraName=state?.getString("pendingCameraName")
+        pendingCameraTarget=state?.getInt("pendingCameraTarget") ?: 0
         pendingDiaryId = state?.getString("pendingDiaryId")
         pendingPdf = state?.getString("pendingPdf")
         timeProjectId = state?.getString("timeProjectId")
@@ -157,7 +162,7 @@ class MainActivity : Activity() {
         render()
         refresh()
     }
-    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("welcomeSkip",welcomeSkip); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); outState.putString("selectedHandoverId",selectedHandoverId); outState.putString("handoverProjectId",handoverProjectId); outState.putString("selectedWarrantyId",selectedWarrantyId); outState.putString("warrantyProjectId",warrantyProjectId); outState.putString("pendingWarrantyEvent",pendingWarrantyEvent); outState.putString("pendingWarrantyPhase",pendingWarrantyPhase); outState.putString("bundleProjectId",bundleProjectId);outState.putBoolean("bundleInternal",bundleInternal);outState.putStringArrayList("bundleSelection",ArrayList(bundleSelection)); outState.putString("pendingWorkspaceProject",pendingWorkspaceProject);outState.putString("pendingWorkspaceKind",pendingWorkspaceKind);outState.putString("pendingWorkspaceTitle",pendingWorkspaceTitle); outState.putString("homeProjectId",homeProjectId);outState.putString("estimateProjectId",estimateProjectId); super.onSaveInstanceState(outState) }
+    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("welcomeSkip",welcomeSkip); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); outState.putString("selectedHandoverId",selectedHandoverId); outState.putString("handoverProjectId",handoverProjectId); outState.putString("selectedWarrantyId",selectedWarrantyId); outState.putString("warrantyProjectId",warrantyProjectId); outState.putString("pendingWarrantyEvent",pendingWarrantyEvent); outState.putString("pendingWarrantyPhase",pendingWarrantyPhase); outState.putString("bundleProjectId",bundleProjectId);outState.putBoolean("bundleInternal",bundleInternal);outState.putStringArrayList("bundleSelection",ArrayList(bundleSelection)); outState.putString("pendingWorkspaceProject",pendingWorkspaceProject);outState.putString("pendingWorkspaceKind",pendingWorkspaceKind);outState.putString("pendingWorkspaceTitle",pendingWorkspaceTitle); outState.putString("homeProjectId",homeProjectId);outState.putString("estimateProjectId",estimateProjectId); outState.putString("pendingCameraName",pendingCameraName);outState.putInt("pendingCameraTarget",pendingCameraTarget);super.onSaveInstanceState(outState) }
     override fun onDestroy() { worker.shutdown(); super.onDestroy() }
     private fun refresh(write: (() -> Unit)? = null) {
         if (busy) return
@@ -167,7 +172,7 @@ class MainActivity : Activity() {
             val result=written.mapCatching { SiteSnapshot.read(dao) }
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
-                busy = false
+                busy = photoImportInFlight
                 result.onSuccess { snapshot ->
                     clients=snapshot.clients
                     projects=snapshot.projects
@@ -392,13 +397,32 @@ class MainActivity : Activity() {
         if(subtitle.isNotBlank()) box.addView(label(subtitle))
         body.addView(box, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(8) })
     }
+    private fun formFieldBackground():android.graphics.drawable.StateListDrawable {
+        fun shape(fill:Int,stroke:Int)=GradientDrawable().apply{setColor(fill);cornerRadius=dp(9).toFloat();setStroke(dp(1),stroke)}
+        return android.graphics.drawable.StateListDrawable().apply{
+            addState(intArrayOf(-android.R.attr.state_enabled),shape(Color.rgb(237,241,239),Color.rgb(207,217,212)))
+            addState(intArrayOf(android.R.attr.state_focused),shape(Color.WHITE,Color.rgb(35,101,93)))
+            addState(intArrayOf(),shape(Color.WHITE,Color.rgb(199,212,205)))
+        }
+    }
     private fun field(container: LinearLayout, key: Int, value: String = "", multiline: Boolean = false): EditText {
-        container.addView(label(t(key),14f))
-        return EditText(this).apply { setText(value); setSingleLine(!multiline); if(multiline) minLines=3; container.addView(this) }
+        val id=View.generateViewId()
+        container.addView(label(t(key),14f).apply{labelFor=id;setTypeface(null,Typeface.BOLD)})
+        return EditText(this).apply {
+            this.id=id;setText(value);setSingleLine(!multiline);textSize=16f
+            if(multiline){minLines=3;gravity=android.view.Gravity.TOP or android.view.Gravity.START}
+            minimumHeight=dp(48);background=formFieldBackground();setPadding(dp(12),dp(10),dp(12),dp(10))
+            container.addView(this,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(6)})
+        }
     }
     private fun spinner(container: LinearLayout, key: Int, names: List<String>, selected: Int): Spinner {
-        container.addView(label(t(key),14f))
-        return Spinner(this).apply { adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,names); setSelection(selected.coerceAtLeast(0)); container.addView(this) }
+        val id=View.generateViewId()
+        container.addView(label(t(key),14f).apply{labelFor=id;setTypeface(null,Typeface.BOLD)})
+        return Spinner(this).apply {
+            this.id=id;adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,names)
+            setSelection(selected.coerceAtLeast(0));minimumHeight=dp(48)
+            container.addView(this,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(6)})
+        }
     }
     private fun dialog(title: Int, content: LinearLayout, save: () -> Boolean) {
         val scroll=ScrollView(this).apply { addView(content) }
@@ -417,6 +441,8 @@ class MainActivity : Activity() {
             }
         }
         dlg.show()
+        val width=resources.configuration.screenWidthDp
+        if(width>=600)dlg.window?.setLayout(dp(minOf(width-32,680)),-2)
     }
     private fun form() = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(18),dp(8),dp(18),dp(8)) }
     private fun invalid(): Boolean { Toast.makeText(this,t(17),Toast.LENGTH_SHORT).show(); return false }
@@ -499,6 +525,80 @@ class MainActivity : Activity() {
             }
         }
     }
+    private fun clearPhotoTarget(target:Int) {
+        when(target){
+            101->pendingDiaryId=null
+            103->pendingReceiptId=null
+            104->{pendingScanProjectId=null;pendingScanCurrency=null}
+            105->{pendingSafetyFinding=null;pendingSafetyPhase=null}
+            106->{pendingWarrantyEvent=null;pendingWarrantyPhase=null}
+        }
+    }
+    private fun choosePhotoSource(target:Int) {
+        require(target in PhotoCapture.targets)
+        AlertDialog.Builder(this).setTitle(t(33)).setItems(arrayOf(t(284),t(285))){_,index->
+            if(busy){clearPhotoTarget(target);return@setItems}
+            if(index==0){
+                var file:File?=null
+                try{
+                    file=PhotoCapture.newFile(this)
+                    pendingCameraName=file.name;pendingCameraTarget=target
+                    startActivityForResult(PhotoCapture.intent(PhotoCapture.uri(this,file)),PhotoCapture.REQUEST)
+                }catch(e:Exception){
+                    file?.let{PhotoCapture.cleanup(this,it)}
+                    pendingCameraName=null;pendingCameraTarget=0;clearPhotoTarget(target)
+                    Toast.makeText(this,t(286),Toast.LENGTH_LONG).show()
+                }
+            }else{
+                try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="image/*";addCategory(Intent.CATEGORY_OPENABLE)},target)}
+                catch(e:Exception){clearPhotoTarget(target);Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+            }
+        }.setNegativeButton(t(14)){_,_->clearPhotoTarget(target)}.setOnCancelListener{clearPhotoTarget(target)}.show()
+    }
+    private fun handlePhotoResult(target:Int,uri:Uri?,cameraFile:File?) {
+        val id=when(target){101->pendingDiaryId;103->pendingReceiptId;104->pendingScanProjectId;105->pendingSafetyFinding;106->pendingWarrantyEvent;else->null}
+        val extra=when(target){104->pendingScanCurrency;105->pendingSafetyPhase;106->pendingWarrantyPhase;else->null}
+        clearPhotoTarget(target)
+        if(id==null || uri==null || (target in setOf(104,105,106) && extra==null)){
+            cameraFile?.let{PhotoCapture.cleanup(this,it)}
+            Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return
+        }
+        // Queue behind initial loading if the activity was recreated while the picker was open.
+        photoImportInFlight=true;busy=true
+        worker.execute{
+            val loaded=runCatching{DiaryPhotoCodec.read(contentResolver,uri)}
+            cameraFile?.let{PhotoCapture.cleanup(this,it)}
+            if(target==104){
+                val bytes=loaded.getOrNull()
+                val recognized=bytes?.let{runCatching{ReceiptOcr.read(it)}.getOrNull()}
+                val proposal=recognized?.let{ReceiptParser.parse(it)}
+                runOnUiThread{
+                    photoImportInFlight=false;busy=false
+                    if(isDestroyed || isFinishing)return@runOnUiThread
+                    val project=projects.find{it.id==id}
+                    if(project==null || bytes==null){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return@runOnUiThread}
+                    if(recognized.isNullOrBlank())Toast.makeText(this,t(147),Toast.LENGTH_LONG).show()
+                    financialDialog(project,null,bytes,proposal,recognized,extra)
+                }
+            }else{
+                val result=loaded.mapCatching{jpeg->
+                    when(target){
+                        101->dao.addDiaryPhoto(DiaryPhoto(diaryId=id,jpeg=jpeg))
+                        103->dao.addReceipt(ReceiptImage(entryId=id,jpeg=jpeg))
+                        105->dao.addSafetyPhoto(SafetyPhoto(findingId=id,phase=requireNotNull(extra),jpeg=jpeg))
+                        106->dao.addWarrantyPhoto(WarrantyPhoto(eventId=id,phase=requireNotNull(extra),jpeg=jpeg))
+                        else->error("Unsupported photo target")
+                    }
+                }
+                runOnUiThread{
+                    photoImportInFlight=false;busy=false
+                    if(isDestroyed || isFinishing)return@runOnUiThread
+                    if(result.isFailure)Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
+                    refresh()
+                }
+            }
+        }
+    }
     private fun photoDialog(id: String) {
         val existing = photos.filter { it.diaryId == id }
         val choices = listOf(t(33)) + existing.mapIndexed { i,_ -> t(32) + " " + (i+1) }
@@ -506,8 +606,7 @@ class MainActivity : Activity() {
             if(index==0) {
                 if(existing.size>=100) { Toast.makeText(this,t(18),Toast.LENGTH_LONG).show(); return@setItems }
                 pendingDiaryId=id
-                try { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply { type="image/*"; addCategory(Intent.CATEGORY_OPENABLE) },101) }
-                catch(e: Exception) { pendingDiaryId=null; Toast.makeText(this,t(18),Toast.LENGTH_LONG).show() }
+                choosePhotoSource(101)
             } else showPhoto(existing[index-1])
         }.setNegativeButton(t(14),null).show()
     }
@@ -531,60 +630,24 @@ class MainActivity : Activity() {
     @Deprecated("Activity result API compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
-        if(requestCode==101) {
-            val id=pendingDiaryId; pendingDiaryId=null
-            val uri=data?.data
-            if(resultCode==RESULT_OK && id!=null && uri!=null) refresh {
-                check(dao.photos().count { it.diaryId == id } < 100)
-                dao.insertPhoto(DiaryPhoto(diaryId=id,jpeg=DiaryPhotoCodec.read(contentResolver,uri)))
+        if(requestCode==PhotoCapture.REQUEST) {
+            val name=pendingCameraName;val target=pendingCameraTarget
+            pendingCameraName=null;pendingCameraTarget=0
+            val file=name?.takeIf{PhotoCapture.validName(it)}?.let{runCatching{PhotoCapture.file(this,it)}.getOrNull()}
+            if(target in PhotoCapture.targets && file!=null && resultCode==RESULT_OK && file.length() in 1L..64L*1024*1024) {
+                val uri=runCatching{PhotoCapture.uri(this,file)}.getOrNull()
+                handlePhotoResult(target,uri,file)
+            } else {
+                file?.let{PhotoCapture.cleanup(this,it)}
+                if(target in PhotoCapture.targets)clearPhotoTarget(target)
+                if(resultCode==RESULT_OK)Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
             }
+            return
         }
-        if(requestCode==103) {
-            val id=pendingReceiptId; pendingReceiptId=null
-            val uri=data?.data
-            if(resultCode==RESULT_OK && id!=null && uri!=null) refresh {
-                dao.addReceipt(ReceiptImage(entryId=id,jpeg=DiaryPhotoCodec.read(contentResolver,uri)))
-            }
-        }
-        if(requestCode==104) {
-            val projectId=pendingScanProjectId; val currency=pendingScanCurrency
-            pendingScanProjectId=null; pendingScanCurrency=null
-            val uri=data?.data
-            if(resultCode==RESULT_OK && projectId!=null && currency!=null && uri!=null) scanReceipt(projectId,currency,uri)
-        }
-        if(requestCode==105) {
-            val finding=pendingSafetyFinding; val phase=pendingSafetyPhase
-            pendingSafetyFinding=null; pendingSafetyPhase=null
-            val uri=data?.data
-            if(resultCode==RESULT_OK && finding!=null && phase!=null && uri!=null) {
-                busy=true
-                worker.execute {
-                    val result=runCatching { dao.addSafetyPhoto(SafetyPhoto(findingId=finding,phase=phase,jpeg=DiaryPhotoCodec.read(contentResolver,uri))) }
-                    runOnUiThread {
-                        if(isDestroyed || isFinishing) return@runOnUiThread
-                        busy=false
-                        if(result.isFailure) Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
-                        refresh()
-                    }
-                }
-            }
-        }
-        if(requestCode==106) {
-            val id=pendingWarrantyEvent;val phase=pendingWarrantyPhase
-            pendingWarrantyEvent=null;pendingWarrantyPhase=null
-            val uri=data?.data
-            if(resultCode==RESULT_OK && id!=null && phase!=null && uri!=null) {
-                busy=true
-                worker.execute {
-                    val result=runCatching{dao.addWarrantyPhoto(WarrantyPhoto(eventId=id,phase=phase,jpeg=DiaryPhotoCodec.read(contentResolver,uri)))}
-                    runOnUiThread {
-                        if(isDestroyed || isFinishing) return@runOnUiThread
-                        busy=false
-                        if(result.isFailure) Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
-                        refresh()
-                    }
-                }
-            }
+        if(requestCode in PhotoCapture.targets){
+            if(resultCode==RESULT_OK && data?.data!=null)handlePhotoResult(requestCode,data.data,null)
+            else clearPhotoTarget(requestCode)
+            return
         }
         if(requestCode==107 && resultCode==RESULT_OK) data?.data?.let{readTep(it)}
         if(requestCode==108 && resultCode==RESULT_OK) data?.data?.let{connectWorkspace(it,data.flags)}
@@ -1160,31 +1223,13 @@ class MainActivity : Activity() {
         body.addView(button(t(134)) { financialDialog(project,null) })
         body.addView(button(t(144)) {
             pendingScanProjectId=project.id; pendingScanCurrency=financeCurrency
-            try { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply { type="image/*"; addCategory(Intent.CATEGORY_OPENABLE) },104) }
-            catch(e:Exception) { pendingScanProjectId=null; pendingScanCurrency=null; Toast.makeText(this,t(18),Toast.LENGTH_LONG).show() }
+            choosePhotoSource(104)
         })
         if(selected.isNotEmpty()) body.addView(button("PDF") { exportFinance(project,selected,estimate) })
         selected.forEach { entry ->
             val total=java.math.BigDecimal(entry.net)+java.math.BigDecimal(entry.vat)
             card(entry.description,listOf(entry.date,t(129+FinanceMath.directions.indexOf(entry.direction)),entry.counterparty,money(total),entry.reference).filter{it.isNotBlank()}.joinToString("\n")) { financialDialog(project,entry) }
             body.addView(button(t(135)+" ("+receipts.count{it.entryId==entry.id}+")") { receiptDialog(entry) })
-        }
-    }
-    private fun scanReceipt(projectId:String,currency:String,uri:Uri) {
-        busy=true
-        worker.execute {
-            val loaded=runCatching { DiaryPhotoCodec.read(contentResolver,uri) }
-            val bytes=loaded.getOrNull()
-            val recognized=bytes?.let { runCatching { ReceiptOcr.read(it) }.getOrNull() }
-            val proposal=recognized?.let { ReceiptParser.parse(it) }
-            runOnUiThread {
-                busy=false
-                if(isDestroyed || isFinishing) return@runOnUiThread
-                val project=projects.find{it.id==projectId}
-                if(project==null || bytes==null) { Toast.makeText(this,t(18),Toast.LENGTH_LONG).show(); return@runOnUiThread }
-                if(recognized.isNullOrBlank()) Toast.makeText(this,t(147),Toast.LENGTH_LONG).show()
-                financialDialog(project,null,bytes,proposal,recognized,currency)
-            }
         }
     }
     private fun financialDialog(project:Project,old:FinancialEntry?,scan:ByteArray?=null,proposal:ReceiptParser.Suggestion?=null,recognized:String?=null,scanCurrency:String?=null) {
@@ -1233,8 +1278,7 @@ class MainActivity : Activity() {
             if(i==0) {
                 if(existing.size>=20) { Toast.makeText(this,t(18),Toast.LENGTH_LONG).show(); return@setItems }
                 pendingReceiptId=entry.id
-                try { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="image/*";addCategory(Intent.CATEGORY_OPENABLE)},103) }
-                catch(e:Exception) { pendingReceiptId=null; Toast.makeText(this,t(18),Toast.LENGTH_LONG).show() }
+                choosePhotoSource(103)
             } else showReceipt(existing[i-1])
         }.setNegativeButton(t(14),null).show()
     }
@@ -1414,8 +1458,7 @@ class MainActivity : Activity() {
             if(i==0) {
                 if(existing.size>=20) {Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return@setItems}
                 pendingSafetyFinding=finding.id; pendingSafetyPhase=phase
-                try {startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="image/*";addCategory(Intent.CATEGORY_OPENABLE)},105)}
-                catch(e:Exception) {pendingSafetyFinding=null;pendingSafetyPhase=null;Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+                choosePhotoSource(105)
             } else showSafetyPhoto(existing[i-1])
         }.setNegativeButton(t(14),null).show()
     }
@@ -1709,8 +1752,7 @@ class MainActivity : Activity() {
             if(i==0) {
                 if(existing.size>=20){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return@setItems}
                 pendingWarrantyEvent=v.id;pendingWarrantyPhase=phase
-                try {startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="image/*";addCategory(Intent.CATEGORY_OPENABLE)},106)}
-                catch(e:Exception){pendingWarrantyEvent=null;pendingWarrantyPhase=null;Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+                choosePhotoSource(106)
             } else showWarrantyPhoto(existing[i-1])
         }.setNegativeButton(t(14),null).show()
     }
