@@ -1,0 +1,11 @@
+# Site architecture — milestone 0.1
+
+Cloud and Pro are outside this repository. Local data is authoritative and Room is private to Site. Never share the database file. The tep-core module is an independent JVM layer for the TEP 1.0 contract and does not depend on Android.
+
+Client, project and diary entries use immutable UUID identities and UTC creation/modification timestamps. Project references a client; diary references a project. No cascading deletions. The initial local model has no remote revision history yet; introduce a transactional exchange ledger before adding import/export. Never infer identity from a name/address.
+
+TEP manifest format: protocol, formatVersion, minReaderVersion, packageId, workspaceId, sourceApp, sourceAppVersion, createdAt, requiredFeatures and entries (path, bytes, mimeType, sha256). Entity envelope: schemaVersion, entityType, entityId, workspaceId, projectId when applicable, sourceApp, sourceAppVersion, authorDeviceId, createdAt, modifiedAt, revision, revisionId, parents, status, payload. Keep unknown fields on re-export. Unsupported major versions or required features must fail closed.
+
+Future implementation order: schema migration/ledger; deterministic fixture tests with Cloud/Pro; bounded ZIP validation and atomic import; local ZIP backup/export and PDF; then user-selected SAF workspace, permission and conflict tests. No broad Drive scope; direct Drive API only after explicit approval and two-account tests. Separate private backups from shared workspace. Foreign document types read-only unless explicitly supported. No remote deletion or last-writer-wins. Revision IDs, not revision number, distinguish branches.
+
+The current language roster follows Pro main at 9c50354 (includes Icelandic). Dutch is a separately staged change, not silently substituted. National profiles, document rendering, user-facing workspace, receipt recognition, schedules and other modules are future work. Document language preference currently stores a setting only.
