@@ -64,6 +64,12 @@ class LocalProjectPdfTest {
             assertEquals(setOf(x.id,second.id),restored.dao().workspaceDocuments(a.id,LocalProjectPdf.SCOPE).map{it.id}.toSet())
             assertArrayEquals(cloud,WorkspaceLocalPdf.verified(backupRoot,x).readBytes())
             assertArrayEquals(pro,WorkspaceLocalPdf.verified(backupRoot,second).readBytes())
+            val preview=PdfPreviewPage.read(WorkspaceLocalPdf.verified(backupRoot,x),0)
+            try{
+                assertEquals(1,preview.count)
+                assertEquals(0,preview.index)
+                assertTrue(preview.bitmap.width>0 && preview.bitmap.height>0)
+            }finally{preview.bitmap.recycle()}
         }finally{origin.close();restored.close();dir.deleteRecursively()}
     }
 }
