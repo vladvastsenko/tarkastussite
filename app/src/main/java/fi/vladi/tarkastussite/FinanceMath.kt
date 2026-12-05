@@ -7,7 +7,8 @@ import java.time.LocalDate
 
 internal object FinanceMath {
     val directions=listOf("income","expense")
-    private fun money(raw:String,currency:String):BigDecimal? {
+    fun money(raw:String,currency:String):BigDecimal? {
+        if(currency !in EstimateMath.currencies)return null
         val n=EstimateMath.decimal(raw) ?: return null
         return runCatching { n.setScale(EstimateMath.scale(currency),RoundingMode.UNNECESSARY) }.getOrNull()
     }
@@ -29,7 +30,9 @@ internal object FinanceMath {
     }
     fun select(entries:List<FinancialEntry>,project:String,currency:String)=entries.filter{it.projectId==project && it.currency==currency}
     fun balance(entries:List<FinancialEntry>,project:String,currency:String):Balance {
+        require(currency in EstimateMath.currencies)
         val selected=select(entries,project,currency)
+        require(selected.all(::valid))
         val zero=BigDecimal.ZERO.setScale(EstimateMath.scale(currency))
         fun sum(direction:String):Total {
             val group=selected.filter{it.direction==direction}

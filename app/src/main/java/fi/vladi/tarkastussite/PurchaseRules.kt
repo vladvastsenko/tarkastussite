@@ -15,9 +15,10 @@ internal object PurchaseRules {
         return v.projectId.isNotBlank() && v.supplierId.isNotBlank() && v.status in statuses &&
             (expected==null || !expected.isBefore(start)) && amounts(v)!=null
     }
-    fun accepted(rows:List<PurchaseDelivery>)=rows.fold(BigDecimal.ZERO){a,v->a+BigDecimal(v.accepted)}
-    fun rejected(rows:List<PurchaseDelivery>)=rows.fold(BigDecimal.ZERO){a,v->a+BigDecimal(v.rejected)}
-    fun remaining(v:PurchaseItem,rows:List<PurchaseDelivery>)=BigDecimal(v.quantity)-accepted(rows)
+    private fun quantity(raw:String)=requireNotNull(EstimateMath.decimal(raw))
+    fun accepted(rows:List<PurchaseDelivery>)=rows.fold(BigDecimal.ZERO){a,v->a+quantity(v.accepted)}
+    fun rejected(rows:List<PurchaseDelivery>)=rows.fold(BigDecimal.ZERO){a,v->a+quantity(v.rejected)}
+    fun remaining(v:PurchaseItem,rows:List<PurchaseDelivery>)=quantity(v.quantity)-accepted(rows)
     fun next(old:PurchaseItem?,rows:List<PurchaseDelivery>):List<String> = when(old?.status) {
         null -> listOf("planned")
         "planned" -> statuses

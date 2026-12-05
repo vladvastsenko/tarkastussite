@@ -24,4 +24,8 @@ class PurchaseRulesTest {
         assertEquals(BigDecimal("2510.00"),PurchaseRules.amounts(v)?.gross)
         assertFalse(PurchaseRules.validDelivery(v.copy(status="planned"),a,emptyList()))
     }
+    @Test fun commaQuantitiesRemainExact(){
+        val item=PurchaseItem(projectId="p",supplierId="s",description="Material",date="2026-12-05",expectedDate=null,quantity="2,5",unit="m",unitCost="20",vatPercent="25",currency="EUR")
+        assertEquals(0,PurchaseRules.remaining(item,emptyList()).compareTo(java.math.BigDecimal("2.5")))
+    }
 }

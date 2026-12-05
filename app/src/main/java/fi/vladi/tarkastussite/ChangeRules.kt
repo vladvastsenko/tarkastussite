@@ -49,6 +49,7 @@ internal object ChangeRules {
         return old==value.copy(status=old.status,decisionDate=old.decisionDate,decidedBy=old.decidedBy,decisionReference=old.decisionReference,modifiedAt=old.modifiedAt)
     }
     fun total(values:List<ChangeOrder>,estimateId:String,currency:String,status:String):Amount {
+        require(currency in EstimateMath.currencies && status in statuses)
         val zero=BigDecimal.ZERO.setScale(EstimateMath.scale(currency))
         return values.filter{it.estimateId==estimateId && it.status==status}.fold(Amount(zero,zero)) { a,v ->
             require(v.currency==currency)

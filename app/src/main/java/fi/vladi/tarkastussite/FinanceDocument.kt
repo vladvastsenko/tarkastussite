@@ -22,7 +22,9 @@ internal object FinanceDocument {
             add(t(141))
             for(e in selected) {
                 add(e.date+" · "+t(129+FinanceMath.directions.indexOf(e.direction))+" · "+t(89+EstimateMath.categories.indexOf(e.category))+" · "+e.description)
-                add(listOf(e.counterparty,e.reference,t(99)+": "+money(BigDecimal(e.net)),t(100)+": "+money(BigDecimal(e.vat)),t(101)+": "+money(BigDecimal(e.net)+BigDecimal(e.vat))).filter{it.isNotBlank()}.joinToString(" · "))
+                val net=requireNotNull(FinanceMath.money(e.net,currency))
+                val vat=requireNotNull(FinanceMath.money(e.vat,currency))
+                add(listOf(e.counterparty,e.reference,t(99)+": "+money(net),t(100)+": "+money(vat),t(101)+": "+money(net+vat)).filter{it.isNotBlank()}.joinToString(" · "))
             }
         }
     }

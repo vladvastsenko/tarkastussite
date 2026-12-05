@@ -1369,7 +1369,7 @@ class MainActivity : Activity() {
         })
         if(selected.isNotEmpty()) body.addView(button("PDF") { exportFinance(project,selected,estimate) })
         selected.forEach { entry ->
-            val total=java.math.BigDecimal(entry.net)+java.math.BigDecimal(entry.vat)
+            val total=requireNotNull(FinanceMath.money(entry.net,entry.currency))+requireNotNull(FinanceMath.money(entry.vat,entry.currency))
             card(entry.description,listOf(entry.date,t(129+FinanceMath.directions.indexOf(entry.direction)),entry.counterparty,money(total),entry.reference).filter{it.isNotBlank()}.joinToString("\n")) { financialDialog(project,entry) }
             body.addView(button(t(135)+" ("+receipts.count{it.entryId==entry.id}+")") { receiptDialog(entry) })
         }

@@ -405,7 +405,10 @@ interface SiteDao {
         } else insertEstimate(value)
     }
     @Transaction fun saveEstimateLine(value: EstimateLine, existing: Boolean) {
-        require(fi.vladi.tarkastussite.EstimateMath.amounts(value)!=null)
+        val estimate=requireNotNull(estimates().find{it.id==value.estimateId})
+        require(fi.vladi.tarkastussite.EstimateMath.amounts(value,estimate.currency)!=null)
+        val old=estimateLines().find{it.id==value.id}
+        require(existing==(old!=null) && (old==null || old.estimateId==value.estimateId))
         if(existing) check(updateEstimateLine(value)==1) else insertEstimateLine(value)
     }
     @Query("SELECT * FROM site_tasks ORDER BY startDate, endDate, id") fun tasks(): List<SiteTask>
