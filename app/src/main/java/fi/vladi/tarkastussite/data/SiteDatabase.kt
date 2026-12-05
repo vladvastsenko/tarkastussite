@@ -120,8 +120,39 @@ data class PurchaseItem(@PrimaryKey val id:String=newId(),val projectId:String,v
 data class PurchaseDelivery(@PrimaryKey val id:String=newId(),val purchaseId:String,val date:String,val accepted:String,val rejected:String,
     val reference:String,val receivedBy:String,val notes:String="",val createdAt:String=now())
 
+@Entity(tableName="handovers",foreignKeys=[ForeignKey(entity=Project::class,parentColumns=["id"],childColumns=["projectId"],onDelete=ForeignKey.RESTRICT)],indices=[Index("projectId")])
+data class Handover(@PrimaryKey val id:String=newId(),val projectId:String,val title:String,val date:String,val participants:String,val scope:String,
+    val notes:String="",val decision:String="draft",val decisionDate:String?=null,val decidedBy:String="",val decisionReference:String="",
+    val createdAt:String=now(),val modifiedAt:String=createdAt)
+
+@Entity(tableName="handover_defects",foreignKeys=[ForeignKey(entity=Handover::class,parentColumns=["id"],childColumns=["handoverId"],onDelete=ForeignKey.RESTRICT)],indices=[Index("handoverId")])
+data class HandoverDefect(@PrimaryKey val id:String=newId(),val handoverId:String,val location:String,val description:String,val action:String,
+    val responsible:String,val dueDate:String?,val closedDate:String?=null,val verifiedBy:String="",val closureNote:String="",
+    val createdAt:String=now(),val modifiedAt:String=createdAt)
+
 @Dao
 interface SiteDao {
+    @Query("SELECT * FROM handovers ORDER BY date DESC,createdAt DESC,id") fun handovers():List<Handover>
+    @Query("SELECT * FROM handover_defects ORDER BY createdAt,id") fun handoverDefects():List<HandoverDefect>
+    @Insert(onConflict=OnConflictStrategy.ABORT) fun insertHandover(value:Handover)
+    @Update fun updateHandover(value:Handover):Int
+    @Insert(onConflict=OnConflictStrategy.ABORT) fun insertHandoverDefect(value:HandoverDefect)
+    @Update fun updateHandoverDefect(value:HandoverDefect):Int
+    @Transaction fun saveHandover(value:Handover,existing:Boolean) {
+        val old=handovers().find{it.id==value.id}
+        require(existing==(old!=null))
+        require(fi.vladi.tarkastussite.HandoverRules.valid(value))
+        require(fi.vladi.tarkastussite.HandoverRules.transition(old,value,handoverDefects().filter{it.handoverId==value.id}))
+        if(existing) check(updateHandover(value)==1) else insertHandover(value)
+    }
+    @Transaction fun saveHandoverDefect(value:HandoverDefect,existing:Boolean) {
+        val round=requireNotNull(handovers().find{it.id==value.handoverId})
+        val old=handoverDefects().find{it.id==value.id}
+        require(existing==(old!=null))
+        require(fi.vladi.tarkastussite.HandoverRules.validDefect(round,value))
+        require(fi.vladi.tarkastussite.HandoverRules.defectTransition(round,old,value))
+        if(existing) check(updateHandoverDefect(value)==1) else insertHandoverDefect(value)
+    }
     @Query("SELECT * FROM suppliers ORDER BY name,id") fun suppliers():List<Supplier>
     @Query("SELECT * FROM purchase_items ORDER BY date DESC,createdAt DESC,id") fun purchases():List<PurchaseItem>
     @Query("SELECT * FROM purchase_deliveries ORDER BY date DESC,createdAt DESC,id") fun deliveries():List<PurchaseDelivery>
@@ -279,7 +310,7 @@ interface SiteDao {
     @Update fun updateProject(value: Project): Int
     @Update fun updateDiary(value: DiaryEntry): Int
 }
-@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class, Worker::class, WorkShift::class, SiteTask::class, TaskDependency::class, Estimate::class, EstimateLine::class, ChangeOrder::class, FinancialEntry::class, ReceiptImage::class, SafetyRound::class, SafetyCount::class, SafetyFinding::class, SafetyPhoto::class, Supplier::class, PurchaseItem::class, PurchaseDelivery::class], version = 12, exportSchema = true)
+@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class, Worker::class, WorkShift::class, SiteTask::class, TaskDependency::class, Estimate::class, EstimateLine::class, ChangeOrder::class, FinancialEntry::class, ReceiptImage::class, SafetyRound::class, SafetyCount::class, SafetyFinding::class, SafetyPhoto::class, Supplier::class, PurchaseItem::class, PurchaseDelivery::class, Handover::class, HandoverDefect::class], version = 13, exportSchema = true)
 abstract class SiteDatabase : RoomDatabase() {
     abstract fun dao(): SiteDao
     companion object {
@@ -371,9 +402,17 @@ abstract class SiteDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_purchase_deliveries_purchaseId ON purchase_deliveries(purchaseId)")
             }
         }
+        internal val MIGRATION_12_13 = object : Migration(12,13) {
+            override fun migrate(db:SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS handovers (id TEXT NOT NULL PRIMARY KEY, projectId TEXT NOT NULL, title TEXT NOT NULL, date TEXT NOT NULL, participants TEXT NOT NULL, scope TEXT NOT NULL, notes TEXT NOT NULL, decision TEXT NOT NULL, decisionDate TEXT, decidedBy TEXT NOT NULL, decisionReference TEXT NOT NULL, createdAt TEXT NOT NULL, modifiedAt TEXT NOT NULL, FOREIGN KEY(projectId) REFERENCES projects(id) ON UPDATE NO ACTION ON DELETE RESTRICT)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_handovers_projectId ON handovers(projectId)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS handover_defects (id TEXT NOT NULL PRIMARY KEY, handoverId TEXT NOT NULL, location TEXT NOT NULL, description TEXT NOT NULL, action TEXT NOT NULL, responsible TEXT NOT NULL, dueDate TEXT, closedDate TEXT, verifiedBy TEXT NOT NULL, closureNote TEXT NOT NULL, createdAt TEXT NOT NULL, modifiedAt TEXT NOT NULL, FOREIGN KEY(handoverId) REFERENCES handovers(id) ON UPDATE NO ACTION ON DELETE RESTRICT)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_handover_defects_handoverId ON handover_defects(handoverId)")
+            }
+        }
         @Volatile private var instance: SiteDatabase? = null
         fun get(context: Context): SiteDatabase = instance ?: synchronized(this) {
-            instance ?: Room.databaseBuilder(context.applicationContext, SiteDatabase::class.java, "site.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12).build().also { instance = it }
+            instance ?: Room.databaseBuilder(context.applicationContext, SiteDatabase::class.java, "site.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13).build().also { instance = it }
         }
     }
 }

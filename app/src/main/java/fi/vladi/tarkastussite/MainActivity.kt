@@ -71,6 +71,10 @@ class MainActivity : Activity() {
     private var purchaseDeliveries=emptyList<PurchaseDelivery>()
     private var purchaseProjectId:String?=null
     private var selectedPurchaseId:String?=null
+    private var handovers=emptyList<Handover>()
+    private var handoverDefects=emptyList<HandoverDefect>()
+    private var selectedHandoverId:String?=null
+    private var handoverProjectId:String?=null
     private var ready = false
     private var busy = false
     private var savingDialog: AlertDialog? = null
@@ -111,6 +115,8 @@ class MainActivity : Activity() {
         pendingSafetyPhase=state?.getString("pendingSafetyPhase")
         purchaseProjectId=state?.getString("purchaseProjectId")
         selectedPurchaseId=state?.getString("selectedPurchaseId")
+        selectedHandoverId=state?.getString("selectedHandoverId")
+        handoverProjectId=state?.getString("handoverProjectId")
         dao = SiteDatabase.get(this).dao()
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(241,245,243)) }
         root.setOnApplyWindowInsetsListener { view, insets ->
@@ -123,19 +129,19 @@ class MainActivity : Activity() {
         render()
         refresh()
     }
-    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("welcomeSkip",welcomeSkip); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); super.onSaveInstanceState(outState) }
+    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("welcomeSkip",welcomeSkip); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); outState.putString("selectedHandoverId",selectedHandoverId); outState.putString("handoverProjectId",handoverProjectId); super.onSaveInstanceState(outState) }
     override fun onDestroy() { worker.shutdown(); super.onDestroy() }
     private fun refresh(write: (() -> Unit)? = null) {
         if (busy) return
         busy = true
         worker.execute {
-            val result = runCatching { write?.invoke(); Triple(Triple(dao.clients(), dao.projects(), dao.diary()), dao.photos(), Triple(dao.workers(), dao.shifts(), Triple(dao.tasks(),dao.dependencies(),Triple(dao.estimates(),dao.estimateLines(),Triple(dao.changes(),dao.financialEntries(),Pair(dao.receipts(),Triple(dao.safetyRounds(),dao.safetyCounts(),Triple(dao.safetyFindings(),dao.safetyPhotos(),Triple(dao.suppliers(),dao.purchases(),dao.deliveries()))))))))) }
+            val result = runCatching { write?.invoke(); Triple(Triple(dao.clients(), dao.projects(), dao.diary()), dao.photos(), Triple(dao.workers(), dao.shifts(), Triple(dao.tasks(),dao.dependencies(),Triple(dao.estimates(),dao.estimateLines(),Triple(dao.changes(),dao.financialEntries(),Pair(dao.receipts(),Triple(dao.safetyRounds(),dao.safetyCounts(),Triple(dao.safetyFindings(),dao.safetyPhotos(),Triple(dao.suppliers(),dao.purchases(),Triple(dao.deliveries(),dao.handovers(),dao.handoverDefects())))))))))) }
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 busy = false
                 result.onSuccess { (records,images,time) ->
                     val (c,p,d)=records
-                    clients=c; projects=p; diary=d; photos=images; workers=time.first; shifts=time.second; tasks=time.third.first; taskDependencies=time.third.second; estimates=time.third.third.first; estimateLines=time.third.third.second; changes=time.third.third.third.first; financialEntries=time.third.third.third.second; receipts=time.third.third.third.third.first; safetyRounds=time.third.third.third.third.second.first; safetyCounts=time.third.third.third.third.second.second; safetyFindings=time.third.third.third.third.second.third.first; safetyPhotos=time.third.third.third.third.second.third.second; suppliers=time.third.third.third.third.second.third.third.first; purchases=time.third.third.third.third.second.third.third.second; purchaseDeliveries=time.third.third.third.third.second.third.third.third; ready=true
+                    clients=c; projects=p; diary=d; photos=images; workers=time.first; shifts=time.second; tasks=time.third.first; taskDependencies=time.third.second; estimates=time.third.third.first; estimateLines=time.third.third.second; changes=time.third.third.third.first; financialEntries=time.third.third.third.second; receipts=time.third.third.third.third.first; safetyRounds=time.third.third.third.third.second.first; safetyCounts=time.third.third.third.third.second.second; safetyFindings=time.third.third.third.third.second.third.first; safetyPhotos=time.third.third.third.third.second.third.second; suppliers=time.third.third.third.third.second.third.third.first; purchases=time.third.third.third.third.second.third.third.second; purchaseDeliveries=time.third.third.third.third.second.third.third.third.first; handovers=time.third.third.third.third.second.third.third.third.second; handoverDefects=time.third.third.third.third.second.third.third.third.third; ready=true
                     savingDialog?.dismiss()
                 }.onFailure {
                     savingDialog?.let { dialog ->
@@ -156,7 +162,7 @@ class MainActivity : Activity() {
         if(welcomeVisible) { renderWelcome(); return }
         root.addView(label("Tarkastus Site", 26f).apply { setTypeface(null, Typeface.BOLD) })
         val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val sections=listOf(0 to 0,1 to 1,2 to 2,4 to 42,5 to 63,6 to 86,7 to 110,8 to 128,9 to 153,10 to 190,3 to 3)
+        val sections=listOf(0 to 0,1 to 1,2 to 2,4 to 42,5 to 63,6 to 86,7 to 110,8 to 128,9 to 153,10 to 190,11 to 207,3 to 3)
         val navScroll=HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled=false }
         sections.forEach { (id,key) -> nav.addView(button(t(key)) { screen=id; render() }) }
         navScroll.addView(nav)
@@ -178,6 +184,7 @@ class MainActivity : Activity() {
             8 -> financeScreen()
             9 -> safetyScreen()
             10 -> purchaseScreen()
+            11 -> handoverScreen()
         }
     }
     private fun renderWelcome() {
@@ -408,7 +415,7 @@ class MainActivity : Activity() {
         if(requestCode==102) {
             val name=pendingPdf; pendingPdf=null
             val uri=data?.data
-            if(name!=null && name.matches(Regex("(diary|time|estimate|offer|change|finance|safety|purchase)-[a-f0-9-]+[.](pdf|xlsx)"))) {
+            if(name!=null && name.matches(Regex("(diary|time|estimate|offer|change|finance|safety|purchase|handover)-[a-f0-9-]+[.](pdf|xlsx)"))) {
                 val file=File(cacheDir,name)
                 if(resultCode==RESULT_OK && uri!=null) {
                     busy=true
@@ -1351,6 +1358,87 @@ class MainActivity : Activity() {
         busy=true
         worker.execute {
             val result=runCatching{EstimatePdf.write(file,PurchaseDocument.create(project,supplier,v,rows,lang))}
+            runOnUiThread {
+                busy=false
+                if(isDestroyed || isFinishing){file.delete();return@runOnUiThread}
+                if(result.isSuccess) previewPdf(file) else {file.delete();Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+            }
+        }
+    }
+    private fun handoverScreen() {
+        body.addView(label(t(207),22f))
+        val h=handovers.find{it.id==selectedHandoverId}
+        if(h==null) {
+            body.addView(button(t(208)){handoverDialog(null)})
+            body.addView(button(projects.find{it.id==handoverProjectId}?.name ?: t(31)){
+                AlertDialog.Builder(this).setTitle(t(1)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()){_,i->handoverProjectId=projects.getOrNull(i-1)?.id;render()}.show()
+            })
+            val shown=handovers.filter{handoverProjectId==null || it.projectId==handoverProjectId}
+            if(shown.isEmpty()) body.addView(label(t(15)))
+            for(v in shown) card(v.title,listOf(projects.find{it.id==v.projectId}?.name.orEmpty(),v.date,t(210+HandoverRules.decisions.indexOf(v.decision)),t(189)+": "+handoverDefects.count{it.handoverId==v.id && it.closedDate==null}).joinToString("\n")){selectedHandoverId=v.id;render()}
+            return
+        }
+        body.addView(button("‹ "+t(207)){selectedHandoverId=null;render()})
+        body.addView(label(h.title,20f));body.addView(label(h.date+" · "+t(210+HandoverRules.decisions.indexOf(h.decision))))
+        body.addView(label(h.participants));body.addView(label(h.scope));body.addView(label(h.notes))
+        h.decisionDate?.let{body.addView(label(t(120)+": "+it+" · "+h.decidedBy+" · "+h.decisionReference));body.addView(label(t(127),14f))}
+        val rows=handoverDefects.filter{it.handoverId==h.id}
+        if(h.decision=="draft") {
+            body.addView(button(t(208)){handoverDialog(h)})
+            body.addView(button(t(209)){handoverDefectDialog(h,null)})
+        }
+        body.addView(button("PDF"){exportHandover(h,rows)})
+        body.addView(label(t(189)+" ("+rows.count{it.closedDate==null}+")",20f))
+        for(v in rows) {
+            card(v.description,listOf(v.location,v.action,v.responsible,v.dueDate.orEmpty(),if(HandoverRules.overdue(v,LocalDate.now()))t(74) else "",v.closedDate?.let{t(180)+": "+it} ?: t(182),v.verifiedBy,v.closureNote).filter{it.isNotBlank()}.joinToString("\n")){
+                if(h.decision=="draft" || v.closedDate==null) handoverDefectDialog(h,v)
+                else AlertDialog.Builder(this).setTitle(v.description).setMessage(v.verifiedBy+"\n"+v.closureNote).setPositiveButton(t(14),null).show()
+            }
+        }
+    }
+    private fun handoverDialog(old:Handover?) {
+        if(projects.isEmpty()){Toast.makeText(this,t(16),Toast.LENGTH_LONG).show();return}
+        if(old!=null && old.decision!="draft") return
+        val f=form();val p=spinner(f,1,projects.map{it.name+" · "+it.street},projects.indexOfFirst{it.id==(old?.projectId ?: handoverProjectId)})
+        val title=field(f,7,old?.title.orEmpty());val date=field(f,12,old?.date ?: LocalDate.now().toString())
+        if(old!=null){p.isEnabled=false;date.isEnabled=false}
+        val people=field(f,174,old?.participants.orEmpty(),true);val scope=field(f,175,old?.scope.orEmpty(),true);val notes=field(f,20,old?.notes.orEmpty(),true)
+        val allowed=if(old==null) listOf("draft") else HandoverRules.decisions
+        val state=spinner(f,65,allowed.map{t(210+HandoverRules.decisions.indexOf(it))},0)
+        val decisionDate=field(f,120,"");val who=field(f,121,"");val ref=field(f,122,"",true)
+        f.addView(label(t(216),14f))
+        dialog(208,f) {
+            val st=allowed[state.selectedItemPosition]
+            val v=(old ?: Handover(projectId=projects[p.selectedItemPosition].id,title="",date=date.text.toString().trim(),participants="",scope="")).copy(
+                title=title.text.toString().trim(),participants=people.text.toString().trim(),scope=scope.text.toString().trim(),notes=notes.text.toString().trim(),decision=st,
+                decisionDate=if(st=="draft")null else decisionDate.text.toString().trim().ifBlank{null},decidedBy=if(st=="draft")"" else who.text.toString().trim(),
+                decisionReference=if(st=="draft")"" else ref.text.toString().trim(),modifiedAt=Instant.now().toString())
+            if(!HandoverRules.valid(v) || !HandoverRules.transition(old,v,handoverDefects.filter{it.handoverId==v.id})) invalid()
+            else {refresh{dao.saveHandover(v,old!=null)};true}
+        }
+    }
+    private fun handoverDefectDialog(h:Handover,old:HandoverDefect?) {
+        if(h.decision!="draft" && (old==null || old.closedDate!=null)) return
+        val f=form();val loc=field(f,156,old?.location.orEmpty());val desc=field(f,176,old?.description.orEmpty(),true)
+        val action=field(f,177,old?.action.orEmpty(),true);val responsible=field(f,30,old?.responsible.orEmpty());val due=field(f,178,old?.dueDate.orEmpty())
+        if(h.decision!="draft") listOf(loc,desc,action,responsible,due).forEach{it.isEnabled=false}
+        val closed=field(f,180,old?.closedDate.orEmpty());val verified=field(f,214,old?.verifiedBy.orEmpty());val closure=field(f,181,old?.closureNote.orEmpty(),true)
+        dialog(209,f) {
+            val v=(old ?: HandoverDefect(handoverId=h.id,location="",description="",action="",responsible="",dueDate=null)).copy(
+                location=loc.text.toString().trim(),description=desc.text.toString().trim(),action=action.text.toString().trim(),responsible=responsible.text.toString().trim(),
+                dueDate=due.text.toString().trim().ifBlank{null},closedDate=closed.text.toString().trim().ifBlank{null},verifiedBy=verified.text.toString().trim(),closureNote=closure.text.toString().trim(),modifiedAt=Instant.now().toString())
+            if(!HandoverRules.validDefect(h,v) || !HandoverRules.defectTransition(h,old,v)) invalid()
+            else {refresh{dao.saveHandoverDefect(v,old!=null)};true}
+        }
+    }
+    private fun exportHandover(h:Handover,rows:List<HandoverDefect>) {
+        val project=projects.find{it.id==h.projectId} ?: return
+        val client=clients.find{it.id==project.clientId}
+        val lang=prefs.getString("document_language","en") ?: "en"
+        val file=File(cacheDir,"handover-"+java.util.UUID.randomUUID()+".pdf")
+        busy=true
+        worker.execute {
+            val result=runCatching{EstimatePdf.write(file,HandoverDocument.create(project,client,h,rows,lang))}
             runOnUiThread {
                 busy=false
                 if(isDestroyed || isFinishing){file.delete();return@runOnUiThread}
