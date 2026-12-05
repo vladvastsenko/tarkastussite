@@ -148,6 +148,14 @@ class MainActivity : Activity() {
             android.content.res.ColorStateList.valueOf(0x33FFFFFF),
             this@MainActivity.background(Color.rgb(35,101,93),10),null)
     }
+    private fun pdfAction(value:String=t(36),enabled:Boolean=true,action:()->Unit)=button(value,action).apply{
+        setTypeface(null,Typeface.BOLD);textSize=16f;minimumHeight=dp(52)
+        setTextColor(if(enabled)Color.WHITE else Color.rgb(95,105,100))
+        background=android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(0x33FFFFFF),
+            this@MainActivity.background(if(enabled)Color.rgb(35,101,93) else Color.rgb(221,230,224),10),null)
+        isEnabled=enabled
+    }
     private fun editEntryButton(value:String,action:()->Unit)=button(value,action).apply{
         setTypeface(null,Typeface.BOLD);pencil(this)
     }
@@ -633,7 +641,7 @@ class MainActivity : Activity() {
             }.setNegativeButton(t(14),null).show()
         })
         body.addView(button(t(6)) { diaryDialog(null) })
-        body.addView(button(t(37)) { periodDialog() })
+        body.addView(pdfAction(t(37)+" · "+t(36),diary.isNotEmpty()) { periodDialog() })
         val shown = diary.filter { diaryProjectId == null || it.projectId == diaryProjectId }
         if (shown.isEmpty()) body.addView(label(t(15)))
         shown.forEach { d ->
@@ -645,7 +653,7 @@ class MainActivity : Activity() {
             card(d.date + " · " + projects.find { it.id == d.projectId }?.name.orEmpty(), summary,editable=true) { diaryDialog(d) }
             val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             actions.addView(button(t(32) + " (" + photos.count { it.diaryId == d.id } + ")") { photoDialog(d.id) }, LinearLayout.LayoutParams(0,-2,1f))
-            actions.addView(button("PDF") { generatePdf(listOf(d)) },LinearLayout.LayoutParams(0,-2,1f))
+            actions.addView(pdfAction() { generatePdf(listOf(d)) },LinearLayout.LayoutParams(0,-2,1f))
             body.addView(actions)
         }
     }
@@ -1079,13 +1087,9 @@ class MainActivity : Activity() {
         body.addView(button(if(timeFrom==null && timeTo==null) t(52) else "${timeFrom ?: "…"} – ${timeTo ?: "…"}") { timePeriod() })
         val shown=WorkTime.selected(shifts,timeProjectId,timeWorkerId,timeFrom,timeTo)
         body.addView(label(t(50)+": "+WorkTime.formatDuration(WorkTime.total(shown)),22f).apply { setTypeface(null,Typeface.BOLD) })
+        body.addView(pdfAction(enabled=shown.isNotEmpty()) { exportTime(shown,false) })
         if(shown.isEmpty()) body.addView(label(t(15)))
-        else {
-            val exports=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
-            exports.addView(button("PDF") { exportTime(shown,false) },LinearLayout.LayoutParams(0,-2,1f))
-            exports.addView(button("XLSX") { exportTime(shown,true) },LinearLayout.LayoutParams(0,-2,1f))
-            body.addView(exports)
-        }
+        else body.addView(button("XLSX") { exportTime(shown,true) })
         shown.forEach { s ->
             val w=workers.find { it.id==s.workerId }?.name.orEmpty()
             val p=projects.find { it.id==s.projectId }?.name.orEmpty()
@@ -1223,6 +1227,7 @@ class MainActivity : Activity() {
         })
         val shown=TaskRules.selected(tasks,taskProjectId,taskStatus)
         val today=LocalDate.now()
+        body.addView(pdfAction(enabled=shown.isNotEmpty()) { exportTasks(shown) })
         if(shown.isNotEmpty()) body.addView(button(t(82)) { showGantt(shown) })
         body.addView(label(t(69)+": "+shown.count{it.status=="done"}+" / "+shown.size+" · "+t(74)+": "+shown.count{TaskRules.overdue(it,today)}))
         if(shown.isEmpty()) body.addView(label(t(15)))
@@ -1281,6 +1286,42 @@ class MainActivity : Activity() {
             else { val ids=selected.toList(); refresh { dao.saveTask(value,old!=null,ids) }; true }
         }
     }
+    private fun exportTasks(values:List<SiteTask>) {
+        if(values.isEmpty())return
+        val rows=values.toList();val projectNames=projects.associate{it.id to it.name}
+        val workerNames=workers.associate{it.id to it.name}
+        val titles=tasks.associate{it.id to it.title}
+        val deps=taskDependencies.toList()
+        chooseDocumentLanguage("PDF"){lang->
+            val file=File(cacheDir,"tasks-"+java.util.UUID.randomUUID()+".pdf")
+            busy=true
+            worker.execute{
+                val result=runCatching{
+                    fun tr(k:Int)=Labels.text(lang,k)
+                    EstimatePdf.write(file,buildList {
+                        add(tr(63))
+                        for(v in rows){
+                            add(v.title+" · "+projectNames[v.projectId].orEmpty())
+                            add(v.startDate+" — "+v.endDate+" · "+v.progress+"%")
+                            add(tr(65)+": "+tr(66+TaskRules.statuses.indexOf(v.status)))
+                            v.workerId?.let{workerNames[it]?.let{name->add(tr(43)+": "+name)}}
+                            v.actualStart?.let{add(tr(80)+": "+it)}
+                            v.actualEnd?.let{add(tr(81)+": "+it)}
+                            for((key,value) in listOf(20 to v.notes,75 to v.resources,76 to v.materials,77 to v.risks,78 to v.quality))
+                                if(value.isNotBlank())add(tr(key)+": "+value)
+                            val predecessors=deps.filter{it.taskId==v.id}.mapNotNull{titles[it.predecessorId]}
+                            if(predecessors.isNotEmpty())add(tr(83)+": "+predecessors.joinToString(", "))
+                        }
+                    },profile=PdfProfile.read(prefs,lang))
+                }
+                runOnUiThread{
+                    busy=false
+                    if(isDestroyed || isFinishing){file.delete();return@runOnUiThread}
+                    if(result.isSuccess)previewPdf(file) else {file.delete();Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+                }
+            }
+        }
+    }
     private fun showGantt(values:List<SiteTask>) {
         val selected=values.toList()
         val timeline=GanttView(this,selected,tasks,taskDependencies,language)
@@ -1299,6 +1340,8 @@ class MainActivity : Activity() {
             shown.forEach { e ->
                 val sum=EstimateMath.total(estimateLines.filter { it.estimateId==e.id },e.currency)
                 card(e.title, listOf(projects.find { it.id==e.projectId }?.name.orEmpty(),e.date,EstimateMath.money(sum.gross,e.currency)).joinToString("\n")) { selectedEstimateId=e.id; render() }
+                val rows=estimateLines.filter{it.estimateId==e.id}
+                body.addView(pdfAction(enabled=rows.isNotEmpty()){chooseEstimatePdf(e,rows)})
             }
             return
         }
@@ -1312,10 +1355,8 @@ class MainActivity : Activity() {
         fun amount(value:java.math.BigDecimal)=EstimateMath.money(value,selected.currency)
         for((key,value) in listOf(96 to sum.cost,99 to sum.net,100 to sum.vat,101 to sum.gross,102 to sum.profit))
             body.addView(label(t(key)+": "+amount(value)))
-        if(lines.isNotEmpty()) {
-            body.addView(button(t(104)) { exportEstimate(selected,lines,false) })
-            body.addView(button(t(103)) { exportEstimate(selected,lines,true) })
-        }
+        body.addView(pdfAction(t(104),lines.isNotEmpty()) { exportEstimate(selected,lines,false) })
+        body.addView(pdfAction(t(103),lines.isNotEmpty()) { exportEstimate(selected,lines,true) })
         lines.forEach { line ->
             val a=requireNotNull(EstimateMath.amounts(line,selected.currency))
             card(line.description,t(89+EstimateMath.categories.indexOf(line.category))+" · "+line.quantity+" "+line.unit+"\n"+amount(a.net)+" + "+t(98)+" "+line.vatPercent+"%",editable=true) { estimateLineDialog(selected,line) }
@@ -1385,6 +1426,11 @@ class MainActivity : Activity() {
             else { refresh { dao.saveEstimateLine(value,old!=null) }; true }
         }
     }
+    private fun chooseEstimatePdf(estimate:Estimate,lines:List<EstimateLine>){
+        AlertDialog.Builder(this).setTitle(t(36)).setItems(arrayOf(t(104),t(103))){_,i->
+            exportEstimate(estimate,lines,i==1)
+        }.setNegativeButton(t(14),null).show()
+    }
     private fun exportEstimate(estimate:Estimate,lines:List<EstimateLine>,offer:Boolean) {
         chooseDocumentLanguage("PDF"){chosen->exportEstimate(estimate,lines,offer,chosen)}
     }
@@ -1430,7 +1476,7 @@ class MainActivity : Activity() {
             card(value.title,listOf(t(112+ChangeRules.kinds.indexOf(value.kind)),t(114+ChangeRules.statuses.indexOf(value.status)),value.date,money(a.gross),value.description,value.decidedBy,value.decisionReference).filter{it.isNotBlank()}.joinToString("\n")) {
                 if(ChangeRules.next(value).isNotEmpty()) changeDialog(estimate,value) else exportChange(estimate,value)
             }
-            body.addView(button("PDF") { exportChange(estimate,value) })
+            body.addView(pdfAction() { exportChange(estimate,value) })
         }
     }
     private fun changeDialog(estimate:Estimate,old:ChangeOrder?) {
@@ -1534,7 +1580,7 @@ class MainActivity : Activity() {
             pendingScanProjectId=project.id; pendingScanCurrency=financeCurrency
             choosePhotoSource(104)
         })
-        if(selected.isNotEmpty()) body.addView(button("PDF") { exportFinance(project,selected,estimate) })
+        body.addView(pdfAction(enabled=selected.isNotEmpty()) { exportFinance(project,selected,estimate) })
         selected.forEach { entry ->
             val total=requireNotNull(FinanceMath.money(entry.net,entry.currency))+requireNotNull(FinanceMath.money(entry.vat,entry.currency))
             card(entry.description,listOf(entry.date,t(129+FinanceMath.directions.indexOf(entry.direction)),entry.counterparty,money(total),entry.reference).filter{it.isNotBlank()}.joinToString("\n"),editable=true) { financialDialog(project,entry) }
@@ -1646,6 +1692,7 @@ class MainActivity : Activity() {
             shown.forEach { r ->
                 val score=SafetyRules.score(safetyCounts.filter{it.roundId==r.id})
                 card(r.method+" · "+r.date,listOf(projects.find{it.id==r.projectId}?.name.orEmpty(),r.scope,score.percent?.toPlainString()?.plus("%") ?: "—").joinToString("\n")) { selectedSafetyId=r.id; render() }
+                body.addView(pdfAction(){exportSafety(r,safetyCounts.filter{it.roundId==r.id},safetyFindings.filter{it.roundId==r.id})})
             }
             return
         }
@@ -1660,7 +1707,7 @@ class MainActivity : Activity() {
         body.addView(button(t(154)) { safetyRoundDialog(round) })
         body.addView(button(t(155)) { safetyCountDialog(round,null) })
         body.addView(button(t(172)) { safetyFindingDialog(round,null) })
-        body.addView(button("PDF") { exportSafety(round,counts,findings) })
+        body.addView(pdfAction() { exportSafety(round,counts,findings) })
         for(category in SafetyRules.categories(round.method)) {
             val group=counts.filter{it.category==category}
             val s=SafetyRules.score(group)
@@ -1837,6 +1884,7 @@ class MainActivity : Activity() {
                     else -> t(195)
                 }
                 card(v.description,listOf(projects.find{it.id==v.projectId}?.name.orEmpty(),suppliers.find{it.id==v.supplierId}?.name.orEmpty(),status,v.quantity+" "+v.unit,v.expectedDate.orEmpty(),if(PurchaseRules.overdue(v,rows,LocalDate.now()))t(74) else "").filter{it.isNotBlank()}.joinToString("\n")){selectedPurchaseId=v.id;render()}
+                body.addView(pdfAction(){exportPurchase(v,rows)})
             }
             return
         }
@@ -1853,7 +1901,7 @@ class MainActivity : Activity() {
         body.addView(label(t(205),14f))
         if(PurchaseRules.next(selected,rows).isNotEmpty()) body.addView(editEntryButton(t(192)){purchaseDialog(selected)})
         if(selected.status=="ordered" && PurchaseRules.remaining(selected,rows).signum()>0) body.addView(button(t(193)){deliveryDialog(selected)})
-        body.addView(button("PDF"){exportPurchase(selected,rows)})
+        body.addView(pdfAction(){exportPurchase(selected,rows)})
         rows.forEach { d -> card(d.date+" · "+d.reference,t(197)+": "+d.accepted+" · "+t(198)+": "+d.rejected+"\n"+d.receivedBy+"\n"+d.notes){AlertDialog.Builder(this).setTitle(d.reference).setMessage(d.date+"\n"+d.receivedBy+"\n"+d.notes).setPositiveButton(t(14),null).show()} }
     }
     private fun supplierList() {
@@ -1933,7 +1981,10 @@ class MainActivity : Activity() {
             })
             val shown=handovers.filter{handoverProjectId==null || it.projectId==handoverProjectId}
             if(shown.isEmpty()) body.addView(label(t(15)))
-            for(v in shown) card(v.title,listOf(projects.find{it.id==v.projectId}?.name.orEmpty(),v.date,t(210+HandoverRules.decisions.indexOf(v.decision)),t(189)+": "+handoverDefects.count{it.handoverId==v.id && it.closedDate==null}).joinToString("\n")){selectedHandoverId=v.id;render()}
+            for(v in shown){
+                card(v.title,listOf(projects.find{it.id==v.projectId}?.name.orEmpty(),v.date,t(210+HandoverRules.decisions.indexOf(v.decision)),t(189)+": "+handoverDefects.count{it.handoverId==v.id && it.closedDate==null}).joinToString("\n")){selectedHandoverId=v.id;render()}
+                body.addView(pdfAction(){exportHandover(v,handoverDefects.filter{it.handoverId==v.id})})
+            }
             return
         }
         body.addView(button("‹ "+t(207)){selectedHandoverId=null;render()})
@@ -1945,7 +1996,7 @@ class MainActivity : Activity() {
             body.addView(button(t(208)){handoverDialog(h)})
             body.addView(button(t(209)){handoverDefectDialog(h,null)})
         }
-        body.addView(button("PDF"){exportHandover(h,rows)})
+        body.addView(pdfAction(){exportHandover(h,rows)})
         body.addView(label(t(189)+" ("+rows.count{it.closedDate==null}+")",20f))
         for(v in rows) {
             card(v.description,listOf(v.location,v.action,v.responsible,v.dueDate.orEmpty(),if(HandoverRules.overdue(v,LocalDate.now()))t(74) else "",v.closedDate?.let{t(180)+": "+it} ?: t(182),v.verifiedBy,v.closureNote).filter{it.isNotBlank()}.joinToString("\n")){
@@ -2055,7 +2106,10 @@ class MainActivity : Activity() {
             })
             val shown=warranties.filter{warrantyProjectId==null || it.projectId==warrantyProjectId}
             if(shown.isEmpty()) body.addView(label(t(15)))
-            for(v in shown) card(v.title,listOf(projects.find{it.id==v.projectId}?.name.orEmpty(),v.provider,v.startDate+" — "+v.endDate,t(224+WarrantyRules.period(v,LocalDate.now())),t(189)+": "+warrantyEvents.count{it.warrantyId==v.id && it.closedDate==null}).joinToString("\n")){selectedWarrantyId=v.id;render()}
+            for(v in shown){
+                card(v.title,listOf(projects.find{it.id==v.projectId}?.name.orEmpty(),v.provider,v.startDate+" — "+v.endDate,t(224+WarrantyRules.period(v,LocalDate.now())),t(189)+": "+warrantyEvents.count{it.warrantyId==v.id && it.closedDate==null}).joinToString("\n")){selectedWarrantyId=v.id;render()}
+                body.addView(pdfAction(){exportWarranty(v,warrantyEvents.filter{it.warrantyId==v.id})})
+            }
             return
         }
         body.addView(button("‹ "+t(217)){selectedWarrantyId=null;render()})
@@ -2065,7 +2119,7 @@ class MainActivity : Activity() {
         body.addView(button(t(218)){warrantyDialog(w)})
         body.addView(button(t(219)){warrantyEventDialog(w,null)})
         val rows=warrantyEvents.filter{it.warrantyId==w.id}
-        body.addView(button("PDF"){exportWarranty(w,rows)})
+        body.addView(pdfAction(){exportWarranty(w,rows)})
         for(v in rows) {
             card(v.description,listOf(t(220+WarrantyRules.kinds.indexOf(v.kind)),v.date,v.location,v.responsible,v.action,v.dueDate.orEmpty(),if(WarrantyRules.overdue(v,LocalDate.now()))t(74) else "",v.closedDate?.let{t(180)+": "+it} ?: t(182),v.verifiedBy,v.closureNote).filter{it.isNotBlank()}.joinToString("\n")){
                 if(v.closedDate==null) warrantyEventDialog(w,v) else AlertDialog.Builder(this).setTitle(v.description).setMessage(v.verifiedBy+"\n"+v.closureNote).setPositiveButton(t(14),null).show()
@@ -2214,7 +2268,7 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this).setTitle(t(331)+" · "+format)
             .setSingleChoiceItems(codes.map{Labels.names.getValue(it)}.toTypedArray(),selected){_,i->selected=i}
             .setNegativeButton(t(14),null)
-            .setPositiveButton(t(151)){_,_->if(!busy && !isDestroyed && !isFinishing)generate(codes[selected])}
+            .setPositiveButton(t(if(format=="PDF")36 else 151)){_,_->if(!busy && !isDestroyed && !isFinishing)generate(codes[selected])}
             .show()
     }
     private fun settings() {
