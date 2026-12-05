@@ -11,6 +11,7 @@ import java.io.File
 internal object DiaryPdf {
     fun write(file: File, project: Project, client: Client?, records: List<DiaryEntry>, language: String, dao: SiteDao) {
         require(records.isNotEmpty() && records.all { it.projectId==project.id })
+        val budget=PdfBudget()
         val document=PdfDocument()
         val paint=TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.rgb(24,43,39); textSize=12f }
         val title=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.rgb(35,101,93); textSize=17f; typeface=Typeface.DEFAULT_BOLD }
@@ -22,13 +23,14 @@ internal object DiaryPdf {
         fun t(key:Int)=Labels.text(language,key)
         fun finish() { page?.let { document.finishPage(it) }; page=null; pageBitmaps.forEach { it.recycle() }; pageBitmaps.clear() }
         fun start() {
-            finish(); pageNumber++
+            finish(); budget.page(); pageNumber++
             page=document.startPage(PdfDocument.PageInfo.Builder(595,842,pageNumber).create())
             page!!.canvas.drawText("Tarkastus Site",36f,36f,title)
             page!!.canvas.drawText(pageNumber.toString(),535f,810f,footer)
             y=56f
         }
         fun text(value:String) {
+            budget.text(value)
             if(value.isBlank()) return
             val layout=StaticLayout.Builder.obtain(value,0,value.length,paint,523).setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(false).build()
             var line=0
@@ -57,8 +59,8 @@ internal object DiaryPdf {
                     if(value.isNotBlank()) text(t(key)+": "+value)
                 }
                 for((i,photo) in photos[record.id].orEmpty().withIndex()) {
-                    val bytes=PhotoMarkupRenderer.renderBytes(dao,"diary",photo.id)
-                    val bitmap=requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size))
+                    budget.photo()
+                    val bitmap=PhotoMarkupRenderer.renderBitmap(dao,"diary",photo.id)
                     try {
                         val scale=minOf(523f/bitmap.width,310f/bitmap.height,1f)
                         val h=bitmap.height*scale
@@ -73,6 +75,6 @@ internal object DiaryPdf {
             }
             finish()
             file.outputStream().use { document.writeTo(it); it.fd.sync() }
-        } finally { finish(); document.close() }
+        } catch(e:Throwable){file.delete();throw e} finally { try{finish()}finally{document.close()} }
     }
 }

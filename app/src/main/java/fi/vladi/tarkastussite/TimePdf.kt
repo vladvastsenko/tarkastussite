@@ -11,6 +11,7 @@ import java.io.File
 
 internal object TimePdf {
     fun write(file:File,report:TimeReport) {
+        val budget=PdfBudget()
         val document=PdfDocument()
         val paint=TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize=12f; color=Color.rgb(24,43,39) }
         val header=Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize=16f; color=Color.rgb(35,101,93); typeface=Typeface.DEFAULT_BOLD }
@@ -19,13 +20,14 @@ internal object TimePdf {
         var y=0f
         fun finish() { page?.let { document.finishPage(it) }; page=null }
         fun start() {
-            finish(); number++
+            finish(); budget.page(); number++
             page=document.startPage(PdfDocument.PageInfo.Builder(595,842,number).create())
             page!!.canvas.drawText("Tarkastus Site",36f,36f,header)
             page!!.canvas.drawText(number.toString(),535f,810f,paint)
             y=56f
         }
         fun text(value:String) {
+            budget.text(value)
             val layout=StaticLayout.Builder.obtain(value,0,value.length,paint,523).setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(false).build()
             var line=0
             while(line<layout.lineCount) {
@@ -52,6 +54,6 @@ internal object TimePdf {
             }
             finish()
             file.outputStream().use { document.writeTo(it); it.fd.sync() }
-        } finally { finish(); document.close() }
+        } catch(e:Throwable){file.delete();throw e} finally { try{finish()}finally{document.close()} }
     }
 }

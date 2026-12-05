@@ -10,9 +10,10 @@ import android.text.TextPaint
 import java.io.File
 
 internal object EstimatePdf {
-    data class PhotoPage(val caption:String,val load:()->ByteArray)
+    data class PhotoPage(val caption:String,val load:()->android.graphics.Bitmap)
     fun write(file:File,blocks:List<String>,photos:List<PhotoPage> = emptyList()) {
         require(blocks.isNotEmpty())
+        val budget=PdfBudget()
         val document=PdfDocument()
         val paint=TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize=12f; color=Color.rgb(24,43,39) }
         val header=Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize=16f; color=Color.rgb(35,101,93); typeface=Typeface.DEFAULT_BOLD }
@@ -21,7 +22,7 @@ internal object EstimatePdf {
         var y=0f
         fun finish() { page?.let { document.finishPage(it) }; page=null }
         fun start() {
-            finish(); number++
+            finish(); budget.page(); number++
             page=document.startPage(PdfDocument.PageInfo.Builder(595,842,number).create())
             page!!.canvas.drawText("Tarkastus Site",36f,36f,header)
             page!!.canvas.drawText(number.toString(),535f,810f,paint)
@@ -29,6 +30,7 @@ internal object EstimatePdf {
         }
         try {
             for(value in blocks) {
+                budget.text(value)
                 if(value.isBlank()) continue
                 val layout=StaticLayout.Builder.obtain(value,0,value.length,paint,523).setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(false).build()
                 var line=0
@@ -46,14 +48,13 @@ internal object EstimatePdf {
                 }
             }
             for(photo in photos) {
-                start()
+                budget.photo();start()
                 val caption=photo.caption.take(500)
                 val layout=StaticLayout.Builder.obtain(caption,0,caption.length,paint,523).setMaxLines(8).setEllipsize(android.text.TextUtils.TruncateAt.END).build()
                 val canvas=page!!.canvas
                 canvas.save();canvas.translate(36f,y);layout.draw(canvas);canvas.restore()
                 y+=layout.height+12
-                val bytes=photo.load()
-                val bitmap=requireNotNull(android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size))
+                val bitmap=photo.load()
                 try {
                     val scale=minOf(523f/bitmap.width,(785f-y)/bitmap.height,1f)
                     canvas.drawBitmap(bitmap,null,android.graphics.RectF(36f,y,36f+bitmap.width*scale,y+bitmap.height*scale),Paint(Paint.FILTER_BITMAP_FLAG))
@@ -62,6 +63,6 @@ internal object EstimatePdf {
             }
             finish()
             file.outputStream().use { document.writeTo(it); it.fd.sync() }
-        } finally { finish(); document.close() }
+        } catch(e:Throwable){file.delete();throw e} finally { try{finish()}finally{document.close()} }
     }
 }

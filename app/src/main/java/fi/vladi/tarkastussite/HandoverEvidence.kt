@@ -7,7 +7,7 @@ internal object HandoverEvidence {
         d.handoverId==h.id && phase in listOf("before","after") &&
         (h.decision=="draft" || (phase=="after" && d.closedDate==null))
 
-    fun pages(rows:List<HandoverDefect>,photos:List<HandoverPhotoInfo>,lang:String,load:(String)->ByteArray):List<EstimatePdf.PhotoPage> {
+    fun pages(rows:List<HandoverDefect>,photos:List<HandoverPhotoInfo>,lang:String,load:(String)->android.graphics.Bitmap):List<EstimatePdf.PhotoPage> {
         val byId=rows.associateBy{it.id}
         return photos.filter{it.defectId in byId}
             .sortedWith(compareBy<HandoverPhotoInfo>{it.defectId}.thenBy{if(it.phase=="before")0 else 1}.thenBy{it.createdAt}.thenBy{it.id})

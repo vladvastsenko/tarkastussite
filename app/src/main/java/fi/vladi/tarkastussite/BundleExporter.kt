@@ -16,21 +16,21 @@ internal object BundleExporter {
             val byId=rows.associateBy{it.id}
             return s.safetyPhotos.filter{it.findingId in byId}.map{photo->
                 val v=byId.getValue(photo.findingId)
-                EstimatePdf.PhotoPage(t(if(photo.phase=="before")186 else 187)+" · "+v.zone+" · "+v.id){PhotoMarkupRenderer.renderBytes(dao,"safety",photo.id)}
+                EstimatePdf.PhotoPage(t(if(photo.phase=="before")186 else 187)+" · "+v.zone+" · "+v.id){PhotoMarkupRenderer.renderBitmap(dao,"safety",photo.id)}
             }
         }
         fun photosWarranty(rows:List<WarrantyEvent>):List<EstimatePdf.PhotoPage> {
             val byId=rows.associateBy{it.id}
             return s.warrantyPhotos.filter{it.eventId in byId}.map{photo->
                 val v=byId.getValue(photo.eventId)
-                EstimatePdf.PhotoPage(t(if(photo.phase=="before")186 else 187)+" · "+v.location+" · "+v.id){PhotoMarkupRenderer.renderBytes(dao,"warranty",photo.id)}
+                EstimatePdf.PhotoPage(t(if(photo.phase=="before")186 else 187)+" · "+v.location+" · "+v.id){PhotoMarkupRenderer.renderBitmap(dao,"warranty",photo.id)}
             }
         }
         val documents=items.mapIndexed{index,item->
             val name=String.format(Locale.ROOT,"%03d-%s.pdf",index+1,item.kind)
             val generate:(File)->Unit={out->
                 when(item.kind) {
-                    "handover"->{val v=s.handovers.first{it.id==item.id};val rows=s.handoverDefects.filter{it.handoverId==v.id};EstimatePdf.write(out,HandoverDocument.create(p,client,v,rows,lang),HandoverEvidence.pages(rows,s.handoverPhotos,lang){PhotoMarkupRenderer.renderBytes(dao,"handover",it)})}
+                    "handover"->{val v=s.handovers.first{it.id==item.id};val rows=s.handoverDefects.filter{it.handoverId==v.id};EstimatePdf.write(out,HandoverDocument.create(p,client,v,rows,lang),HandoverEvidence.pages(rows,s.handoverPhotos,lang){PhotoMarkupRenderer.renderBitmap(dao,"handover",it)})}
                     "warranty"->{val v=s.warranties.first{it.id==item.id};val rows=s.warrantyEvents.filter{it.warrantyId==v.id};EstimatePdf.write(out,WarrantyDocument.create(p,v,rows,lang),photosWarranty(rows))}
                     "offer","estimate"->{val v=s.estimates.first{it.id==item.id};EstimatePdf.write(out,EstimateDocument.create(v,s.estimateLines.filter{it.estimateId==v.id},p,client,lang,item.kind=="offer"))}
                     "change"->{val v=s.changes.first{it.id==item.id};val e=s.estimates.first{it.id==v.estimateId};EstimatePdf.write(out,ChangeDocument.create(e,v,p,client,lang))}

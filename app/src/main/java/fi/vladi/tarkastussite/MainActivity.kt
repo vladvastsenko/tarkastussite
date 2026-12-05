@@ -648,7 +648,7 @@ class MainActivity : Activity() {
                 val bytes=PhotoMarkupRenderer.original(dao,kind,id)
                 val saved=dao.photoMarkup(kind,id)?.let{PhotoMarks.decode(it.marks)}.orEmpty()
                 val marks=if(draftName==null)saved else PhotoDraft.read(cacheDir,draftName)
-                Triple(requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size)),marks,saved)
+                Triple(StoredPhoto.decode(bytes),marks,saved)
             }
             runOnUiThread{
                 busy=false
@@ -749,7 +749,7 @@ class MainActivity : Activity() {
     private fun showPhoto(info: DiaryPhotoInfo) {
         busy=true
         worker.execute {
-            val result=runCatching { val bytes=requireNotNull(PhotoMarkupRenderer.renderBytes(dao,"diary",info.id)); requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size)) }
+            val result=runCatching { PhotoMarkupRenderer.renderBitmap(dao,"diary",info.id) }
             runOnUiThread {
                 busy=false
                 if(isDestroyed || isFinishing) { result.getOrNull()?.recycle(); return@runOnUiThread }
@@ -857,46 +857,67 @@ class MainActivity : Activity() {
         }
     }
     private fun previewPdf(file: File) {
-        try {
-            val descriptor=ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY)
-            val renderer=try { PdfRenderer(descriptor) } catch(e:Exception) { descriptor.close(); throw e }
-            var index=0
-            var bitmap: Bitmap?=null
-            val f=form()
-            val status=label("")
-            val image=ImageView(this).apply { adjustViewBounds=true; contentDescription=t(36) }
-            val nav=LinearLayout(this)
-            fun renderPage(requested:Int) {
-                val next=renderer.openPage(requested).use { page ->
-                    val scale=minOf(2f,1600f/maxOf(page.width,page.height))
-                    val b=Bitmap.createBitmap((page.width*scale).toInt().coerceAtLeast(1),(page.height*scale).toInt().coerceAtLeast(1),Bitmap.Config.ARGB_8888)
-                    try{b.eraseColor(Color.WHITE);page.render(b,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);b}
-                    catch(e:Throwable){b.recycle();throw e}
+        var index=0
+        var count=0
+        var bitmap:Bitmap?=null
+        var loading=false
+        var closed=false
+        var keep=false
+        val f=form()
+        val status=label(t(19))
+        val image=ImageView(this).apply{adjustViewBounds=true;contentDescription=t(36)}
+        val nav=LinearLayout(this)
+        val previous=Button(this).apply{text="‹";contentDescription="‹"}
+        val next=Button(this).apply{text="›";contentDescription="›"}
+        nav.addView(previous,LinearLayout.LayoutParams(0,-2,1f));nav.addView(status,LinearLayout.LayoutParams(0,-2,1f));nav.addView(next,LinearLayout.LayoutParams(0,-2,1f))
+        f.addView(nav);f.addView(image)
+        val dialog=AlertDialog.Builder(this).setTitle(t(36)).setView(ScrollView(this).apply{addView(f)})
+            .setNegativeButton(t(14),null).setPositiveButton(t(40),null).create()
+        fun controls(){
+            previous.isEnabled=!loading && index>0
+            next.isEnabled=!loading && index+1<count
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled=!loading && count>0
+        }
+        fun go(requested:Int){
+            if(closed || loading || requested<0 || (count>0 && requested>=count))return
+            loading=true;status.text=t(19);controls()
+            worker.execute{
+                val result=runCatching{PdfPreviewPage.read(file,requested)}
+                runOnUiThread{
+                    loading=false
+                    if(closed || isDestroyed || isFinishing){
+                        result.getOrNull()?.bitmap?.recycle();if(!keep)file.delete();return@runOnUiThread
+                    }
+                    result.onSuccess{page->
+                        image.setImageBitmap(page.bitmap);bitmap?.recycle();bitmap=page.bitmap
+                        index=page.index;count=page.count
+                    }.onFailure{
+                        Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
+                        if(count==0){dialog.dismiss();return@runOnUiThread}
+                    }
+                    status.text="${index+1} / $count";controls()
                 }
-                image.setImageBitmap(next);bitmap?.recycle();bitmap=next;index=requested
-                status.text="${index+1} / ${renderer.pageCount}"
             }
-            fun go(requested:Int){
-                if(requested !in 0 until renderer.pageCount)return
-                try{renderPage(requested)}catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
-            }
-            nav.addView(button("‹") { go(index-1) },LinearLayout.LayoutParams(0,-2,1f))
-            nav.addView(status,LinearLayout.LayoutParams(0,-2,1f))
-            nav.addView(button("›") { go(index+1) },LinearLayout.LayoutParams(0,-2,1f))
-            f.addView(nav); f.addView(image)
-            try { renderPage(0) } catch(e:Exception) { renderer.close(); throw e }
-            val scroll=ScrollView(this).apply { addView(f) }
-            var keep=false
-            val dialog=AlertDialog.Builder(this).setTitle(t(36)).setView(scroll).setNegativeButton(t(14),null).setPositiveButton(t(40)) { _,_ ->
-                pendingPdf=file.name
-                try {
-                    startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply { type="application/pdf"; addCategory(Intent.CATEGORY_OPENABLE); putExtra(Intent.EXTRA_TITLE,"Tarkastus_Site_"+file.name.substringBefore('-')+"_"+LocalDate.now()+"_"+file.name.substringAfter('-').take(8)+".pdf") },102)
-                    keep=true
-                } catch(e:Exception) { pendingPdf=null; Toast.makeText(this,t(18),Toast.LENGTH_LONG).show() }
-            }.create()
-            dialog.setOnDismissListener { image.setImageDrawable(null); bitmap?.recycle(); renderer.close(); if(!keep) file.delete() }
-            dialog.show()
-        } catch(e:Exception) { file.delete(); Toast.makeText(this,t(18),Toast.LENGTH_LONG).show() }
+        }
+        dialog.setOnDismissListener{
+            closed=true;image.setImageDrawable(null);bitmap?.recycle();bitmap=null
+            if(!keep && !loading)file.delete()
+        }
+        dialog.show()
+        previous.setOnClickListener{go(index-1)}
+        next.setOnClickListener{go(index+1)}
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+            if(loading || count==0)return@setOnClickListener
+            pendingPdf=file.name
+            try{
+                startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply{
+                    type="application/pdf";addCategory(Intent.CATEGORY_OPENABLE)
+                    putExtra(Intent.EXTRA_TITLE,"Tarkastus_Site_"+file.name.substringBefore('-')+"_"+LocalDate.now()+"_"+file.name.substringAfter('-').take(8)+".pdf")
+                },102)
+                keep=true;dialog.dismiss()
+            }catch(e:Exception){pendingPdf=null;Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+        }
+        controls();go(0)
     }
     private fun timeScreen() {
         body.addView(label(t(42),22f))
@@ -1427,7 +1448,7 @@ class MainActivity : Activity() {
     private fun showReceipt(info:ReceiptInfo) {
         busy=true
         worker.execute {
-            val result=runCatching { val bytes=requireNotNull(PhotoMarkupRenderer.renderBytes(dao,"receipt",info.id)); requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size)) }
+            val result=runCatching { PhotoMarkupRenderer.renderBitmap(dao,"receipt",info.id) }
             runOnUiThread {
                 busy=false
                 if(isDestroyed || isFinishing) { result.getOrNull()?.recycle(); return@runOnUiThread }
@@ -1607,7 +1628,7 @@ class MainActivity : Activity() {
     private fun showSafetyPhoto(info:SafetyPhotoInfo) {
         busy=true
         worker.execute {
-            val result=runCatching {val bytes=requireNotNull(PhotoMarkupRenderer.renderBytes(dao,"safety",info.id));requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size))}
+            val result=runCatching {PhotoMarkupRenderer.renderBitmap(dao,"safety",info.id)}
             runOnUiThread {
                 busy=false
                 if(isDestroyed || isFinishing) {result.getOrNull()?.recycle();return@runOnUiThread}
@@ -1632,7 +1653,7 @@ class MainActivity : Activity() {
                 val attached=dao.safetyPhotos().filter{it.findingId in byId}.sortedWith(compareBy<SafetyPhotoInfo>{it.findingId}.thenBy{if(it.phase=="before")0 else 1}.thenBy{it.createdAt})
                 val images=attached.map { photo ->
                     val finding=byId.getValue(photo.findingId)
-                    EstimatePdf.PhotoPage(Labels.text(lang,if(photo.phase=="before")186 else 187)+" · "+finding.zone+" · "+finding.description.take(300)+" · "+photo.createdAt.take(10)+" · "+finding.id) { PhotoMarkupRenderer.renderBytes(dao,"safety",photo.id) }
+                    EstimatePdf.PhotoPage(Labels.text(lang,if(photo.phase=="before")186 else 187)+" · "+finding.zone+" · "+finding.description.take(300)+" · "+photo.createdAt.take(10)+" · "+finding.id) { PhotoMarkupRenderer.renderBitmap(dao,"safety",photo.id) }
                 }
                 EstimatePdf.write(file,SafetyDocument.create(project,round,counts,findings,lang),images)
             }
@@ -1798,7 +1819,7 @@ class MainActivity : Activity() {
     private fun showHandoverPhoto(info:HandoverPhotoInfo,h:Handover,d:HandoverDefect) {
         busy=true
         worker.execute{
-            val result=runCatching{val bytes=requireNotNull(PhotoMarkupRenderer.renderBytes(dao,"handover",info.id));requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size))}
+            val result=runCatching{PhotoMarkupRenderer.renderBitmap(dao,"handover",info.id)}
             runOnUiThread{
                 busy=false
                 if(isDestroyed || isFinishing){result.getOrNull()?.recycle();return@runOnUiThread}
@@ -1857,7 +1878,7 @@ class MainActivity : Activity() {
         busy=true
         worker.execute {
             val result=runCatching{
-                val images=HandoverEvidence.pages(rows,dao.handoverPhotos(),lang){PhotoMarkupRenderer.renderBytes(dao,"handover",it)}
+                val images=HandoverEvidence.pages(rows,dao.handoverPhotos(),lang){PhotoMarkupRenderer.renderBitmap(dao,"handover",it)}
                 EstimatePdf.write(file,HandoverDocument.create(project,client,h,rows,lang),images)
             }
             runOnUiThread {
@@ -1940,7 +1961,7 @@ class MainActivity : Activity() {
     private fun showWarrantyPhoto(info:WarrantyPhotoInfo) {
         busy=true
         worker.execute {
-            val result=runCatching{val bytes=requireNotNull(PhotoMarkupRenderer.renderBytes(dao,"warranty",info.id));requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size))}
+            val result=runCatching{PhotoMarkupRenderer.renderBitmap(dao,"warranty",info.id)}
             runOnUiThread {
                 busy=false
                 if(isDestroyed || isFinishing){result.getOrNull()?.recycle();return@runOnUiThread}
@@ -1963,7 +1984,7 @@ class MainActivity : Activity() {
             val result=runCatching {
                 val byId=rows.associateBy{it.id}
                 val attached=dao.warrantyPhotos().filter{it.eventId in byId}.sortedWith(compareBy<WarrantyPhotoInfo>{it.eventId}.thenBy{if(it.phase=="before")0 else 1}.thenBy{it.createdAt})
-                val images=attached.map{photo->val event=byId.getValue(photo.eventId);EstimatePdf.PhotoPage(Labels.text(lang,if(photo.phase=="before")186 else 187)+" · "+event.location+" · "+event.description.take(300)+" · "+photo.createdAt.take(10)+" · "+event.id){PhotoMarkupRenderer.renderBytes(dao,"warranty",photo.id)}}
+                val images=attached.map{photo->val event=byId.getValue(photo.eventId);EstimatePdf.PhotoPage(Labels.text(lang,if(photo.phase=="before")186 else 187)+" · "+event.location+" · "+event.description.take(300)+" · "+photo.createdAt.take(10)+" · "+event.id){PhotoMarkupRenderer.renderBitmap(dao,"warranty",photo.id)}}
                 EstimatePdf.write(file,WarrantyDocument.create(project,w,rows,lang),images)
             }
             runOnUiThread {

@@ -34,7 +34,11 @@ internal object TimeXlsx {
             entry("xl/workbook.xml","""<workbook xmlns="$NS" xmlns:r="$REL"><sheets><sheet name="Tarkastus Site" sheetId="1" r:id="rId1"/></sheets></workbook>""")
             entry("xl/_rels/workbook.xml.rels","""<Relationships xmlns="$PKG"><Relationship Id="rId1" Type="$REL/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="$REL/styles" Target="styles.xml"/></Relationships>""")
             entry("xl/styles.xml","""<styleSheet xmlns="$NS"><numFmts count="1"><numFmt numFmtId="164" formatCode="[h]:mm"/></numFmts><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>""")
-            entry("xl/worksheets/sheet1.xml",buildString {
+            // Stream the worksheet row by row instead of retaining its entire XML in memory.
+            zip.putNextEntry(ZipEntry("xl/worksheets/sheet1.xml"))
+            val sheet=java.io.BufferedWriter(java.io.OutputStreamWriter(zip,Charsets.UTF_8),16384)
+            with(sheet) {
+                append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
                 append("""<worksheet xmlns="$NS"><sheetViews><sheetView workbookViewId="0"><pane ySplit="3" topLeftCell="A4" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="1" width="15" customWidth="1"/><col min="2" max="4" width="30" customWidth="1"/><col min="5" max="8" width="22" customWidth="1"/><col min="9" max="9" width="45" customWidth="1"/></cols><sheetData>""")
                 append("<row r=\"1\">${string("A1",report.title)}</row><row r=\"2\">${string("A2",report.period)}</row><row r=\"3\">")
                 report.headings.forEachIndexed { index,h -> append(string("${'A'+index}3",h)) }; append("</row>")
@@ -47,7 +51,9 @@ internal object TimeXlsx {
                 val n=report.rows.size+4
                 append("<row r=\"$n\">${string("A$n",report.totalLabel)}${number("H$n",report.totalMinutes/1440.0,1)}</row>")
                 append("</sheetData></worksheet>")
-            })
+            }
+            sheet.flush()
+            zip.closeEntry()
         }
     }
 }

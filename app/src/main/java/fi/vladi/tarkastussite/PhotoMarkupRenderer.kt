@@ -44,14 +44,21 @@ internal object PhotoMarkupRenderer {
         }
         canvas.restore()
     }
-    fun renderBytes(dao:SiteDao,kind:String,id:String):ByteArray {
+    /** Caller owns the decoded image and must recycle it after the PDF page is finished. */
+    fun renderBitmap(dao:SiteDao,kind:String,id:String):Bitmap {
         val bytes=original(dao,kind,id)
         val rows=dao.photoMarkup(kind,id)?.let{PhotoMarks.decode(it.marks)}.orEmpty()
-        if(rows.isEmpty())return bytes
-        val source=requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size))
-        val image=try{requireNotNull(source.copy(Bitmap.Config.ARGB_8888,true))}finally{source.recycle()}
+        val image=StoredPhoto.decode(bytes,rows.isNotEmpty())
+        try {
+            if(rows.isNotEmpty())draw(Canvas(image),rows,image.width.toFloat(),image.height.toFloat())
+            return image
+        } catch(e:Throwable){image.recycle();throw e}
+    }
+    fun renderBytes(dao:SiteDao,kind:String,id:String):ByteArray {
+        val bytes=original(dao,kind,id)
+        if(dao.photoMarkup(kind,id)?.let{PhotoMarks.decode(it.marks)}.orEmpty().isEmpty())return bytes
+        val image=renderBitmap(dao,kind,id)
         return try{
-            draw(Canvas(image),rows,image.width.toFloat(),image.height.toFloat())
             ByteArrayOutputStream().use{out->check(image.compress(Bitmap.CompressFormat.JPEG,92,out));out.toByteArray()}
         }finally{image.recycle()}
     }
