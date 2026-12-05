@@ -2196,7 +2196,6 @@ class MainActivity : Activity() {
     }
     private fun settings() {
         body.addView(label(t(3),22f))
-        languageSettings()
         personalSettings()
         val accountStatus=if(account.enabled)account.status() else null
         if(accountStatus!=null)accountSettings(accountStatus)
@@ -2244,16 +2243,11 @@ class MainActivity : Activity() {
         })
         if(accountStatus?.available==true && accountStatus.signedIn)accountActions()
     }
-    private fun languageSettings(){
-        val panel=LinearLayout(this).apply{
-            orientation=LinearLayout.VERTICAL;background=background(Color.WHITE)
-            setPadding(dp(12),dp(10),dp(12),dp(10))
-        }
+    private fun languageSettings(panel:LinearLayout){
         panel.addView(fieldLabel(t(21)))
         panel.addView(editEntryButton(Labels.names[language] ?: "English"){chooseLanguage("ui_language",21)})
         panel.addView(fieldLabel(t(22)))
         panel.addView(editEntryButton(Labels.names[defaultDocumentLanguage()] ?: "English"){chooseLanguage("document_language",22)})
-        body.addView(panel,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
     }
     private fun personalSettings(){
         val first=prefs.getString("profile_first_name","").orEmpty()
@@ -2266,12 +2260,12 @@ class MainActivity : Activity() {
         panel.addView(label(t(321)+": "+first.ifBlank{"—"}))
         panel.addView(label(t(322)+": "+last.ifBlank{"—"}))
         panel.addView(editEntryButton(t(323)){editPersonalSettings()})
+        languageSettings(panel)
+        pdfProfileSettings(panel)
         body.addView(panel,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
-        pdfProfileSettings()
     }
-    private fun pdfProfileSettings(){
-        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=background(Color.WHITE);setPadding(dp(12),dp(10),dp(12),dp(10))}
-        panel.addView(label(t(332),20f).apply{setTypeface(null,Typeface.BOLD)})
+    private fun pdfProfileSettings(panel:LinearLayout){
+        panel.addView(label(t(332),18f).apply{setTypeface(null,Typeface.BOLD);setPadding(dp(4),dp(16),dp(4),dp(4))})
         fun saved(key:String)=prefs.getString(PdfProfile.PREFIX+key,"").orEmpty()
         fun show(key:String,labelKey:Int){
             panel.addView(CheckBox(this).apply{
@@ -2305,7 +2299,6 @@ class MainActivity : Activity() {
             show(key,k)
         }
         panel.addView(label(t(341),14f))
-        body.addView(panel,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
     }
     private fun editPdfText(){
         val f=form()
