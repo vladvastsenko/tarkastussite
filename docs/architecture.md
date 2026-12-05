@@ -12,3 +12,6 @@ The current language roster follows Pro main at 9c50354 (includes Icelandic). Du
 
 ## Diary v2
 Diary stores weather, optional worker count (zero distinct from unknown), responsible person, work performed, deliveries, interruptions, safety and free notes. Room migration 1→2 adds columns without replacing IDs or old records. No photographs, PDF, TEP import/export, or national certification yet. Date is a local calendar date, not UTC instant. The UI filters by project and keeps the editor open on write failure.
+
+## Diary v3 — local photos and PDF
+Saved diary entries can attach up to 100 compressed JPEG images (350 KB maximum each) through the Android document picker. UUID and foreign key are retained. The v2→v3 migration adds a separate photo table, with a restricted foreign key. Photos are normalized derivatives, not original evidence files. Capture, comments, original-resolution preservation and TEP export remain future work. PDF uses the document language, local A4 rendering, page navigation and a system create-document picker. SHA-256 readback verifies the chosen destination when supported; external providers are not transactional. No network permissions.

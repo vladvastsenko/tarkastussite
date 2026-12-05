@@ -1,0 +1,76 @@
+package fi.vladi.tarkastussite
+
+import android.graphics.*
+import android.graphics.pdf.PdfDocument
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import fi.vladi.tarkastussite.data.*
+import java.io.File
+
+internal object DiaryPdf {
+    fun write(file: File, project: Project, client: Client?, records: List<DiaryEntry>, language: String, dao: SiteDao) {
+        require(records.isNotEmpty() && records.all { it.projectId==project.id })
+        val document=PdfDocument()
+        val paint=TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.rgb(24,43,39); textSize=12f }
+        val title=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.rgb(35,101,93); textSize=17f; typeface=Typeface.DEFAULT_BOLD }
+        val footer=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.DKGRAY; textSize=10f }
+        var pageNumber=0
+        var page: PdfDocument.Page?=null
+        var y=0f
+        fun t(key:Int)=Labels.text(language,key)
+        fun finish() { page?.let { document.finishPage(it) }; page=null }
+        fun start() {
+            finish(); pageNumber++
+            page=document.startPage(PdfDocument.PageInfo.Builder(595,842,pageNumber).create())
+            page!!.canvas.drawText("Tarkastus Site",36f,36f,title)
+            page!!.canvas.drawText(pageNumber.toString(),535f,810f,footer)
+            y=56f
+        }
+        fun text(value:String) {
+            if(value.isBlank()) return
+            val layout=StaticLayout.Builder.obtain(value,0,value.length,paint,523).setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(false).build()
+            var line=0
+            while(line<layout.lineCount) {
+                if(page==null) start()
+                val top=layout.getLineTop(line)
+                var end=line
+                while(end<layout.lineCount && y+layout.getLineBottom(end)-top<=785f) end++
+                if(end==line) { start(); continue }
+                val height=(layout.getLineBottom(end-1)-top).toFloat()
+                val canvas=page!!.canvas
+                canvas.save(); canvas.clipRect(36f,y,559f,y+height); canvas.translate(36f,y-top); layout.draw(canvas); canvas.restore()
+                y+=height+5f; line=end
+                if(line<layout.lineCount) start()
+            }
+        }
+        try {
+            val photos=dao.photos().groupBy { it.diaryId }
+            for(record in records.sortedWith(compareBy<DiaryEntry> { it.date }.thenBy { it.createdAt })) {
+                start()
+                text(t(2)+" — "+record.date)
+                text(t(1)+": "+project.name)
+                text(listOf(project.street,project.city,project.country).filter{it.isNotBlank()}.joinToString(", "))
+                client?.let { text(t(0)+": "+it.name) }
+                for((key,value) in listOf(24 to record.weather,25 to record.workerCount?.toString().orEmpty(),30 to record.responsible,26 to record.workPerformed,27 to record.deliveries,28 to record.interruptions,29 to record.safety,20 to record.notes)) {
+                    if(value.isNotBlank()) text(t(key)+": "+value)
+                }
+                for((i,photo) in photos[record.id].orEmpty().withIndex()) {
+                    val bytes=requireNotNull(dao.photoBytes(photo.id))
+                    val bitmap=requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size))
+                    try {
+                        val scale=minOf(523f/bitmap.width,310f/bitmap.height,1f)
+                        val h=bitmap.height*scale
+                        if(y+h+35>785) start()
+                        text(t(32)+" "+(i+1))
+                        val w=bitmap.width*scale
+                        page!!.canvas.drawBitmap(bitmap,null,RectF(36f,y,36f+w,y+h),Paint(Paint.FILTER_BITMAP_FLAG))
+                        y+=h+12
+                    } finally { bitmap.recycle() }
+                }
+            }
+            finish()
+            file.outputStream().use { document.writeTo(it); it.fd.sync() }
+        } finally { finish(); document.close() }
+    }
+}

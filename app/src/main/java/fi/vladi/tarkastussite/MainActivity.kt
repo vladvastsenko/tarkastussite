@@ -1,6 +1,13 @@
 package fi.vladi.tarkastussite
 
 import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.graphics.BitmapFactory
+import android.graphics.Bitmap
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
+import java.io.File
 import android.app.AlertDialog
 import android.os.Bundle
 import android.graphics.Color
@@ -23,6 +30,9 @@ class MainActivity : Activity() {
     private var clients = emptyList<Client>()
     private var projects = emptyList<Project>()
     private var diary = emptyList<DiaryEntry>()
+    private var photos = emptyList<DiaryPhotoInfo>()
+    private var pendingDiaryId: String? = null
+    private var pendingPdf: String? = null
     private var ready = false
     private var busy = false
     private var savingDialog: AlertDialog? = null
@@ -39,6 +49,8 @@ class MainActivity : Activity() {
         language = prefs.getString("ui_language", "en") ?: "en"
         screen = state?.getInt("screen") ?: 0
         diaryProjectId = state?.getString("diaryProjectId")
+        pendingDiaryId = state?.getString("pendingDiaryId")
+        pendingPdf = state?.getString("pendingPdf")
         dao = SiteDatabase.get(this).dao()
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(241,245,243)) }
         root.setOnApplyWindowInsetsListener { view, insets ->
@@ -51,18 +63,19 @@ class MainActivity : Activity() {
         render()
         refresh()
     }
-    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); super.onSaveInstanceState(outState) }
+    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); super.onSaveInstanceState(outState) }
     override fun onDestroy() { worker.shutdown(); super.onDestroy() }
     private fun refresh(write: (() -> Unit)? = null) {
         if (busy) return
         busy = true
         worker.execute {
-            val result = runCatching { write?.invoke(); Triple(dao.clients(), dao.projects(), dao.diary()) }
+            val result = runCatching { write?.invoke(); Pair(Triple(dao.clients(), dao.projects(), dao.diary()), dao.photos()) }
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 busy = false
-                result.onSuccess { (c,p,d) ->
-                    clients=c; projects=p; diary=d; ready=true
+                result.onSuccess { (records,images) ->
+                    val (c,p,d)=records
+                    clients=c; projects=p; diary=d; photos=images; ready=true
                     savingDialog?.dismiss()
                 }.onFailure {
                     savingDialog?.let { dialog ->
@@ -153,6 +166,7 @@ class MainActivity : Activity() {
             }.setNegativeButton(t(14),null).show()
         })
         body.addView(button(t(6)) { diaryDialog(null) })
+        body.addView(button(t(37)) { periodDialog() })
         val shown = diary.filter { diaryProjectId == null || it.projectId == diaryProjectId }
         if (shown.isEmpty()) body.addView(label(t(15)))
         shown.forEach { d ->
@@ -162,6 +176,10 @@ class MainActivity : Activity() {
                 d.weather
             ).filter { it.isNotBlank() }.joinToString("\n")
             card(d.date + " · " + projects.find { it.id == d.projectId }?.name.orEmpty(), summary) { diaryDialog(d) }
+            val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            actions.addView(button(t(32) + " (" + photos.count { it.diaryId == d.id } + ")") { photoDialog(d.id) }, LinearLayout.LayoutParams(0,-2,1f))
+            actions.addView(button("PDF") { generatePdf(listOf(d)) },LinearLayout.LayoutParams(0,-2,1f))
+            body.addView(actions)
         }
     }
     private fun diaryDialog(old: DiaryEntry?) {
@@ -203,6 +221,143 @@ class MainActivity : Activity() {
                 true
             }
         }
+    }
+    private fun photoDialog(id: String) {
+        val existing = photos.filter { it.diaryId == id }
+        val choices = listOf(t(33)) + existing.mapIndexed { i,_ -> t(32) + " " + (i+1) }
+        AlertDialog.Builder(this).setTitle(t(32)).setItems(choices.toTypedArray()) { _,index ->
+            if(index==0) {
+                if(existing.size>=100) { Toast.makeText(this,t(18),Toast.LENGTH_LONG).show(); return@setItems }
+                pendingDiaryId=id
+                try { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply { type="image/*"; addCategory(Intent.CATEGORY_OPENABLE) },101) }
+                catch(e: Exception) { pendingDiaryId=null; Toast.makeText(this,t(18),Toast.LENGTH_LONG).show() }
+            } else showPhoto(existing[index-1])
+        }.setNegativeButton(t(14),null).show()
+    }
+    private fun showPhoto(info: DiaryPhotoInfo) {
+        busy=true
+        worker.execute {
+            val result=runCatching { val bytes=requireNotNull(dao.photoBytes(info.id)); requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size)) }
+            runOnUiThread {
+                busy=false
+                if(isDestroyed || isFinishing) { result.getOrNull()?.recycle(); return@runOnUiThread }
+                result.onSuccess { bitmap ->
+                    val img=ImageView(this).apply { setImageBitmap(bitmap); adjustViewBounds=true; maxHeight=dp(420); contentDescription=t(32) }
+                    val dialog=AlertDialog.Builder(this).setTitle(t(32)).setView(img).setNegativeButton(t(14),null)
+                        .setNeutralButton(t(34)) { _,_ -> AlertDialog.Builder(this).setMessage(t(35)).setNegativeButton(t(14),null).setPositiveButton(t(34)) { _,_ -> refresh { check(dao.deletePhoto(info.id,info.diaryId)==1) } }.show() }.create()
+                    dialog.setOnDismissListener { img.setImageDrawable(null); bitmap.recycle() }
+                    dialog.show()
+                }.onFailure { Toast.makeText(this,t(18),Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+    @Deprecated("Activity result API compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode==101) {
+            val id=pendingDiaryId; pendingDiaryId=null
+            val uri=data?.data
+            if(resultCode==RESULT_OK && id!=null && uri!=null) refresh {
+                check(dao.photos().count { it.diaryId == id } < 100)
+                dao.insertPhoto(DiaryPhoto(diaryId=id,jpeg=DiaryPhotoCodec.read(contentResolver,uri)))
+            }
+        }
+        if(requestCode==102) {
+            val name=pendingPdf; pendingPdf=null
+            val uri=data?.data
+            if(name!=null && name.matches(Regex("diary-[a-f0-9-]+[.]pdf"))) {
+                val file=File(cacheDir,name)
+                if(resultCode==RESULT_OK && uri!=null) {
+                    busy=true
+                    worker.execute {
+                        val result=runCatching {
+                            require(file.isFile)
+                            requireNotNull(contentResolver.openOutputStream(uri,"wt")).use { out -> file.inputStream().use { it.copyTo(out) } }
+                            val actual=requireNotNull(contentResolver.openInputStream(uri)).use { DiaryPhotoCodec.digest(it) }
+                            check(actual==file.inputStream().use { DiaryPhotoCodec.digest(it) })
+                        }
+                        if(result.isSuccess) file.delete()
+                        runOnUiThread {
+                            busy=false
+                            if(!isDestroyed && !isFinishing) {
+                                if(result.isSuccess) Toast.makeText(this,t(41),Toast.LENGTH_SHORT).show()
+                                else { Toast.makeText(this,t(18),Toast.LENGTH_LONG).show(); if(file.isFile) previewPdf(file) }
+                            }
+                        }
+                    }
+                } else if(file.isFile) previewPdf(file)
+            }
+        }
+    }
+    private fun periodDialog() {
+        val selected=projects.find { it.id==diaryProjectId }
+        if(projects.isEmpty()) { Toast.makeText(this,t(16),Toast.LENGTH_LONG).show(); return }
+        val f=form(); val p=spinner(f,1,projects.map { it.name+" · "+it.street },projects.indexOfFirst { it.id==selected?.id })
+        val from=field(f,38,LocalDate.now().withDayOfMonth(1).toString())
+        val to=field(f,39,LocalDate.now().toString())
+        dialog(37,f) {
+            val start=runCatching { LocalDate.parse(from.text.toString()) }.getOrNull()
+            val end=runCatching { LocalDate.parse(to.text.toString()) }.getOrNull()
+            if(start==null || end==null || start.isAfter(end)) invalid()
+            else {
+                val project=projects[p.selectedItemPosition].id
+                val records=diary.filter { it.projectId==project && !LocalDate.parse(it.date).isBefore(start) && !LocalDate.parse(it.date).isAfter(end) }
+                if(records.isEmpty()) { Toast.makeText(this,t(15),Toast.LENGTH_LONG).show(); false }
+                else { generatePdf(records); true }
+            }
+        }
+    }
+    private fun generatePdf(records: List<DiaryEntry>) {
+        val project=projects.find { it.id==records.firstOrNull()?.projectId } ?: return
+        val client=clients.find { it.id==project.clientId }
+        val language=prefs.getString("document_language","en") ?: "en"
+        val file=File(cacheDir,"diary-"+java.util.UUID.randomUUID()+".pdf")
+        busy=true
+        worker.execute {
+            val result=runCatching { DiaryPdf.write(file,project,client,records,language,dao) }
+            runOnUiThread {
+                busy=false
+                if(isDestroyed || isFinishing) { file.delete(); return@runOnUiThread }
+                savingDialog?.dismiss(); savingDialog=null
+                if(result.isSuccess) previewPdf(file)
+                else { file.delete(); Toast.makeText(this,t(18),Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+    private fun previewPdf(file: File) {
+        try {
+            val descriptor=ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY)
+            val renderer=try { PdfRenderer(descriptor) } catch(e:Exception) { descriptor.close(); throw e }
+            var index=0
+            var bitmap: Bitmap?=null
+            val f=form()
+            val status=label("")
+            val image=ImageView(this).apply { adjustViewBounds=true; contentDescription=t(36) }
+            val nav=LinearLayout(this)
+            fun renderPage() {
+                val next=renderer.openPage(index).use { page ->
+                    Bitmap.createBitmap(page.width*2,page.height*2,Bitmap.Config.ARGB_8888).also { b -> b.eraseColor(Color.WHITE); page.render(b,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY) }
+                }
+                image.setImageBitmap(next); bitmap?.recycle(); bitmap=next
+                status.text="${index+1} / ${renderer.pageCount}"
+            }
+            nav.addView(button("‹") { if(index>0) { index--; renderPage() } },LinearLayout.LayoutParams(0,-2,1f))
+            nav.addView(status,LinearLayout.LayoutParams(0,-2,1f))
+            nav.addView(button("›") { if(index+1<renderer.pageCount) { index++; renderPage() } },LinearLayout.LayoutParams(0,-2,1f))
+            f.addView(nav); f.addView(image)
+            try { renderPage() } catch(e:Exception) { renderer.close(); throw e }
+            val scroll=ScrollView(this).apply { addView(f) }
+            var keep=false
+            val dialog=AlertDialog.Builder(this).setTitle(t(36)).setView(scroll).setNegativeButton(t(14),null).setPositiveButton(t(40)) { _,_ ->
+                pendingPdf=file.name
+                try {
+                    startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply { type="application/pdf"; addCategory(Intent.CATEGORY_OPENABLE); putExtra(Intent.EXTRA_TITLE,"Tarkastus_Site_"+LocalDate.now()+"_"+file.name.removePrefix("diary-").take(8)+".pdf") },102)
+                    keep=true
+                } catch(e:Exception) { pendingPdf=null; Toast.makeText(this,t(18),Toast.LENGTH_LONG).show() }
+            }.create()
+            dialog.setOnDismissListener { image.setImageDrawable(null); bitmap?.recycle(); renderer.close(); if(!keep) file.delete() }
+            dialog.show()
+        } catch(e:Exception) { file.delete(); Toast.makeText(this,t(18),Toast.LENGTH_LONG).show() }
     }
     private fun settings() {
         body.addView(label(t(3),22f))
