@@ -32,6 +32,13 @@ internal class SiteAccount(private val activity:Activity) {
     @Volatile private var lease:PremiumLease?=null
     private var generation=0L
     private var refreshing=false
+    private var queuedRefresh:(()->Unit)?=null
+    private fun drainRefresh(){
+        if(closed || running || refreshing)return
+        val next=queuedRefresh ?: return
+        queuedRefresh=null
+        refresh(next)
+    }
     private var closed=false
     var price:String?=null
         private set
@@ -87,7 +94,7 @@ internal class SiteAccount(private val activity:Activity) {
                 catch(e:FirebaseAuthRecentLoginRequiredException){AccountResult.RECENT_LOGIN_REQUIRED}
                 catch(e:Exception){AccountResult.FAILED}
                 finally{running=false}
-            if(!closed && !activity.isFinishing && !activity.isDestroyed)done(result)
+            if(!closed && !activity.isFinishing && !activity.isDestroyed){done(result);drainRefresh()}
         }
     }
     private suspend fun googleCredential():GoogleIdTokenCredential {
@@ -128,7 +135,7 @@ internal class SiteAccount(private val activity:Activity) {
     }
     fun refresh(done:()->Unit){
         if(!checkoutEnabled || closed){done();return}
-        if(refreshing || running)return
+        if(refreshing || running){queuedRefresh=done;return}
         refreshing=true
         val request=++generation
         val initialUid=status().uid
@@ -136,13 +143,22 @@ internal class SiteAccount(private val activity:Activity) {
         freeKnown=false
         purchase=null;permit=null;pending=false
         details=null;offer=null;price=null
-        val b=billing ?: SiteBilling(activity){_,_->refresh(done)}.also{billing=it}
+        val b=billing ?: SiteBilling(activity){_,_->scope.launch{
+            if(!closed)refresh(done)
+        }}.also{billing=it}
+        var offerFinished=false
+        var purchasesFinished=false
+        fun finish(){
+            if(!offerFinished || !purchasesFinished)return
+            refreshing=false
+            if(!closed && !activity.isDestroyed && !activity.isFinishing){done();drainRefresh()}
+        }
         b.connect{result->
-            if(!current()){refreshing=false;if(!closed)done();return@connect}
-            if(result.responseCode!=BillingClient.BillingResponseCode.OK){refreshing=false;clearLease();done();return@connect}
+            if(!current()){offerFinished=true;purchasesFinished=true;finish();return@connect}
+            if(result.responseCode!=BillingClient.BillingResponseCode.OK){clearLease();offerFinished=true;purchasesFinished=true;finish();return@connect}
             b.queryOffer{result,d,o->
                 if(current() && result.responseCode==BillingClient.BillingResponseCode.OK){details=d;offer=o;price=o?.pricingPhases?.pricingPhaseList?.lastOrNull()?.formattedPrice}
-                if(!closed && !activity.isDestroyed && !activity.isFinishing)done()
+                offerFinished=true;finish()
             }
             b.queryPurchases{result,rows->
                 scope.launch{
@@ -181,7 +197,7 @@ internal class SiteAccount(private val activity:Activity) {
                         }
                     }catch(e:CancellationException){throw e}
                     catch(e:Exception){if(current()){clearLease();purchase=null;permit=null;pending=false}}
-                    finally{refreshing=false;if(!closed && !activity.isDestroyed && !activity.isFinishing)done()}
+                    finally{purchasesFinished=true;finish()}
                 }
             }
         }
@@ -226,5 +242,5 @@ internal class SiteAccount(private val activity:Activity) {
         requireNotNull(auth.currentUser).delete().await()
         auth.signOut();DeveloperPremium.reset();clearLease();purchase=null;permit=null;pending=false;clearProvider()
     }
-    fun close(){closed=true;scope.cancel();billing?.close()}
+    fun close(){closed=true;queuedRefresh=null;scope.cancel();billing?.close()}
 }

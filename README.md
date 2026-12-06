@@ -10,7 +10,7 @@ Native Android construction site management, part of Tarkastus Suite. Local-firs
 - Private local ZIP backup and restore into empty matching-schema database.
 - Manual TEP client/project exchange with linear revision history, conflict rejection, optional SAF shared folder, and verified project PDF publication/download.
 
-These features are under test, not a production release. Direct Drive interoperability, conflict merge, cross-schema ZIP restore, full-resolution originals, and physical-device acceptance remain outstanding. No ads, billing, or automatic cloud sync. Optional Firebase identity is enabled only with -PsiteFirebase=true and a matching private CI config; the default local-only build contains no Auth SDK or network permissions.
+These features are under test, not a production release. Physical-device Drive interoperability, conflict merge and full-resolution originals remain outstanding. Logical backup restore supports schema 17–19 into an empty current database; new local and personal Drive backups are password-encrypted. The default local-only build contains no Auth SDK or network permissions. Firebase-enabled builds include optional account, Play Billing and AdMob/UMP client code. Real checkout is disabled unless explicitly enabled with -PsiteFirebase=true -PsitePremiumCheckout=true.
 
 ## Development
 JDK 17, Android SDK 36, Gradle 8.11.1.
@@ -22,7 +22,7 @@ JDK 17, Android SDK 36, Gradle 8.11.1.
 
 Manual ARM64 test APK workflow is documented in docs/signing.md. Requires a persistent repository signing key and expected certificate fingerprint; no fallback generated key.
 
-Firebase-enabled APK requires SITE_GOOGLE_SERVICES_JSON in repository Actions secrets. Optional Google sign-in, sign-out and Firebase account deletion in Settings. Local construction records are not sent to Firebase and remain available in guest mode. No account-based authorization or Premium entitlement is implemented. Live sign-in/delete must be tested on a signed physical build; Play account-deletion website and privacy disclosure remain release gates.
+Firebase-enabled APK requires SITE_GOOGLE_SERVICES_JSON in repository Actions secrets. Optional Google sign-in, sign-out and Firebase account deletion in Settings. Local construction records are not sent to Firebase and remain available in guest mode. Production Premium uses a short-lived, account-bound permission from server verification; the client never grants a paid entitlement based on a purchase callback. Backend deployment and real Play purchase/restore are unverified, so checkout is not ready for release. AdMob defaults to test identifiers; production identifiers, consent, live sign-in/delete, Play account-deletion website and privacy disclosure remain release gates.
 
 Developer-only signed test variant: workflow input developer_test=true selects `assembleDeveloper` with the same package and persistent signing key. Verified Google tester can switch Free/Premium; test Free disables new shared-folder operations, not local records, exports, backups or existing downloaded PDFs. Normal release does not enable this override or impose these test gates. Not a paid subscription; never distribute developer APK as production.
 

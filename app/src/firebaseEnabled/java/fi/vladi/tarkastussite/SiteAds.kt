@@ -14,6 +14,8 @@ import com.google.android.ump.UserMessagingPlatform
 internal class SiteAds(private val activity:Activity){
     private val info=UserMessagingPlatform.getConsentInformation(activity)
     private var requested=false
+    private var requesting=false
+    private var lastAttempt:Long?=null
     private var initialized=false
     private var initializing=false
     private var closed=false
@@ -31,12 +33,16 @@ internal class SiteAds(private val activity:Activity){
     fun attach(target:LinearLayout,allowed:Boolean){
         container=target
         eligible=allowed
-        if(!requested && !closed){
-            requested=true
+        val now=android.os.SystemClock.elapsedRealtime()
+        if(eligible && !requested && !requesting && !closed && (lastAttempt?.let{now-it>=60000L} ?: true)){
+            requesting=true;lastAttempt=now
             info.requestConsentInfoUpdate(activity,ConsentRequestParameters.Builder().build(),{
-                if(!closed && !activity.isDestroyed && !activity.isFinishing)
-                    UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity){update()}
-            },{update()})
+                if(!closed && !activity.isDestroyed && !activity.isFinishing && eligible){
+                    UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity){error->
+                        requesting=false;requested=error==null;update()
+                    }
+                }else{requesting=false;update()}
+            },{requesting=false;update()})
         }
         update()
     }

@@ -41,6 +41,8 @@ jobs:
         run: python3 scripts/prepare-site-firebase.py
       - name: Compile Firebase-enabled configuration
         run: gradle --no-daemon :app:compileDebugKotlin :app:compileDebugAndroidTestKotlin :app:compileDeveloperKotlin :app:testDeveloperUnitTest -PsiteFirebase=true
+      - name: Compile real checkout configuration (no purchase or APK distribution)
+        run: gradle --no-daemon :app:compileDebugKotlin :app:testDebugUnitTest -PsiteFirebase=true -PsitePremiumCheckout=true
       - name: Remove Firebase config
         if: always()
         run: rm -f app/google-services.json
