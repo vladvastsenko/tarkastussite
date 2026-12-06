@@ -7,7 +7,7 @@ internal data class DashboardDetails(
     val workersToday:Int,val minutesToday:Long,val minutesWeek:Long,
     val diaryToday:Int,val deliveriesToday:Int,val taskTotal:Int,val tasksDone:Int,
     val tasksActive:Int,val tasksBlocked:Int,val urgentSafety:Int,
-    val upcoming:List<CalendarLinks.Deadline>
+    val upcoming:List<CalendarLinks.Deadline>,val openChecklists:Int=0
 ){
     companion object{
         fun calculate(s:SiteSnapshot,projectId:String?,today:LocalDate):DashboardDetails{
@@ -28,7 +28,8 @@ internal data class DashboardDetails(
                 s.diary.count{it.projectId in ids && it.date==today.toString()},
                 s.purchaseDeliveries.count{it.purchaseId in purchaseIds && it.date==today.toString()},
                 tasks.size,tasks.count{it.status=="done"},tasks.count{it.status=="in_progress"},tasks.count{it.status=="blocked"},
-                s.safetyFindings.count{it.roundId in rounds && it.closedDate==null && it.immediateDanger},deadlines)
+                s.safetyFindings.count{it.roundId in rounds && it.closedDate==null && it.immediateDanger},deadlines,
+                s.checklistRuns.count{it.projectId in ids && it.checks.contains('0')})
         }
     }
 }

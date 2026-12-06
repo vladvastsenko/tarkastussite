@@ -4,7 +4,7 @@ import fi.vladi.tarkastussite.data.*
 
 /** A reviewed, per-export projection. No changes to diary or source records. */
 internal object DiaryLinkReport {
-    enum class Group(val label:Int){TIME(42),TASKS(63),DELIVERIES(27),SAFETY(153)}
+    enum class Group(val label:Int){TIME(42),TASKS(63),DELIVERIES(27),SAFETY(153),CHECKLISTS(375),STOCK(381)}
     data class Section(val group:Group,val label:Int,val rows:List<String>)
     fun sections(day:DiaryLinks.Day,workers:List<Worker>,suppliers:List<Supplier>,language:String,
                  selected:Set<Group>,includeWorkerNames:Boolean=false):List<Section>{
@@ -35,6 +35,10 @@ internal object DiaryLinkReport {
             addRows(Group.SAFETY,153,day.rounds.map{listOf(it.method,it.scope,it.notes).filter(String::isNotBlank).joinToString(" · ")})
             addRows(Group.SAFETY,173,day.findings.map{listOf(it.zone,it.description,it.action).filter(String::isNotBlank).joinToString(" · ")})
             addRows(Group.SAFETY,180,day.corrections.map{listOf(it.zone,it.description,it.closureNote).filter(String::isNotBlank).joinToString(" · ")})
+            addRows(Group.CHECKLISTS,375,day.checklists.map{it.title+" · "+t(69)+": "+it.checks.count{c->c=='1'}+"/"+it.checks.length})
+            // Actual accepted deliveries are already in DELIVERIES. Only manual movements here.
+            addRows(Group.STOCK,385,day.stock.filter{it.direction=="in"}.map{it.material+" · "+it.quantity+" "+it.unit})
+            addRows(Group.STOCK,383,day.stock.filter{it.direction=="out"}.map{it.material+" · "+it.quantity+" "+it.unit})
         }
     }
 }

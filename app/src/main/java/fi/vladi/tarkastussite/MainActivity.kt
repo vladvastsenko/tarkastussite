@@ -510,7 +510,7 @@ class MainActivity : Activity() {
         })
         if(project!=null)body.addView(label(listOf(project.street,project.city,clients.find{it.id==project.clientId}?.name.orEmpty()).filter{it.isNotBlank()}.joinToString(" · ")))
         val id=project?.id;val today=LocalDate.now()
-        val snapshot=SiteSnapshot(clients,projects,diary,photos,workers,shifts,tasks,taskDependencies,estimates,estimateLines,changes,financialEntries,receipts,safetyRounds,safetyCounts,safetyFindings,safetyPhotos,suppliers,purchases,purchaseDeliveries,handovers,handoverDefects,warranties,warrantyEvents,warrantyPhotos,handoverPhotos)
+        val snapshot=SiteSnapshot(clients,projects,diary,photos,workers,shifts,tasks,taskDependencies,estimates,estimateLines,changes,financialEntries,receipts,safetyRounds,safetyCounts,safetyFindings,safetyPhotos,suppliers,purchases,purchaseDeliveries,handovers,handoverDefects,warranties,warrantyEvents,warrantyPhotos,handoverPhotos,checklistTemplates,checklistRuns,stockMoves)
         val summary=DashboardSummary.calculate(snapshot,id,today)
         val details=DashboardDetails.calculate(snapshot,id,today)
         body.addView(label(t(273),19f).apply{setTypeface(null,Typeface.BOLD)})
@@ -533,6 +533,7 @@ class MainActivity : Activity() {
             body.addView(row,LinearLayout.LayoutParams(-1,-2))
         }
         metrics.chunked(columns).forEach{group->rowOf(group.map{metric(it.first,it.second,it.third)})}
+        if(details.openChecklists>0)body.addView(metricText(t(375)+" · "+t(380),details.openChecklists.toString(),15,true))
         if(details.urgentSafety>0){
             body.addView(metricText(t(153)+" · "+t(280),details.urgentSafety.toString(),9,true))
         }
@@ -1002,7 +1003,7 @@ class MainActivity : Activity() {
     }
     private fun showDiaryLinks(projectId:String,date:String){
         val day=runCatching{LocalDate.parse(date)}.getOrNull() ?: run{invalid();return}
-        val links=DiaryLinks.day(projectId,day,shifts,tasks,purchases,purchaseDeliveries,safetyRounds,safetyFindings)
+        val links=DiaryLinks.day(projectId,day,shifts,tasks,purchases,purchaseDeliveries,safetyRounds,safetyFindings,checklistRuns,stockMoves)
         val f=form()
         f.addView(label(date+" · "+projects.find{it.id==projectId}?.name.orEmpty()))
         val sections=DiaryLinkReport.sections(links,workers,suppliers,language,DiaryLinkReport.Group.entries.toSet(),true)
@@ -1376,12 +1377,13 @@ class MainActivity : Activity() {
         val sourceShifts=shifts;val sourceTasks=tasks;val sourcePurchases=purchases
         val sourceDeliveries=purchaseDeliveries;val sourceRounds=safetyRounds;val sourceFindings=safetyFindings
         val sourceWorkers=workers;val sourceSuppliers=suppliers
+        val sourceChecklists=checklistRuns;val sourceStock=stockMoves
         busy=true
         worker.execute {
             val result=runCatching {
                 val linked=if(selected.isEmpty())emptyMap() else records.map{it.date}.distinct().associateWith{date->
                     val day=DiaryLinks.day(project.id,LocalDate.parse(date),sourceShifts,sourceTasks,sourcePurchases,
-                        sourceDeliveries,sourceRounds,sourceFindings)
+                        sourceDeliveries,sourceRounds,sourceFindings,sourceChecklists,sourceStock)
                     DiaryLinkReport.sections(day,sourceWorkers,sourceSuppliers,language,selected,includeNames)
                 }.filterValues{it.isNotEmpty()}
                 DiaryPdf.write(file,project,client,records,language,dao,PdfProfile.read(prefs,language),linked)
@@ -2801,7 +2803,7 @@ class MainActivity : Activity() {
             }.show()
         })
         body.addView(label(t(231),14f))
-        val snapshot=SiteSnapshot(clients,projects,diary,photos,workers,shifts,tasks,taskDependencies,estimates,estimateLines,changes,financialEntries,receipts,safetyRounds,safetyCounts,safetyFindings,safetyPhotos,suppliers,purchases,purchaseDeliveries,handovers,handoverDefects,warranties,warrantyEvents,warrantyPhotos,handoverPhotos)
+        val snapshot=SiteSnapshot(clients,projects,diary,photos,workers,shifts,tasks,taskDependencies,estimates,estimateLines,changes,financialEntries,receipts,safetyRounds,safetyCounts,safetyFindings,safetyPhotos,suppliers,purchases,purchaseDeliveries,handovers,handoverDefects,warranties,warrantyEvents,warrantyPhotos,handoverPhotos,checklistTemplates,checklistRuns,stockMoves)
         val catalog=BundleCatalog.create(snapshot,project,bundleInternal,language)
         val keys=catalog.map{it.key}.toSet()
         bundleSelection.retainAll(keys)
