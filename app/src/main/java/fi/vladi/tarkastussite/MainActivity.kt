@@ -506,15 +506,19 @@ class MainActivity : Activity() {
         calendarStart=month
         if(java.time.YearMonth.from(calendarDay)!=month)calendarDay=month.atDay(1)
         val format=java.time.format.DateTimeFormatter.ofPattern("LLLL yyyy",locale)
-        val dayFormat=java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM).withLocale(locale)
+        val today=LocalDate.now()
         val timeFormat=java.time.format.DateTimeFormatter.ofPattern("HH:mm",locale)
         val monthEvents=events.filter{java.time.YearMonth.from(it.date)==month}
             .sortedWith(compareBy<CalendarEvent>{it.date}.thenBy{it.time}.thenBy{it.id})
-        // The entire visible month's agenda precedes the calendar, not just the selected day.
-        for(event in monthEvents){
-            val summary=event.date.format(dayFormat)+" · "+event.time.format(timeFormat)+"\n"+event.title+
-                (if(event.reminderMinutes!=null)"  ◷" else "")
-            panel.addView(editEntryButton(summary){calendarEventDialog(event)})
+        // Only today's events appear in the Home agenda, regardless of the browsed month.
+        val todayEvents=events.filter{it.date==today}.sortedWith(compareBy<CalendarEvent>{it.time}.thenBy{it.id})
+        if(todayEvents.isNotEmpty()){
+            panel.addView(label(t(56),16f).apply{setTypeface(null,Typeface.BOLD)})
+            for(event in todayEvents){
+                val summary=event.time.format(timeFormat)+" · "+event.title+
+                    (if(event.reminderMinutes!=null)"  ◷" else "")
+                panel.addView(editEntryButton(summary){calendarEventDialog(event)})
+            }
         }
         val navigation=LinearLayout(this).apply{gravity=android.view.Gravity.CENTER_VERTICAL}
         navigation.addView(button("‹"){
@@ -534,7 +538,6 @@ class MainActivity : Activity() {
         },LinearLayout.LayoutParams(0,-2,1f))
         panel.addView(names)
         val counts=monthEvents.groupingBy{it.date}.eachCount()
-        val today=LocalDate.now()
         val offset=(month.atDay(1).dayOfWeek.value-firstDay.value+7)%7
         repeat((offset+month.lengthOfMonth()+6)/7){week->
             val row=LinearLayout(this)
@@ -553,20 +556,32 @@ class MainActivity : Activity() {
                         background=background(if(selected)Color.rgb(35,101,93) else if(day==today)Color.rgb(210,233,222) else Color.rgb(241,245,243),6)
                         isClickable=true;isFocusable=true
                         contentDescription=day.toString()+if(count>0)" · "+t(347)+" "+count else ""
-                        setOnClickListener{if(!busy){calendarDay=day;render()}}
+                        setOnClickListener{if(!busy){
+                            calendarDay=day
+                            calendarDayDialog(day,monthEvents.filter{it.date==day})
+                        }}
                     }
                     row.addView(cell,LinearLayout.LayoutParams(0,dp(44),1f).apply{setMargins(dp(1),dp(1),dp(1),dp(1))})
                 }
             }
             panel.addView(row)
         }
-        panel.addView(button(t(56)){calendarDay=LocalDate.now();calendarStart=java.time.YearMonth.from(calendarDay);render()})
-        panel.addView(label(calendarDay.format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.FULL).withLocale(locale)),16f).apply{setTypeface(null,Typeface.BOLD)})
-        panel.addView(addEntryButton(t(346)){calendarEventDialog(null)})
-        if(!SiteCalendar.notificationsAllowed(this)){
-            panel.addView(label(t(350),14f))
-            panel.addView(button(t(351)){calendarNotificationSettings(false)})
-        }
+        if(month!=java.time.YearMonth.from(today))panel.addView(button(t(56)){
+            calendarDay=today;calendarStart=java.time.YearMonth.from(today);render()
+        })
+    }
+    private fun calendarDayDialog(day:LocalDate,events:List<CalendarEvent>){
+        calendarDay=day
+        if(events.isEmpty()){calendarEventDialog(null);return}
+        val locale=java.util.Locale.forLanguageTag(language)
+        val date=day.format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.FULL).withLocale(locale))
+        val time=java.time.format.DateTimeFormatter.ofPattern("HH:mm",locale)
+        val sorted=events.sortedWith(compareBy<CalendarEvent>{it.time}.thenBy{it.id})
+        AlertDialog.Builder(this).setTitle(date)
+            .setItems(sorted.map{it.time.format(time)+" · "+it.title}.toTypedArray()){_,index->
+                calendarEventDialog(sorted[index])
+            }.setPositiveButton(t(346)){_,_->calendarEventDialog(null)}
+            .setNegativeButton(t(14),null).show()
     }
     private fun calendarEventDialog(old:CalendarEvent?){
         val f=form()
@@ -599,6 +614,10 @@ class MainActivity : Activity() {
             enabled.isChecked=true;minutes.setText(value.toString())
         },LinearLayout.LayoutParams(0,-2,1f))
         f.addView(presets)
+        if(!SiteCalendar.notificationsAllowed(this)){
+            f.addView(label(t(350),14f))
+            f.addView(button(t(351)){calendarNotificationSettings(false)})
+        }
         enabled.setOnCheckedChangeListener{_,checked->minutes.isEnabled=checked}
         val builder=AlertDialog.Builder(this).setTitle(t(if(old==null)346 else 347))
             .setView(ScrollView(this).apply{addView(f)}).setNegativeButton(t(14),null).setPositiveButton(t(13),null)
