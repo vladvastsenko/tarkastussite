@@ -13,7 +13,7 @@ import java.io.File
 
 @RunWith(AndroidJUnit4::class)
 class PdfProfileRenderTest {
-    @Test fun brandingOnAllPagesAndSignatureOnlyOnLastPhotoPage(){
+    @Test fun logoOnAllPagesAndSignatureOnlyOnLastPhotoPage(){
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val file=File.createTempFile("profile-",".pdf",context.cacheDir)
         fun image(color:Int):String {
@@ -33,7 +33,7 @@ class PdfProfileRenderTest {
                     try {
                         b.eraseColor(Color.WHITE)
                         page.render(b,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                        val logo=b.getPixel(435,30)
+                        val logo=b.getPixel(530,30)
                         assertTrue(Color.green(logo)>200 && Color.red(logo)<40 && Color.blue(logo)<40)
                         val signature=b.getPixel(45,740)
                         val signed=Color.red(signature)>200 && Color.green(signature)<40 && Color.blue(signature)>200
