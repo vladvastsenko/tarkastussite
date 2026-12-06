@@ -25,6 +25,9 @@ class MainActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
     private val accountDelegate=lazy{SiteAccount(this)}
     private val account by accountDelegate
+    private val adsDelegate=lazy{SiteAds(this)}
+    private val ads by adsDelegate
+    private var accountPageOpen=false
     private lateinit var dao: SiteDao
     private lateinit var root: LinearLayout
     private lateinit var body: LinearLayout
@@ -181,6 +184,7 @@ class MainActivity : Activity() {
         screen = state?.getInt("screen") ?: SiteNavigation.HOME
         if(screen !in SiteNavigation.screens) screen=SiteNavigation.HOME
         personalSettingsOpen=screen==3 && state?.getBoolean("personalSettingsOpen")==true
+        accountPageOpen=screen==3 && state?.getBoolean("accountPageOpen")==true
         calendarDay=runCatching{LocalDate.parse(state?.getString("calendarDay") ?: LocalDate.now().toString())}.getOrDefault(LocalDate.now())
         intent.getStringExtra("calendar_day")?.let{value->
             runCatching{LocalDate.parse(value)}.getOrNull()?.let{calendarDay=it;screen=SiteNavigation.HOME;personalSettingsOpen=false}
@@ -249,13 +253,14 @@ class MainActivity : Activity() {
         if(welcomeVisible && !firstWelcome)welcomeHandler.postDelayed(finishGreeting,(welcomeDeadline-android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0))
         refresh()
     }
-    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putBoolean("personalSettingsOpen",personalSettingsOpen); outState.putString("calendarDay",calendarDay.toString()); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("firstWelcome",firstWelcome); outState.putLong("welcomeDeadline",welcomeDeadline); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); outState.putString("selectedHandoverId",selectedHandoverId); outState.putString("handoverProjectId",handoverProjectId); outState.putString("selectedWarrantyId",selectedWarrantyId); outState.putString("warrantyProjectId",warrantyProjectId); outState.putString("pendingWarrantyEvent",pendingWarrantyEvent); outState.putString("pendingWarrantyPhase",pendingWarrantyPhase); outState.putString("bundleProjectId",bundleProjectId);outState.putBoolean("bundleInternal",bundleInternal);outState.putStringArrayList("bundleSelection",ArrayList(bundleSelection)); outState.putString("pendingWorkspaceProject",pendingWorkspaceProject);outState.putString("pendingWorkspaceKind",pendingWorkspaceKind);outState.putString("pendingWorkspaceTitle",pendingWorkspaceTitle); outState.putString("homeProjectId",homeProjectId);outState.putString("estimateProjectId",estimateProjectId); outState.putString("pendingCameraName",pendingCameraName);outState.putInt("pendingCameraTarget",pendingCameraTarget);outState.putString("pendingHandoverDefect",pendingHandoverDefect);outState.putString("pendingHandoverPhase",pendingHandoverPhase);markupView?.let{view->
+    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putBoolean("personalSettingsOpen",personalSettingsOpen);outState.putBoolean("accountPageOpen",accountPageOpen); outState.putString("calendarDay",calendarDay.toString()); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("firstWelcome",firstWelcome); outState.putLong("welcomeDeadline",welcomeDeadline); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); outState.putString("selectedHandoverId",selectedHandoverId); outState.putString("handoverProjectId",handoverProjectId); outState.putString("selectedWarrantyId",selectedWarrantyId); outState.putString("warrantyProjectId",warrantyProjectId); outState.putString("pendingWarrantyEvent",pendingWarrantyEvent); outState.putString("pendingWarrantyPhase",pendingWarrantyPhase); outState.putString("bundleProjectId",bundleProjectId);outState.putBoolean("bundleInternal",bundleInternal);outState.putStringArrayList("bundleSelection",ArrayList(bundleSelection)); outState.putString("pendingWorkspaceProject",pendingWorkspaceProject);outState.putString("pendingWorkspaceKind",pendingWorkspaceKind);outState.putString("pendingWorkspaceTitle",pendingWorkspaceTitle); outState.putString("homeProjectId",homeProjectId);outState.putString("estimateProjectId",estimateProjectId); outState.putString("pendingCameraName",pendingCameraName);outState.putInt("pendingCameraTarget",pendingCameraTarget);outState.putString("pendingHandoverDefect",pendingHandoverDefect);outState.putString("pendingHandoverPhase",pendingHandoverPhase);markupView?.let{view->
             val name=markupDraftName ?: PhotoDraft.newName().also{markupDraftName=it}
             if(runCatching{PhotoDraft.write(cacheDir,name,view.values())}.isFailure)Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
         }
         outState.putString("markupDraftName",markupDraftName);outState.putString("markupKind",markupKind);outState.putString("markupId",markupId);super.onSaveInstanceState(outState) }
     override fun onResume(){
         super.onResume()
+        if(account.enabled && account.checkoutEnabled)refreshPremium()
         runCatching{
             SiteCalendar.channel(this)
             val allowed=SiteCalendar.notificationsAllowed(this)
@@ -290,7 +295,7 @@ class MainActivity : Activity() {
             if(!isFinishing && !isDestroyed && screen==SiteNavigation.HOME)render()
         }
     }
-    override fun onDestroy() { welcomeHandler.removeCallbacks(finishGreeting);if(accountDelegate.isInitialized())account.close();worker.shutdown(); super.onDestroy() }
+    override fun onDestroy() { welcomeHandler.removeCallbacks(finishGreeting);if(adsDelegate.isInitialized())ads.close();if(accountDelegate.isInitialized())account.close();worker.shutdown(); super.onDestroy() }
     private fun refresh(write: (() -> Unit)? = null) {
         if (busy) return
         busy = true
@@ -352,7 +357,7 @@ class MainActivity : Activity() {
     }
     private fun navigate(id:Int,projectScope:Boolean=false) {
         if(busy || id !in SiteNavigation.screens)return
-        personalSettingsOpen=false
+        personalSettingsOpen=false;accountPageOpen=false
         val project=if(projectScope)projects.find{it.id==homeProjectId}?.id else null
         when(id){
             2->diaryProjectId=project
@@ -376,7 +381,7 @@ class MainActivity : Activity() {
             if(firstWelcome){super.onBackPressed();return}
             welcomeHandler.removeCallbacks(finishGreeting);welcomeVisible=false;render();return
         }
-        if(screen==3 && personalSettingsOpen){personalSettingsOpen=false;render();return}
+        if(screen==3 && (personalSettingsOpen || accountPageOpen)){personalSettingsOpen=false;accountPageOpen=false;render();return}
         if(screen!=SiteNavigation.HOME){navigate(SiteNavigation.HOME);return}
         super.onBackPressed()
     }
@@ -395,6 +400,7 @@ class MainActivity : Activity() {
         return box
     }
     private fun render() {
+        if(adsDelegate.isInitialized())ads.detach()
         root.removeAllViews()
         if(welcomeVisible) { renderWelcome(); return }
         val header=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER_VERTICAL}
@@ -427,6 +433,7 @@ class MainActivity : Activity() {
         scroll.addView(body)
         frame.addView(scroll,if(wide)LinearLayout.LayoutParams(0,-1,1f) else LinearLayout.LayoutParams(-1,-1))
         root.addView(frame, LinearLayout.LayoutParams(-1,0,1f))
+        if(account.enabled && screen!=3)ads.attach(root,account.adsAllowed())
         if (screen != 3 && !ready) { body.addView(label(t(19))); if(!busy) body.addView(button(t(151)){refresh()}); return }
         when (screen) {
             SiteNavigation.HOME -> homeScreen()
@@ -2435,10 +2442,15 @@ class MainActivity : Activity() {
     }
     private fun settings() {
         if(personalSettingsOpen){personalSettingsEditor();return}
+        if(accountPageOpen){accountPage();return}
         body.addView(label(t(3),22f))
         personalSettings()
         val accountStatus=if(account.enabled)account.status() else null
-        if(accountStatus!=null)accountSettings(accountStatus)
+        if(accountStatus!=null){
+            body.addView(label(t(353),20f))
+            body.addView(button(t(353)){accountPageOpen=true;render();refreshPremium()})
+            if(ads.privacyRequired())body.addView(button(t(364)){ads.privacy{render()}})
+        }
         body.addView(label(t(262),20f))
         body.addView(label(t(265),14f))
         body.addView(button(t(263)){createSiteBackup()})
@@ -2457,7 +2469,10 @@ class MainActivity : Activity() {
         val folder=prefs.getString("tep_tree",null)
         body.addView(label(t(245)+": "+t(if(folder==null)246 else 247)))
         val sharedAllowed=sharedWorkspaceAllowed()
-        if(!sharedAllowed)body.addView(label(t(319),14f))
+        if(!sharedAllowed){
+            body.addView(label(t(365),14f))
+            if(account.enabled)body.addView(button(t(353)){accountPageOpen=true;render();refreshPremium()})
+        }
         if(sharedAllowed)body.addView(button(t(248)){
             if(workspace==null){workspaceDialog();return@button}
             try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply{
@@ -2633,11 +2648,19 @@ class MainActivity : Activity() {
         }
         d.show()
     }
-    private fun sharedWorkspaceAllowed():Boolean =
-        !BuildConfig.SITE_DEVELOPER_TEST || DeveloperPremium.workspaceAllowed(true,account.status())
+    private fun sharedWorkspaceAllowed():Boolean = account.enabled && account.premium()
     private fun workspaceTransport(uri:Uri):SafWorkspace {
-        check(sharedWorkspaceAllowed()){"Test Premium required"}
+        check(sharedWorkspaceAllowed()){"Premium required"}
         return SafWorkspace(contentResolver,uri)
+    }
+    private fun refreshPremium(){
+        if(!account.enabled || !account.checkoutEnabled)return
+        account.refresh{
+            if(!isDestroyed && !isFinishing && !busy && ::root.isInitialized && !welcomeVisible){
+                if(screen==3 && accountPageOpen)render()
+                else if(screen!=3)ads.attach(root,account.adsAllowed())
+            }
+        }
     }
     private fun completeAccount(result:AccountResult){
         busy=false
@@ -2648,16 +2671,43 @@ class MainActivity : Activity() {
             AccountResult.FAILED->Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
         }
         render()
+        refreshPremium()
     }
-    private fun accountSettings(status:AccountStatus){
-        body.addView(label(t(307),20f))
-        body.addView(label(t(308),14f))
+    private fun accountPage(){
+        body.addView(button("‹ "+t(3)){accountPageOpen=false;render()})
+        body.addView(label(t(353),24f).apply{setTypeface(null,Typeface.BOLD)})
+        val status=account.status()
         if(!status.available){body.addView(label(t(18)));return}
+        body.addView(label(if(account.premium())"Premium" else t(366),18f))
+        body.addView(label(t(365),14f))
+        if(!account.checkoutEnabled)body.addView(label(t(363),14f))
+        account.price?.let{body.addView(label(it,20f))}
+        if(account.pending)body.addView(label(t(367)))
+        if(!account.premium() && !account.registrationReady){
+            body.addView(button(t(354)){busy=true;account.buy(::completeAccount)}.apply{isEnabled=account.purchaseReady})
+            body.addView(button(t(355)){refreshPremium()}.apply{isEnabled=account.checkoutEnabled})
+        }
         if(!status.signedIn){
-            body.addView(label(t(309)))
-            body.addView(button(t(310)){busy=true;account.signIn(::completeAccount)})
+            body.addView(label(t(309),16f))
+            if(account.registrationReady){
+                body.addView(label(t(356),18f).apply{setTypeface(null,Typeface.BOLD)})
+                body.addView(button(t(368)){busy=true;account.registerGoogle(::completeAccount)})
+                body.addView(button(t(369)){emailAccountDialog(true)})
+            }else{
+                body.addView(label(t(356),14f))
+                body.addView(button(t(310)){busy=true;account.signIn(::completeAccount)}.apply{
+                    isEnabled=BuildConfig.SITE_DEVELOPER_TEST || account.checkoutEnabled
+                })
+                body.addView(button(t(359)){emailAccountDialog(false)})
+                body.addView(button(t(360)){resetEmailDialog()})
+            }
         }else{
             body.addView(label(t(311)))
+            if(!status.verified){
+                body.addView(label(t(362),14f))
+                body.addView(button(t(361)){busy=true;account.verifyEmail(::completeAccount)})
+                body.addView(button(t(355)){refreshPremium()})
+            }
             if(DeveloperPremium.eligible(BuildConfig.SITE_DEVELOPER_TEST,status)){
                 val active=DeveloperPremium.premium(true,status)
                 body.addView(label(t(316)+": "+t(if(active)317 else 318)))
@@ -2666,6 +2716,49 @@ class MainActivity : Activity() {
                 })
             }
         }
+        if(ads.privacyRequired())body.addView(button(t(364)){ads.privacy{render()}})
+        body.addView(button(t(270)){navigate(SiteNavigation.HOME)})
+        if(status.signedIn)accountActions()
+    }
+    private fun emailAccountDialog(register:Boolean){
+        if(register && !account.registrationReady)return
+        val f=form()
+        val email=field(f,357).apply{inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS}
+        val password=field(f,358).apply{
+            inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            filters=arrayOf(android.text.InputFilter.LengthFilter(128))
+            setSingleLine(true)
+        }
+        val dlg=AlertDialog.Builder(this).setTitle(t(if(register)369 else 359)).setView(f)
+            .setNegativeButton(t(14),null).setPositiveButton(t(if(register)369 else 359),null).create()
+        dlg.setOnShowListener{
+            dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+                val address=email.text.toString().trim();val pass=password.text.toString()
+                if(!android.util.Patterns.EMAIL_ADDRESS.matcher(address).matches() || pass.length !in (if(register)8 else 6)..128){invalid();return@setOnClickListener}
+                password.text.clear();dlg.dismiss();busy=true
+                if(register)account.registerEmail(address,pass,::completeAccount)
+                else account.signInEmail(address,pass,::completeAccount)
+            }
+        }
+        dlg.show()
+    }
+    private fun resetEmailDialog(){
+        val f=form();val email=field(f,357).apply{
+            inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        }
+        val dlg=AlertDialog.Builder(this).setTitle(t(360)).setView(f).setNegativeButton(t(14),null).setPositiveButton(t(13),null).create()
+        dlg.setOnShowListener{
+            dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+                val address=email.text.toString().trim()
+                if(!android.util.Patterns.EMAIL_ADDRESS.matcher(address).matches()){invalid();return@setOnClickListener}
+                dlg.dismiss();busy=true
+                account.resetPassword(address){result->
+                    if(result==AccountResult.SUCCESS)Toast.makeText(this,t(260),Toast.LENGTH_LONG).show()
+                    completeAccount(result)
+                }
+            }
+        }
+        dlg.show()
     }
     private fun accountActions(){
         body.addView(label(t(307),20f).apply{setPadding(dp(4),dp(20),dp(4),dp(4))})
@@ -2726,7 +2819,7 @@ class MainActivity : Activity() {
         runCatching { dao.insertWorkspaceLog(WorkspaceLog(operation=operation,success=success,reference=reference.take(36))) }
     }
     private fun chooseWorkspaceDocumentProject() {
-        if(!sharedWorkspaceAllowed()){Toast.makeText(this,t(319),Toast.LENGTH_LONG).show();return}
+        if(!sharedWorkspaceAllowed()){Toast.makeText(this,t(365),Toast.LENGTH_LONG).show();return}
         if(projects.isEmpty()){Toast.makeText(this,t(16),Toast.LENGTH_LONG).show();return}
         AlertDialog.Builder(this).setTitle(t(254)).setItems(projects.map{it.name+" · "+it.street}.toTypedArray()){_,i->
             val project=projects[i]
@@ -2747,7 +2840,7 @@ class MainActivity : Activity() {
         }.show()
     }
     private fun confirmWorkspacePdf(project:String,kind:String,title:String,uri:Uri) {
-        if(!sharedWorkspaceAllowed()){Toast.makeText(this,t(319),Toast.LENGTH_LONG).show();return}
+        if(!sharedWorkspaceAllowed()){Toast.makeText(this,t(365),Toast.LENGTH_LONG).show();return}
         val workspace=prefs.getString("tep_workspace",null) ?: return
         val folder=prefs.getString("tep_tree",null) ?: return
         AlertDialog.Builder(this).setTitle(t(if(kind=="plan")255 else 256)).setMessage(title+"\n"+t(231))
@@ -2847,7 +2940,7 @@ class MainActivity : Activity() {
         }
     }
     private fun connectWorkspace(uri:Uri,flags:Int) {
-        if(!sharedWorkspaceAllowed()){Toast.makeText(this,t(319),Toast.LENGTH_LONG).show();return}
+        if(!sharedWorkspaceAllowed()){Toast.makeText(this,t(365),Toast.LENGTH_LONG).show();return}
         val id=prefs.getString("tep_workspace",null) ?: return
         val grant=Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         val previous=prefs.getString("tep_tree",null)
@@ -2877,7 +2970,7 @@ class MainActivity : Activity() {
         }.show()
     }
     private fun publishWorkspaceProject() {
-        if(!sharedWorkspaceAllowed()){Toast.makeText(this,t(319),Toast.LENGTH_LONG).show();return}
+        if(!sharedWorkspaceAllowed()){Toast.makeText(this,t(365),Toast.LENGTH_LONG).show();return}
         val id=prefs.getString("tep_workspace",null) ?: return
         val folder=prefs.getString("tep_tree",null) ?: return
         if(projects.isEmpty()){Toast.makeText(this,t(16),Toast.LENGTH_LONG).show();return}
@@ -2906,7 +2999,7 @@ class MainActivity : Activity() {
         }.show()
     }
     private fun browseWorkspace() {
-        if(!sharedWorkspaceAllowed()){Toast.makeText(this,t(319),Toast.LENGTH_LONG).show();return}
+        if(!sharedWorkspaceAllowed()){Toast.makeText(this,t(365),Toast.LENGTH_LONG).show();return}
         val id=prefs.getString("tep_workspace",null) ?: return
         val folder=prefs.getString("tep_tree",null) ?: return
         busy=true;worker.execute{
