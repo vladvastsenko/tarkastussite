@@ -876,27 +876,12 @@ class MainActivity : Activity() {
         val links=DiaryLinks.day(projectId,day,shifts,tasks,purchases,purchaseDeliveries,safetyRounds,safetyFindings)
         val f=form()
         f.addView(label(date+" · "+projects.find{it.id==projectId}?.name.orEmpty()))
-        fun section(key:Int,rows:List<String>){
-            if(rows.isEmpty())return
-            f.addView(fieldLabel(t(key)))
-            rows.forEach{f.addView(label(it,14f))}
+        val sections=DiaryLinkReport.sections(links,workers,suppliers,language,DiaryLinkReport.Group.entries.toSet(),true)
+        if(sections.isEmpty())f.addView(label(t(15)))
+        for(section in sections){
+            f.addView(fieldLabel(t(section.label)))
+            section.rows.forEach{f.addView(label(it,14f))}
         }
-        if(links.empty)f.addView(label(t(15)))
-        if(links.shifts.isNotEmpty()){
-            section(42,listOf(t(25)+": "+links.workerCount,t(50)+": "+WorkTime.formatDuration(links.minutes))+links.shifts.map{shift->
-                val name=workers.find{it.id==shift.workerId}?.name.orEmpty()
-                name+" · "+WorkTime.formatTime(shift.startMinute)+"–"+WorkTime.formatTime(shift.endMinute)+(if(shift.overnight)" · "+t(49) else "")+" · "+WorkTime.formatDuration(requireNotNull(WorkTime.minutes(shift)).toLong())
-            })
-        }
-        section(80,links.started.map{it.title})
-        section(81,links.finished.map{it.title})
-        section(27,links.deliveries.map{(item,delivery)->
-            val supplier=suppliers.find{it.id==item.supplierId}?.name.orEmpty()
-            listOf(item.description,supplier,t(197)+": "+delivery.accepted+" "+item.unit,t(198)+": "+delivery.rejected+" "+item.unit,delivery.reference).filter{it.isNotBlank()}.joinToString(" · ")
-        })
-        section(153,links.rounds.map{listOf(it.method,it.scope,it.notes).filter(String::isNotBlank).joinToString(" · ")})
-        section(173,links.findings.map{listOf(it.zone,it.description,it.action).filter(String::isNotBlank).joinToString(" · ")})
-        section(180,links.corrections.map{listOf(it.zone,it.description,it.closureNote).filter(String::isNotBlank).joinToString(" · ")})
         AlertDialog.Builder(this).setTitle(DiaryLinkLabels.title(language)).setView(ScrollView(this).apply{addView(f)})
             .setPositiveButton(t(13),null).show()
     }
@@ -1235,15 +1220,43 @@ class MainActivity : Activity() {
         }
     }
     private fun generatePdf(records: List<DiaryEntry>) {
-        chooseDocumentLanguage("PDF"){chosen->generatePdf(records,chosen)}
+        if(busy || records.isEmpty())return
+        val f=form()
+        f.addView(label(DiaryLinkLabels.title(language),18f))
+        f.addView(label(t(231),14f))
+        val choices=DiaryLinkReport.Group.entries.associateWith{group->
+            CheckBox(this).apply{text=t(group.label);isChecked=false;f.addView(this)}
+        }
+        val names=CheckBox(this).apply{text=t(43);isChecked=false;isEnabled=false;f.addView(this)}
+        choices.getValue(DiaryLinkReport.Group.TIME).setOnCheckedChangeListener{_,checked->
+            names.isEnabled=checked
+            if(!checked)names.isChecked=false
+        }
+        AlertDialog.Builder(this).setTitle(t(338)).setView(ScrollView(this).apply{addView(f)})
+            .setNegativeButton(t(14),null).setPositiveButton(t(151)){_,_->
+                val selected=choices.filterValues{it.isChecked}.keys.toSet()
+                val includeNames=names.isChecked
+                chooseDocumentLanguage("PDF"){chosen->generatePdf(records,chosen,selected,includeNames)}
+            }.show()
     }
-    private fun generatePdf(records: List<DiaryEntry>,language:String) {
+    private fun generatePdf(records: List<DiaryEntry>,language:String,selected:Set<DiaryLinkReport.Group>,includeNames:Boolean) {
         val project=projects.find { it.id==records.firstOrNull()?.projectId } ?: return
         val client=clients.find { it.id==project.clientId }
         val file=File(cacheDir,"diary-"+java.util.UUID.randomUUID()+".pdf")
+        // Freeze the source lists at export start. Both pagination passes use identical text.
+        val sourceShifts=shifts;val sourceTasks=tasks;val sourcePurchases=purchases
+        val sourceDeliveries=purchaseDeliveries;val sourceRounds=safetyRounds;val sourceFindings=safetyFindings
+        val sourceWorkers=workers;val sourceSuppliers=suppliers
         busy=true
         worker.execute {
-            val result=runCatching { DiaryPdf.write(file,project,client,records,language,dao,PdfProfile.read(prefs,language)) }
+            val result=runCatching {
+                val linked=if(selected.isEmpty())emptyMap() else records.map{it.date}.distinct().associateWith{date->
+                    val day=DiaryLinks.day(project.id,LocalDate.parse(date),sourceShifts,sourceTasks,sourcePurchases,
+                        sourceDeliveries,sourceRounds,sourceFindings)
+                    DiaryLinkReport.sections(day,sourceWorkers,sourceSuppliers,language,selected,includeNames)
+                }.filterValues{it.isNotEmpty()}
+                DiaryPdf.write(file,project,client,records,language,dao,PdfProfile.read(prefs,language),linked)
+            }
             runOnUiThread {
                 busy=false
                 if(isDestroyed || isFinishing) { file.delete(); return@runOnUiThread }

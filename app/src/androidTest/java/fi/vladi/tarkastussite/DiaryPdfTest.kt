@@ -16,6 +16,32 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class DiaryPdfTest {
+    @Test fun selectedLinkedReportAddsPagesOnlyOncePerDay(){
+        val ctx=InstrumentationRegistry.getInstrumentation().targetContext
+        val db=Room.inMemoryDatabaseBuilder(ctx,SiteDatabase::class.java).build()
+        val file=File.createTempFile("diary-linked-", ".pdf",ctx.cacheDir)
+        try{
+            val dao=db.dao()
+            val client=Client(name="Client")
+            val project=Project(clientId=client.id,name="Project")
+            val d=DiaryEntry(projectId=project.id,date="2026-12-05",notes="Manual")
+            val d2=d.copy(id="second",notes="Second manual record")
+            dao.insertClient(client);dao.insertProject(project);dao.insertDiary(d);dao.insertDiary(d2)
+            fun pages():Int=PdfRenderer(ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY)).use{it.pageCount}
+            DiaryPdf.write(file,project,client,listOf(d,d2),"fi",dao)
+            val baseline=pages()
+            val rows=List(180){"Linked task "+it+" · "+"work description ".repeat(5)}
+            val section=DiaryLinkReport.Section(DiaryLinkReport.Group.TASKS,80,rows)
+            DiaryPdf.write(file,project,client,listOf(d),"fi",dao,linked=mapOf(d.date to listOf(section)))
+            val single=pages()
+            DiaryPdf.write(file,project,client,listOf(d,d2),"fi",dao,linked=mapOf(d.date to listOf(section)))
+            assertTrue(single>1)
+            assertEquals(single+1,pages())
+            assertEquals(2,baseline)
+            assertEquals(setOf("Manual","Second manual record"),dao.diary().map{it.notes}.toSet())
+        }finally{db.close();file.delete()}
+    }
+
     @Test fun longDiaryAndPhotosRenderWithoutDroppingPages() {
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext
         val db=Room.inMemoryDatabaseBuilder(ctx,SiteDatabase::class.java).build()

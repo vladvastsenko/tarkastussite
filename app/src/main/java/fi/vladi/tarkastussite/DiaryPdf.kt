@@ -9,7 +9,7 @@ import fi.vladi.tarkastussite.data.*
 import java.io.File
 
 internal object DiaryPdf {
-    fun write(file: File, project: Project, client: Client?, records: List<DiaryEntry>, language: String, dao: SiteDao, profile:PdfProfile=PdfProfile()) {
+    fun write(file: File, project: Project, client: Client?, records: List<DiaryEntry>, language: String, dao: SiteDao, profile:PdfProfile=PdfProfile(),linked:Map<String,List<DiaryLinkReport.Section>> = emptyMap()) {
         require(records.isNotEmpty() && records.all { it.projectId==project.id })
         fun render(document:PdfDocument?,total:Int):Int {
         val budget=PdfBudget()
@@ -48,6 +48,7 @@ internal object DiaryPdf {
         }
         try {
             val photos=dao.photos().groupBy { it.diaryId }
+            val linkedDates=mutableSetOf<String>()
             for(record in records.sortedWith(compareBy<DiaryEntry> { it.date }.thenBy { it.createdAt })) {
                 start()
                 text(t(2)+" — "+record.date)
@@ -56,6 +57,17 @@ internal object DiaryPdf {
                 client?.let { text(t(0)+": "+it.name) }
                 for((key,value) in listOf(24 to record.weather,25 to record.workerCount?.toString().orEmpty(),30 to record.responsible,26 to record.workPerformed,27 to record.deliveries,28 to record.interruptions,29 to record.safety,20 to record.notes)) {
                     if(value.isNotBlank()) text(t(key)+": "+value)
+                }
+                // One linked block per project/date, even if several diary entries exist.
+                if(linkedDates.add(record.date)){
+                    val sections=linked[record.date].orEmpty()
+                    if(sections.isNotEmpty()){
+                        text(DiaryLinkLabels.title(language))
+                        for(section in sections){
+                            text(t(section.label))
+                            section.rows.forEach{row->text(row)}
+                        }
+                    }
                 }
                 for((i,photo) in photos[record.id].orEmpty().withIndex()) {
                     budget.photo()
