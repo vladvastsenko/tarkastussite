@@ -2890,7 +2890,7 @@ class MainActivity : Activity() {
         if(!sharedWorkspaceAllowed() || folder!=privateBackupFolder())return
         AlertDialog.Builder(this).setTitle(t(372)).setMessage(t(371))
             .setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
-                val settings=SiteBackup.Settings(language,defaultDocumentLanguage(),prefs.getBoolean("onboarding_complete",false),prefs.getString("tep_workspace",null))
+                val settings=SiteBackup.Settings(language,defaultDocumentLanguage(),prefs.getBoolean("onboarding_complete",false),prefs.getString("tep_workspace",null),defaultCurrency())
                 val file=File(cacheDir,"private-"+java.util.UUID.randomUUID()+".zip")
                 busy=true
                 worker.execute{
@@ -2947,7 +2947,7 @@ class MainActivity : Activity() {
     }
     private fun createSiteBackup() {
         AlertDialog.Builder(this).setTitle(t(263)).setMessage(t(265)).setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
-            val settings=SiteBackup.Settings(language,defaultDocumentLanguage(),prefs.getBoolean("onboarding_complete",false),prefs.getString("tep_workspace",null))
+            val settings=SiteBackup.Settings(language,defaultDocumentLanguage(),prefs.getBoolean("onboarding_complete",false),prefs.getString("tep_workspace",null),defaultCurrency())
             val file=File(cacheDir,"backup-"+java.util.UUID.randomUUID()+".zip")
             busy=true;worker.execute{
                 val result=runCatching{SiteBackup.write(file,SiteDatabase.get(this),filesDir,settings)}
@@ -2961,7 +2961,7 @@ class MainActivity : Activity() {
     private fun restoreSiteBackupData(input:java.io.InputStream):Pair<SiteBackup.Settings,Boolean>{
         val restored=SiteBackup.restore(input,SiteDatabase.get(this),filesDir,cacheDir)
         val old=prefs.getString("tep_tree",null)
-        val edit=prefs.edit().putString("ui_language",restored.ui).putString("document_language",restored.document).putBoolean("skip_welcome",true).putBoolean("onboarding_complete",true)
+        val edit=prefs.edit().putString("ui_language",restored.ui).putString("document_language",restored.document).putString("default_currency",restored.currency).putBoolean("skip_welcome",true).putBoolean("onboarding_complete",true)
             .remove("tep_tree").remove("tep_device")
         if(restored.workspace==null)edit.remove("tep_workspace") else edit.putString("tep_workspace",restored.workspace)
         val settingsSaved=edit.commit()
@@ -2972,6 +2972,7 @@ class MainActivity : Activity() {
         busy=false;if(isDestroyed || isFinishing)return
         result.onSuccess{(settings,saved)->
             language=settings.ui
+            financeCurrency=defaultCurrency();financeEstimateId=null
             Toast.makeText(this,t(if(saved)267 else 268),Toast.LENGTH_LONG).show()
             refresh()
         }.onFailure{Toast.makeText(this,t(269),Toast.LENGTH_LONG).show()}
