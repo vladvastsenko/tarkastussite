@@ -85,6 +85,8 @@ class MainActivity : Activity() {
     private var checklistTemplates=emptyList<ChecklistTemplate>()
     private var checklistRuns=emptyList<ChecklistRun>()
     private var checklistProjectId:String?=null
+    private var stockMoves=emptyList<StockMove>()
+    private var stockProjectId:String?=null
     private var taskDependencies = emptyList<TaskDependency>()
     private var taskProjectId: String? = null
     private var taskStatus: String? = null
@@ -206,6 +208,7 @@ class MainActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         language = prefs.getString("ui_language", "en") ?: "en"
+        checklistProjectId=state?.getString("checklistProjectId");stockProjectId=state?.getString("stockProjectId")
         screen = state?.getInt("screen") ?: SiteNavigation.HOME
         if(screen !in SiteNavigation.screens) screen=SiteNavigation.HOME
         personalSettingsOpen=screen==3 && state?.getBoolean("personalSettingsOpen")==true
@@ -279,7 +282,7 @@ class MainActivity : Activity() {
         if(welcomeVisible && !firstWelcome)welcomeHandler.postDelayed(finishGreeting,(welcomeDeadline-android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0))
         refresh()
     }
-    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putBoolean("personalSettingsOpen",personalSettingsOpen);outState.putBoolean("accountPageOpen",accountPageOpen); outState.putString("calendarDay",calendarDay.toString());outState.putString("calendarStart",calendarStart.toString()); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("firstWelcome",firstWelcome); outState.putLong("welcomeDeadline",welcomeDeadline); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); outState.putString("selectedHandoverId",selectedHandoverId); outState.putString("handoverProjectId",handoverProjectId); outState.putString("selectedWarrantyId",selectedWarrantyId); outState.putString("warrantyProjectId",warrantyProjectId); outState.putString("pendingWarrantyEvent",pendingWarrantyEvent); outState.putString("pendingWarrantyPhase",pendingWarrantyPhase); outState.putString("bundleProjectId",bundleProjectId);outState.putBoolean("bundleInternal",bundleInternal);outState.putStringArrayList("bundleSelection",ArrayList(bundleSelection)); outState.putString("pendingWorkspaceProject",pendingWorkspaceProject);outState.putString("pendingWorkspaceKind",pendingWorkspaceKind);outState.putString("pendingWorkspaceTitle",pendingWorkspaceTitle); outState.putString("homeProjectId",homeProjectId);outState.putString("estimateProjectId",estimateProjectId); outState.putString("pendingCameraName",pendingCameraName);outState.putInt("pendingCameraTarget",pendingCameraTarget);outState.putString("pendingHandoverDefect",pendingHandoverDefect);outState.putString("pendingHandoverPhase",pendingHandoverPhase);markupView?.let{view->
+    override fun onSaveInstanceState(outState: Bundle) { outState.putString("checklistProjectId",checklistProjectId);outState.putString("stockProjectId",stockProjectId);outState.putInt("screen", screen); outState.putBoolean("personalSettingsOpen",personalSettingsOpen);outState.putBoolean("accountPageOpen",accountPageOpen); outState.putString("calendarDay",calendarDay.toString());outState.putString("calendarStart",calendarStart.toString()); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("firstWelcome",firstWelcome); outState.putLong("welcomeDeadline",welcomeDeadline); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); outState.putString("selectedHandoverId",selectedHandoverId); outState.putString("handoverProjectId",handoverProjectId); outState.putString("selectedWarrantyId",selectedWarrantyId); outState.putString("warrantyProjectId",warrantyProjectId); outState.putString("pendingWarrantyEvent",pendingWarrantyEvent); outState.putString("pendingWarrantyPhase",pendingWarrantyPhase); outState.putString("bundleProjectId",bundleProjectId);outState.putBoolean("bundleInternal",bundleInternal);outState.putStringArrayList("bundleSelection",ArrayList(bundleSelection)); outState.putString("pendingWorkspaceProject",pendingWorkspaceProject);outState.putString("pendingWorkspaceKind",pendingWorkspaceKind);outState.putString("pendingWorkspaceTitle",pendingWorkspaceTitle); outState.putString("homeProjectId",homeProjectId);outState.putString("estimateProjectId",estimateProjectId); outState.putString("pendingCameraName",pendingCameraName);outState.putInt("pendingCameraTarget",pendingCameraTarget);outState.putString("pendingHandoverDefect",pendingHandoverDefect);outState.putString("pendingHandoverPhase",pendingHandoverPhase);markupView?.let{view->
             val name=markupDraftName ?: PhotoDraft.newName().also{markupDraftName=it}
             if(runCatching{PhotoDraft.write(cacheDir,name,view.values())}.isFailure)Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
         }
@@ -348,7 +351,7 @@ class MainActivity : Activity() {
                     workers=snapshot.workers
                     shifts=snapshot.shifts
                     tasks=snapshot.tasks
-                    checklistTemplates=snapshot.checklistTemplates;checklistRuns=snapshot.checklistRuns
+                    checklistTemplates=snapshot.checklistTemplates;checklistRuns=snapshot.checklistRuns;stockMoves=snapshot.stockMoves
                     taskDependencies=snapshot.taskDependencies
                     estimates=snapshot.estimates
                     estimateLines=snapshot.estimateLines
@@ -408,6 +411,7 @@ class MainActivity : Activity() {
             12->{warrantyProjectId=project;selectedWarrantyId=null}
             13->{bundleProjectId=project;bundleSelection.clear()}
             15->checklistProjectId=project
+            16->stockProjectId=project
         }
         screen=id;render()
     }
@@ -490,6 +494,7 @@ class MainActivity : Activity() {
             12 -> warrantyScreen()
             13 -> bundleScreen()
             15 -> checklistScreen()
+            16 -> stockScreen()
         }
     }
     private fun homeScreen() {
@@ -1453,6 +1458,52 @@ class MainActivity : Activity() {
         }
         controls();go(0)
     }
+    private fun stockScreen(){
+        body.addView(label(t(381),22f))
+        body.addView(button(projects.find{it.id==stockProjectId}?.name ?: t(31)){
+            AlertDialog.Builder(this).setTitle(t(1)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()){_,i->
+                stockProjectId=projects.getOrNull(i-1)?.id;render()
+            }.show()
+        })
+        body.addView(addEntryButton(t(384)){stockMoveDialog(null)})
+        val today=LocalDate.now()
+        val balances=StockRules.balances(purchases,purchaseDeliveries,stockMoves,today).filter{stockProjectId==null || it.key.projectId==stockProjectId}
+        if(balances.isEmpty())body.addView(label(t(15)))
+        for(v in balances){
+            card(v.label,listOf(projects.find{it.id==v.key.projectId}?.name.orEmpty(),
+                t(387)+": "+StockRules.display(v.quantity)+" "+v.unit).joinToString(" · ")){stockMoveDialog(v)}
+        }
+        body.addView(label(t(386),19f))
+        val history=StockRules.movements(purchases,purchaseDeliveries,stockMoves)
+            .filter{stockProjectId==null || it.key.projectId==stockProjectId}.sortedByDescending{it.date}
+        for(v in history){
+            val q=StockRules.display(v.amount)
+            body.addView(label(v.date+" · "+v.label+" · "+(if(v.amount.signum()>0)"+" else "")+q+" "+v.unit+
+                " · "+projects.find{it.id==v.key.projectId}?.name.orEmpty()+
+                " · "+t(if(v.sourceId.startsWith("delivery:"))27 else if(v.amount.signum()>0)385 else 383),14f))
+        }
+    }
+    private fun stockMoveDialog(balance:StockRules.Balance?){
+        if(projects.isEmpty()){Toast.makeText(this,t(16),Toast.LENGTH_LONG).show();return}
+        val f=form()
+        val p=spinner(f,1,projects.map{it.name+" · "+it.street},projects.indexOfFirst{it.id==(balance?.key?.projectId ?: stockProjectId)})
+        val material=field(f,91,balance?.label.orEmpty());val unit=field(f,95,balance?.unit.orEmpty())
+        val directions=listOf("in","out")
+        val dir=spinner(f,65,listOf(t(385),t(383)),if(balance==null)0 else 1)
+        if(balance!=null)listOf(p,material,unit).forEach{it.isEnabled=false}
+        val qty=field(f,94,"");val date=dateField(f,12,LocalDate.now().toString());val notes=field(f,20,"",true)
+        dialog(384,f){
+            val q=EstimateMath.decimal(qty.text.toString())?.toPlainString()
+            if(q==null)invalid() else{
+                val v=StockMove(projectId=projects[p.selectedItemPosition].id,material=material.text.toString().trim(),
+                    unit=unit.text.toString().trim(),direction=directions[dir.selectedItemPosition],quantity=q,date=date.text.toString().trim(),notes=notes.text.toString().trim())
+                if(!StockRules.valid(v) || LocalDate.parse(v.date)>LocalDate.now())invalid()
+                else if(!StockRules.canAppend(v,purchases,purchaseDeliveries,stockMoves)){
+                    Toast.makeText(this,t(388),Toast.LENGTH_LONG).show();false
+                }else{refresh{dao.saveStockMove(v)};true}
+            }
+        }
+    }
     private fun checklistScreen(){
         body.addView(label(t(375),22f))
         body.addView(button(projects.find{it.id==checklistProjectId}?.name ?: t(31)){
@@ -2392,6 +2443,7 @@ class MainActivity : Activity() {
     private fun purchaseScreen() {
         body.addView(label(t(190),22f))
         val selected=purchases.find{it.id==selectedPurchaseId}
+        body.addView(button(t(381)){stockProjectId=selected?.projectId ?: purchaseProjectId;screen=16;render()})
         if(selected==null) {
             body.addView(addEntryButton(t(328)) { supplierDialog(null) })
             if(suppliers.isNotEmpty())body.addView(editEntryButton(t(191)) { supplierList() })

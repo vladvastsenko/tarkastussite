@@ -29,6 +29,7 @@ internal class SiteModuleIcon(context:Context,private val module:Int,color:Int):
             8->{rect(3f,4f,21f,20f);line(7f,16f,7f,12f);line(12f,16f,12f,8f);line(17f,16f,17f,10f)}
             9,12->{line(12f,3f,20f,6f,19f,15f,16f,19f,12f,22f,8f,19f,5f,15f,4f,6f,12f,3f);check(9f,12f)}
             10->{line(3f,7f,12f,3f,21f,7f,21f,17f,12f,21f,3f,17f,3f,7f,12f,11f,21f,7f);line(12f,11f,12f,21f)}
+            16->{rect(3f,4f,21f,21f);line(3f,10f,21f,10f);line(3f,16f,21f,16f);line(9f,4f,9f,21f);line(15f,4f,15f,21f)}
             15->{rect(4f,3f,20f,21f);check(6f,8f);line(13f,8f,17f,8f);check(6f,15f);line(13f,15f,17f,15f)}
             11->{document();check(9f,13f);line(8f,18f,16f,18f)}
             13->{line(3f,7f,3f,20f,21f,20f,21f,8f,12f,8f,10f,5f,3f,5f,3f,7f);line(7f,12f,17f,12f);line(7f,16f,15f,16f)}

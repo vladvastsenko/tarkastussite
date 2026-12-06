@@ -28,7 +28,7 @@ class LegacyBackupRestoreTest {
     // and v1 manifest without currency, calendar or profile. Identity is a synthetic
     // well-formed legacy hash; no historic Room schema JSON was committed.
     private fun fixture(room:SiteDatabase,file:File,version:Int,omitLast:Boolean=false,manifestVersion:Int=version){
-        val tables=(when(version){17->v17;18->v17+"handover_photos";19->v17+listOf("handover_photos","photo_markup");else->error("Unsupported fixture")}).let{if(omitLast)it.dropLast(1) else it}
+        val tables=(when(version){17->v17;18->v17+"handover_photos";19->v17+listOf("handover_photos","photo_markup");20->v17+listOf("handover_photos","photo_markup","checklist_templates","checklist_runs");else->error("Unsupported fixture")}).let{if(omitLast)it.dropLast(1) else it}
         val db=room.openHelper.writableDatabase
         val buffer=ByteArrayOutputStream()
         DataOutputStream(buffer).use{out->
@@ -81,14 +81,14 @@ class LegacyBackupRestoreTest {
             val project=Project(clientId=client.id,name="Legacy project")
             val diary=DiaryEntry(projectId=project.id,date="2026-12-05",notes="Original",workerCount=3)
             source.dao().insertClient(client);source.dao().insertProject(project);source.dao().insertDiary(diary)
-            for(version in 17..19){
+            for(version in 17..20){
                 val target=Room.inMemoryDatabaseBuilder(context,SiteDatabase::class.java).build()
                 try{
                     val file=File(dir,"legacy-"+version+".zip")
                     fixture(source,file,version,omitLast=true)
                     assertTrue(runCatching{file.inputStream().use{SiteBackup.restore(it,target,dir,dir)}}.isFailure)
                     assertTrue(target.dao().clients().isEmpty())
-                    fixture(source,file,version,manifestVersion=21)
+                    fixture(source,file,version,manifestVersion=22)
                     assertTrue(runCatching{file.inputStream().use{SiteBackup.restore(it,target,dir,dir)}}.isFailure)
                     assertTrue(target.dao().clients().isEmpty())
                     fixture(source,file,version)
@@ -98,7 +98,7 @@ class LegacyBackupRestoreTest {
                     assertEquals(client,target.dao().clients().single())
                     assertEquals(project,target.dao().projects().single())
                     assertEquals(diary,target.dao().diary().single())
-                    assertEquals(20,target.openHelper.writableDatabase.version)
+                    assertEquals(21,target.openHelper.writableDatabase.version)
                     for(table in listOf("handover_photos","photo_markup")){
                         target.openHelper.writableDatabase.query("SELECT COUNT(*) FROM "+table).use{c->assertTrue(c.moveToFirst());assertEquals(0,c.getInt(0))}
                     }

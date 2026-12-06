@@ -40,7 +40,7 @@ class MigrationBackupTest {
             old=migrated
             val clean=Room.inMemoryDatabaseBuilder(context,SiteDatabase::class.java).build()
             fresh=clean
-            assertEquals(20,migrated.openHelper.writableDatabase.version)
+            assertEquals(21,migrated.openHelper.writableDatabase.version)
             assertEquals(client,migrated.dao().clients().single())
             assertEquals(project,migrated.dao().projects().single())
             assertEquals(diary,migrated.dao().diary().single())

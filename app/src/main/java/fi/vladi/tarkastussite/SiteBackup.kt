@@ -17,14 +17,15 @@ internal object SiteBackup {
     private val tables=listOf("clients","projects","diary","diary_photos","workers","work_shifts","site_tasks","task_dependencies",
         "estimates","estimate_lines","change_orders","financial_entries","receipt_images","safety_rounds","safety_counts","safety_findings",
         "safety_photos","suppliers","purchase_items","purchase_deliveries","handovers","handover_defects","warranties","warranty_events",
-        "warranty_photos","tep_roots","tep_revisions","workspace_documents","workspace_log","handover_photos","photo_markup","checklist_templates","checklist_runs")
-    private const val VERSION=20
+        "warranty_photos","tep_roots","tep_revisions","workspace_documents","workspace_log","handover_photos","photo_markup","checklist_templates","checklist_runs","stock_moves")
+    private const val VERSION=21
     // Historical logical ZIP formats: 55e7a4c (v17), 5646598 (v18).
     // Migrations 17->18 and 18->19 only add tables. Existing entity columns are unchanged.
     private fun archiveTables(version:Int)=when(version){
-        17->tables.dropLast(4)
-        18->tables.dropLast(3)
-        19->tables.dropLast(2)
+        17->tables.dropLast(5)
+        18->tables.dropLast(4)
+        19->tables.dropLast(3)
+        20->tables.dropLast(1)
         VERSION->tables
         else->error("Unsupported backup schema")
     }
@@ -239,6 +240,11 @@ internal object SiteBackup {
                 db.query("SELECT title,items,checks,date,notes FROM checklist_runs").use{c->
                     while(c.moveToNext())require(ChecklistRules.validRun(c.getString(0),c.getString(1),c.getString(2),c.getString(3),c.getString(4)))
                 }
+                val stockDao=room.dao()
+                val stockMoves=stockDao.stockMoves()
+                require(stockMoves.all(StockRules::valid))
+                require(StockRules.balances(stockDao.purchases(),stockDao.deliveries(),stockMoves).all{it.quantity.signum()>=0})
+                require(StockRules.validHistory(stockDao.purchases(),stockDao.deliveries(),stockMoves))
                 db.query("PRAGMA foreign_key_check").use{require(!it.moveToFirst())}
                 db.query("PRAGMA integrity_check").use{require(it.moveToFirst() && it.getString(0)=="ok" && !it.moveToNext())}
                 if(docs.isNotEmpty()){
