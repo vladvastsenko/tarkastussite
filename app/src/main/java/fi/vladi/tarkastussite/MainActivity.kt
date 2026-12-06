@@ -2505,6 +2505,7 @@ class MainActivity : Activity() {
                 body.addView(button(t(249)){publishWorkspaceProject()})
                 body.addView(button(t(250)){browseWorkspace()})
                 body.addView(button(t(254)){chooseWorkspaceDocumentProject()})
+                body.addView(button(t(374)){choosePdfSyncProject()})
             }
             body.addView(button(t(251)){disconnectWorkspace()})
         }
@@ -3004,6 +3005,53 @@ class MainActivity : Activity() {
                     }
                 }
             }.show()
+    }
+    private fun choosePdfSyncProject(){
+        if(!sharedWorkspaceAllowed()){Toast.makeText(this,t(365),Toast.LENGTH_LONG).show();return}
+        if(projects.isEmpty()){Toast.makeText(this,t(16),Toast.LENGTH_LONG).show();return}
+        val snapshot=projects.toList()
+        AlertDialog.Builder(this).setTitle(t(374)).setItems(snapshot.map{it.name+" · "+it.street}.toTypedArray()){_,index->
+            syncSharedPdfs(snapshot[index].id)
+        }.setNegativeButton(t(14),null).show()
+    }
+    private fun syncSharedPdfs(project:String){
+        if(!sharedWorkspaceAllowed() || busy)return
+        val workspace=prefs.getString("tep_workspace",null) ?: return
+        val folder=prefs.getString("tep_tree",null) ?: return
+        busy=true
+        worker.execute{
+            var downloaded=0;var existing=0;var failed=0
+            val result=runCatching{
+                val transport=workspaceTransport(Uri.parse(folder))
+                val refs=WorkspaceDocuments.list(transport,workspace,project)
+                require(refs.size<=2000)
+                for(ref in refs){
+                    check(sharedWorkspaceAllowed() && prefs.getString("tep_tree",null)==folder)
+                    val doc=ref.value
+                    val one=runCatching{
+                        val old=dao.workspaceDocument(doc.id)
+                        if(old!=null){
+                            require(old.descriptorHash==doc.descriptorHash)
+                            WorkspaceLocalPdf.verified(filesDir,old)
+                            existing++
+                        }else{
+                            val bytes=WorkspaceDocuments.fetch(transport,ref)
+                            check(sharedWorkspaceAllowed())
+                            WorkspaceLocalPdf.save(filesDir,dao,doc,bytes)
+                            downloaded++
+                        }
+                    }
+                    if(one.isFailure)failed++
+                }
+            }
+            logWorkspace("pdf_import",result.isSuccess && failed==0)
+            runOnUiThread{
+                busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
+                val summary=t(243)+": "+downloaded+"\n"+t(258)+": "+existing+"\n"+t(261)+": "+failed
+                AlertDialog.Builder(this).setTitle(t(374)).setMessage(summary+(if(result.isFailure)"\n"+t(242) else "")).setPositiveButton(t(13),null).show()
+                render()
+            }
+        }
     }
     private fun browseWorkspaceDocuments(project:String) {
         val workspace=prefs.getString("tep_workspace",null) ?: return
