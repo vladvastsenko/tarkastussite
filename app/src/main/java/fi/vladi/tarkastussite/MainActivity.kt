@@ -486,15 +486,17 @@ class MainActivity : Activity() {
         val id=project?.id;val today=LocalDate.now()
         val snapshot=SiteSnapshot(clients,projects,diary,photos,workers,shifts,tasks,taskDependencies,estimates,estimateLines,changes,financialEntries,receipts,safetyRounds,safetyCounts,safetyFindings,safetyPhotos,suppliers,purchases,purchaseDeliveries,handovers,handoverDefects,warranties,warrantyEvents,warrantyPhotos,handoverPhotos)
         val summary=DashboardSummary.calculate(snapshot,id,today)
+        val details=DashboardDetails.calculate(snapshot,id,today)
         body.addView(label(t(273),19f).apply{setTypeface(null,Typeface.BOLD)})
-        fun metric(key:Int,value:Int,target:Int):LinearLayout {
+        fun metricText(caption:String,value:String,target:Int,warning:Boolean=false):LinearLayout {
             val view=LinearLayout(this).apply{
                 orientation=LinearLayout.VERTICAL;setPadding(dp(10),dp(8),dp(10),dp(8));background=background(Color.WHITE)
                 isClickable=true;isFocusable=true;setOnClickListener{navigate(target,true)}
             }
-            view.addView(label(value.toString(),26f).apply{setTypeface(null,Typeface.BOLD);setTextColor(if(value>0 && key!=1)Color.rgb(159,72,26) else Color.rgb(35,101,93))})
-            view.addView(label(t(key),14f));return view
+            view.addView(label(value,26f).apply{setTypeface(null,Typeface.BOLD);setTextColor(if(warning)Color.rgb(159,72,26) else Color.rgb(35,101,93))})
+            view.addView(label(caption,14f));return view
         }
+        fun metric(key:Int,value:Int,target:Int)=metricText(t(key),value.toString(),target,value>0 && key!=1)
         val metrics=listOf(Triple(1,summary.projects,1),Triple(279,summary.overdueTasks,5),Triple(280,summary.openSafety,9),
             Triple(281,summary.overduePurchases,10),Triple(282,summary.openHandover,11),Triple(283,summary.openWarranty,12))
         val columns=if(resources.configuration.screenWidthDp<360)1 else 2
@@ -505,6 +507,41 @@ class MainActivity : Activity() {
             body.addView(row,LinearLayout.LayoutParams(-1,-2))
         }
         metrics.chunked(columns).forEach{group->rowOf(group.map{metric(it.first,it.second,it.third)})}
+        if(details.urgentSafety>0){
+            body.addView(metricText(t(153)+" · "+t(280),details.urgentSafety.toString(),9,true))
+        }
+        // Explicitly registered records, not estimates of actual attendance.
+        body.addView(label(t(56),19f).apply{setTypeface(null,Typeface.BOLD)})
+        val daily=listOf(
+            metricText(t(25),details.workersToday.toString(),4),
+            metricText(t(50),WorkTime.formatDuration(details.minutesToday),4),
+            metricText(t(2),details.diaryToday.toString(),2),
+            metricText(t(27),details.deliveriesToday.toString(),10)
+        )
+        daily.chunked(columns).forEach(::rowOf)
+        body.addView(metricText(t(57)+" · "+t(50),WorkTime.formatDuration(details.minutesWeek),4))
+        if(details.taskTotal>0){
+            val tasksPanel=LinearLayout(this).apply{
+                orientation=LinearLayout.VERTICAL;background=background(Color.WHITE);setPadding(dp(10),dp(8),dp(10),dp(8))
+            }
+            tasksPanel.addView(label(t(63)+" · "+t(69)+": "+details.tasksDone+"/"+details.taskTotal,18f))
+            val bar=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{
+                max=details.taskTotal;progress=details.tasksDone;contentDescription=t(69)+": "+details.tasksDone+"/"+details.taskTotal
+            }
+            tasksPanel.addView(bar,LinearLayout.LayoutParams(-1,dp(14)))
+            tasksPanel.addView(label(t(67)+": "+details.tasksActive+" · "+t(68)+": "+details.tasksBlocked,14f))
+            tasksPanel.addView(button(t(63)){navigate(5,true)})
+            body.addView(tasksPanel)
+        }
+        if(details.upcoming.isNotEmpty()){
+            body.addView(label(DashboardLabels.upcoming(language),19f).apply{setTypeface(null,Typeface.BOLD)})
+            for(deadline in details.upcoming.take(5))
+                body.addView(button(deadline.date.toString()+" · "+calendarLinkedTitle(deadline)){calendarLinkedDialog(deadline)})
+            if(details.upcoming.size>5)body.addView(button(t(345)+" ("+details.upcoming.size+")"){
+                val date=details.upcoming.first().date
+                calendarDay=date;calendarStart=java.time.YearMonth.from(date);render()
+            })
+        }
         for(group in SiteNavigation.homeGroups) addModuleGroup(group)
     }
     private fun calendarPanel(){
