@@ -35,3 +35,8 @@ First instrumentation attempt 47518040953 failed at KVM setup on both APIs befor
 - Reject unknown preference keys, invalid types, oversized/invalid PNG data and conflicting existing values before importing Room records. Never archive authentication data, account IDs, device identifiers or SAF URIs.
 - Profile is merged into existing preferences without overwriting conflicting explicit settings; check restored PDF appearance. Preferences and Room are separate stores; report partial settings failure.
 - Current ZIPs are not encrypted; keep them private, especially when they include signatures. Password-based backup encryption remains a release gate. New optional archive entries require an updated reader.
+
+## Private backup encryption foundation (not yet connected to export/restore UI)
+- Envelope v1: AES-256-GCM in 1 MiB records, PBKDF2-HMAC-SHA256 with 600,000 iterations, random salt and nonce prefix per archive. Header and record index are authenticated; reject wrong passwords, modification, truncation and trailing bytes.
+- JVM round-trip and corruption tests. Before integration, run physical/device API 26 and 36 tests, including non-ASCII passwords and large archives. No existing destination may be overwritten.
+- Integrate password prompts in all 25 languages, legacy ZIP detection, private app cache cleanup after interrupted operations and encrypted provider metadata/size limits before enabling this in release. The current backup UI still writes unencrypted ZIPs. Never store passwords or write plaintext to the shared workspace.
