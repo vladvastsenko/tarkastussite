@@ -25,8 +25,8 @@ internal object SiteBackup {
     private const val MAX_ROWS=1_000_000
     private const val MAX_ENTRIES=2002
     private val pdfName=Regex("[0-9a-f]{64}[.]pdf")
-    data class Settings(val ui:String,val document:String,val skip:Boolean,val workspace:String?) {
-        fun validate(){require(ui in Labels.names && document in Labels.names && (workspace==null || SiteTep.validId(workspace)))}
+    data class Settings(val ui:String,val document:String,val skip:Boolean,val workspace:String?,val currency:String="EUR") {
+        fun validate(){require(ui in Labels.names && document in Labels.names && currency in EstimateMath.currencies && (workspace==null || SiteTep.validId(workspace)))}
     }
     private data class Column(val name:String,val type:String)
     private fun columns(db:SupportSQLiteDatabase,table:String):List<Column> =
@@ -102,7 +102,7 @@ internal object SiteBackup {
             require(payload.values.sumOf{it.length()}<=TOTAL)
             val manifest=buildJsonObject{
                 put("format","TarkastusSiteBackup");put("version",1);put("schemaVersion",VERSION);put("schemaIdentity",identity);put("createdAt",Instant.now().toString())
-                put("settings",buildJsonObject{put("ui",settings.ui);put("document",settings.document);put("skip",settings.skip);put("workspace",settings.workspace?.let{JsonPrimitive(it)} ?: JsonNull)})
+                put("settings",buildJsonObject{put("ui",settings.ui);put("document",settings.document);put("skip",settings.skip);put("currency",settings.currency);put("workspace",settings.workspace?.let{JsonPrimitive(it)} ?: JsonNull)})
                 put("entries",buildJsonArray{for((name,f) in payload)add(buildJsonObject{put("name",name);put("bytes",f.length());put("sha256",digest(f))})})
             }.toString().toByteArray(Charsets.UTF_8)
             require(manifest.size<=CELL)
@@ -147,7 +147,7 @@ internal object SiteBackup {
             require(entries.map{it.str("name")}.distinct().size==entries.size && entries.map{it.str("name")}.toSet()==files.keys-"manifest.json")
             for(e in entries){val f=files.getValue(e.str("name"));require(f.length()==e.getValue("bytes").jsonPrimitive.long && digest(f)==e.str("sha256"))}
             val s=m.getValue("settings").jsonObject
-            val settings=Settings(s.str("ui"),s.str("document"),s.getValue("skip").jsonPrimitive.boolean,s["workspace"]?.jsonPrimitive?.contentOrNull)
+            val settings=Settings(s.str("ui"),s.str("document"),s.getValue("skip").jsonPrimitive.boolean,s["workspace"]?.jsonPrimitive?.contentOrNull,s["currency"]?.jsonPrimitive?.contentOrNull ?: "EUR")
             settings.validate()
             val pdfs=files.filterKeys{it.startsWith("pdf/")}
             for((name,f) in pdfs){require(digest(f)==name.removePrefix("pdf/").removeSuffix(".pdf"));WorkspaceLocalPdf.validate(f)}
