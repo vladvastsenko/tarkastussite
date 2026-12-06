@@ -19,6 +19,14 @@ internal object SiteBackup {
         "safety_photos","suppliers","purchase_items","purchase_deliveries","handovers","handover_defects","warranties","warranty_events",
         "warranty_photos","tep_roots","tep_revisions","workspace_documents","workspace_log","handover_photos","photo_markup")
     private const val VERSION=19
+    // Historical logical ZIP formats: 55e7a4c (v17), 5646598 (v18).
+    // Migrations 17->18 and 18->19 only add tables. Existing entity columns are unchanged.
+    private fun archiveTables(version:Int)=when(version){
+        17->tables.dropLast(2)
+        18->tables.dropLast(1)
+        VERSION->tables
+        else->error("Unsupported backup schema")
+    }
     private const val TOTAL=512L*1024*1024
     private const val DATA=256L*1024*1024
     private const val CELL=1024*1024
@@ -156,9 +164,16 @@ internal object SiteBackup {
             schema(db)
             require(tables.all{count(db,it)==0L}){"Restore requires empty database"}
             val files=stage(input,dir)
-            val m=Json.parseToJsonElement(files.getValue("manifest.json").readText()).jsonObject
+            val m=fi.vladi.tarkastussite.tep.StrictJson.objectOf(files.getValue("manifest.json").readBytes())
             fun JsonObject.str(k:String)=getValue(k).jsonPrimitive.content
-            require(m.str("format")=="TarkastusSiteBackup" && m.getValue("version").jsonPrimitive.int==1 && m.getValue("schemaVersion").jsonPrimitive.int==VERSION)
+            require(m.str("format")=="TarkastusSiteBackup" && m.getValue("version").jsonPrimitive.int==1)
+            val archiveVersion=m.getValue("schemaVersion").jsonPrimitive.int
+            val sourceTables=archiveTables(archiveVersion)
+            val sourceIdentity=m.str("schemaIdentity")
+            // Legacy identity hashes are not exported in this repository. Require a well-formed
+            // identity plus the exact historical table sequence and full column/type sets below.
+            require(sourceIdentity.matches(Regex("[0-9a-f]{32}")))
+            if(archiveVersion<VERSION)require("calendar.json" !in files && "profile.json" !in files)
             val entries=m.getValue("entries").jsonArray.map{it.jsonObject}
             require(entries.map{it.str("name")}.distinct().size==entries.size && entries.map{it.str("name")}.toSet()==files.keys-"manifest.json")
             for(e in entries){val f=files.getValue(e.str("name"));require(f.length()==e.getValue("bytes").jsonPrimitive.long && digest(f)==e.str("sha256"))}
@@ -172,11 +187,12 @@ internal object SiteBackup {
             for((name,f) in pdfs){require(digest(f)==name.removePrefix("pdf/").removeSuffix(".pdf"));WorkspaceLocalPdf.validate(f)}
             room.runInTransaction(Runnable{
                 val db=room.openHelper.writableDatabase
-                require(schema(db)==m.str("schemaIdentity"))
+                val currentIdentity=schema(db)
+                if(archiveVersion==VERSION)require(currentIdentity==sourceIdentity)
                 require(tables.all{count(db,it)==0L}){"Restore requires empty database"}
                 DataInputStream(BufferedInputStream(files.getValue("data.bin").inputStream())).use{data->
-                    require(data.readInt()==VERSION && data.readInt()==tables.size)
-                    for(table in tables){
+                    require(data.readInt()==archiveVersion && data.readInt()==sourceTables.size)
+                    for(table in sourceTables){
                         require(data.string()==table)
                         // A migrated database may have the same schema with a different
                         // physical column order. Read the archive order, validate its exact
