@@ -30,9 +30,10 @@ private/shared folders. A debug emulator test is not a real Drive test.
    see the same published project and PDF without a manually copied ID.
 3. Sync twice and verify an unchanged PDF does not duplicate. Disconnect
    from the folder or revoke access; local copies should not disappear.
-4. Choose a separate private folder for a Site-only encrypted backup. Keep
-   the password available and restore on a clean Site test installation
-   with compatible schema. Verify a known record and attachment.
+4. Choose a separate private folder for a Site-only ZIP backup. Confirm that
+   exporting and restoring the ZIP asks for no password. Restore on a clean
+   Site test installation with compatible schema and verify a known record and
+   attachment. Separately, restore an older encrypted .tsbackup with its original password.
 5. If the system picker does not expose a selectable Drive folder, record
    that outcome separately; test file export and import without assuming
    that browsing Drive in its own app grants folder access to Site.

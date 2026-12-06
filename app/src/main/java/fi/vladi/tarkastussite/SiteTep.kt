@@ -55,6 +55,11 @@ internal object SiteTep {
         return Client(id=r.str("entityId"),name=bounded(b.str("name")).also{require(it.isNotBlank())},contact=bounded(b.optional("contact")),
             createdAt=r.str("createdAt"),modifiedAt=r.str("modifiedAt"))
     }
+    /** Names for the already validated receive preview; no extra information is written to Drive. */
+    fun projectNames(pack:Tep.Package):List<String> = pack.records.filter{it.str("entityType")=="project"}
+        .groupBy{it.str("entityId")}.values.map{revisions->
+            decodeProject(revisions.maxBy{it.getValue("revision").jsonPrimitive.long}).name
+        }
     fun decodeProject(r:JsonObject):Project {
         require(r.str("entityType")=="project")
         val b=r.getValue("payload").jsonObject;val a=b.getValue("address").jsonObject

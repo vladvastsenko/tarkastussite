@@ -34,26 +34,17 @@ First instrumentation attempt 47518040953 failed at KVM setup on both APIs befor
 - Verify optional checksummed profile.json in local and personal SAF backups, including first/last name, position, header/footer, logo, signature, placement and PDF visibility flags. Older backups without it leave the current profile intact.
 - Reject unknown preference keys, invalid types, oversized/invalid PNG data and conflicting existing values before importing Room records. Never archive authentication data, account IDs, device identifiers or SAF URIs.
 - Profile is merged into existing preferences without overwriting conflicting explicit settings; check restored PDF appearance. Preferences and Room are separate stores; report partial settings failure.
-- Current ZIPs are not encrypted; keep them private, especially when they include signatures. Password-based backup encryption remains a release gate. New optional archive entries require an updated reader.
+- Current ZIPs are not encrypted; keep them private, especially when they include signatures. New optional archive entries require an updated reader.
 
-## Private backup encryption foundation (not yet connected to export/restore UI)
-- Envelope v1: AES-256-GCM in 1 MiB records, PBKDF2-HMAC-SHA256 with 600,000 iterations, random salt and nonce prefix per archive. Header and record index are authenticated; reject wrong passwords, modification, truncation and trailing bytes.
-- JVM round-trip and corruption tests. Before integration, run physical/device API 26 and 36 tests, including non-ASCII passwords and large archives. No existing destination may be overwritten.
-- Integrate password prompts in all 25 languages, legacy ZIP detection, private app cache cleanup after interrupted operations and encrypted provider metadata/size limits before enabling this in release. The current backup UI still writes unencrypted ZIPs. Never store passwords or write plaintext to the shared workspace.
-
-## Local encrypted backup UI
-- New local backup exports require a confirmed password of at least 12 characters and use .tsbackup (application/octet-stream). Passwords are not stored in preferences or saved instance state. Legacy ZIP restore is detected by content and remains available.
-- Wrong password/corrupt encrypted data must fail before Room restore; check cancellation of both password and document dialogs, retry via reselecting file, and no plaintext export. Android tests cover non-ASCII passwords and multi-record encryption on API 26 and 36. Check all 25 actual Site locales.
-- Plaintext staging is app-private and removed after normal completion/failure. Crash cleanup and encrypted personal Drive integration remain outstanding; existing private Drive backups still use unencrypted ZIP.
-
-## Encrypted personal Drive backup
-- New private SAF uploads require the same confirmed password as local backups. Version 2 descriptors refer to .tsbackup ciphertext; version 1 ZIP descriptors remain readable. Only verified encrypted content is newly published; the project workspace remains unchanged.
-- Verify both descriptor versions, missing payload, version/path mismatch, digest mismatch, wrong password, cancellation and revoked entitlement. New backups must never upload plaintext, including on failure. Existing unencrypted remote ZIPs are not automatically deleted or converted.
-- Exercise actual Google Drive SAF folder access on two devices with Premium; emulator tests alone cannot prove provider support. Restore still requires an empty matching-schema database. Crash cleanup and previous-schema restore are outstanding.
+## Standard ZIP exports and legacy encrypted restore
+- New local and private Drive backups use standard ZIP files without a password. The confirmation warns about unencrypted financial data and photos. Save private copies only to a folder you control, never a shared workspace.
+- Restore detects older encrypted .tsbackup archives by content. The existing password is requested only for those archives, is not persisted, and an incorrect password or corrupted envelope fails before any database restore. Check cancellation, retry and non-ASCII passwords.
+- The private Drive folder retains its marker. Version 1 descriptors refer to ZIP files and version 2 descriptors refer to legacy .tsbackup ciphertext. Check length and SHA-256 by reading back new ZIP uploads before committing the descriptor; do not overwrite or list unfinished versions.
+- Verify missing payloads, version/path mismatches, digest mismatches, revoked entitlement, and current- and previous-schema restore into an empty database. Existing archives are neither changed nor converted. Test a real private Google Drive folder separately from the team workspace; emulator tests alone cannot prove provider support.
 
 ## Interrupted private backup cleanup
 - Startup cleanup runs once in Application.onCreate in both local and Firebase-enabled variants. It removes only generated backup staging directories, verification/import temporary files, legacy private ZIP staging files and incomplete PDF restore temporary files. It does not follow symlinks.
-- Preserve final content-addressed PDFs, database files, user exports and pending encrypted export files. Verify idempotence, exact name matching, symlinks and crash/restart. Rotate during a backup: cleanup must not run again in the same process.
+- Preserve final content-addressed PDFs, database files, user exports and pending document-picker export files. Verify idempotence, exact name matching, symlinks and crash/restart. Rotate during a backup: cleanup must not run again in the same process.
 - Cleanup is best effort; a deletion failure is logged without paths or user data. It is not guaranteed secure physical erasure on flash storage. Existing completed archives on external storage or Drive are never removed.
 
 ## Legacy logical ZIP restore (schema 17 and 18)

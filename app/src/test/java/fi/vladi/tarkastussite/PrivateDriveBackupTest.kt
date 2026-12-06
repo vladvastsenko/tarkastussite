@@ -3,10 +3,14 @@ package fi.vladi.tarkastussite
 import org.junit.Assert.*
 import org.junit.Test
 import java.util.UUID
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 import kotlinx.serialization.json.*
 
 class PrivateDriveBackupTest {
-    private class Memory:WorkspaceTransport {
+    private class Memory:PrivateBackupTransport {
         override val root="root"
         val files=mutableMapOf<String,ByteArray>()
         val dirs=mutableSetOf(root)
@@ -14,10 +18,101 @@ class PrivateDriveBackupTest {
         override fun directory(parent:String,name:String)=(parent+"/"+name).also{dirs.add(it)}
         override fun read(folder:String,name:String,limit:Int)=files.getValue(folder+"/"+name).also{require(it.size<=limit)}
         override fun create(folder:String,name:String,mime:String,bytes:ByteArray){require(name !in names(folder));files[folder+"/"+name]=bytes.copyOf()}
+        val mediaTypes=mutableMapOf<String,String>()
+        var corruptReadback=false
+        override fun createFile(folder:String,name:String,mime:String,source:File){
+            create(folder,name,mime,source.readBytes())
+            mediaTypes["$folder/$name"]=mime
+        }
+        override fun readFile(folder:String,name:String,target:File,limit:Long):Long{
+            val data=files.getValue("$folder/$name").copyOf()
+            require(data.size<=limit)
+            if(corruptReadback) data[0]=(data[0].toInt() xor 1).toByte()
+            target.writeBytes(data)
+            return data.size.toLong()
+        }
+
     }
-    private fun descriptor(id:String,created:String,bytes:Long=10,version:Int=1,path:String=id+(if(version==2)".tsbackup" else ".zip"))=buildJsonObject{
+    private fun writeFixture(dir:File):File=File(dir,"source.zip").apply{
+        outputStream().use{output->
+            ZipOutputStream(output).use{archive->
+                for(name in listOf("data.bin","manifest.json")){
+                    archive.putNextEntry(ZipEntry(name));archive.write(name.toByteArray());archive.closeEntry()
+                }
+            }
+        }
+    }
+
+    @Test fun publishesOrdinaryZipAndRestoresWithoutPassword(){
+        val temp=kotlin.io.path.createTempDirectory("site-private-test-").toFile()
+        try{
+            val t=Memory()
+            val folder=PrivateDriveBackup.check(t,true)
+            val source=writeFixture(temp)
+            val ref=PrivateDriveBackup.publish(t,source,temp){true}
+            assertFalse(ref.encrypted)
+            assertTrue(ref.filename.endsWith(".zip"))
+            assertEquals("application/zip",t.mediaTypes.getValue("$folder/${ref.filename}"))
+            val committed=Json.parseToJsonElement(t.files.getValue("$folder/${ref.id}.json").decodeToString()).jsonObject
+            assertEquals(1,committed.getValue("version").jsonPrimitive.int)
+            assertEquals(listOf(ref),PrivateDriveBackup.list(t))
+            val restored=File(temp,"restored.zip")
+            PrivateDriveBackup.fetch(t,ref,restored){true}
+            assertArrayEquals(source.readBytes(),restored.readBytes())
+            ZipFile(restored).use{assertNotNull(it.getEntry("manifest.json"))}
+        }finally{temp.deleteRecursively()}
+    }
+
+    @Test fun corruptedUploadNeverCreatesCommitAndCorruptedDownloadIsDiscarded(){
+        val temp=kotlin.io.path.createTempDirectory("site-private-test-").toFile()
+        try{
+            val t=Memory()
+            PrivateDriveBackup.check(t,true)
+            val source=writeFixture(temp)
+            val intact=PrivateDriveBackup.publish(t,source,temp){true}
+            t.corruptReadback=true
+            assertTrue(runCatching{PrivateDriveBackup.publish(t,source,temp){true}}.isFailure)
+            assertEquals(listOf(intact),PrivateDriveBackup.list(t))
+            val restored=File(temp,"restored.zip")
+            assertTrue(runCatching{PrivateDriveBackup.fetch(t,intact,restored){true}}.isFailure)
+            assertFalse(restored.exists())
+            t.corruptReadback=false
+            PrivateDriveBackup.fetch(t,intact,restored){true}
+            assertArrayEquals(source.readBytes(),restored.readBytes())
+            assertTrue(runCatching{PrivateDriveBackup.publish(t,source,temp){false}}.isFailure)
+            assertEquals(listOf(intact),PrivateDriveBackup.list(t))
+        }finally{temp.deleteRecursively()}
+    }
+
+    @Test fun oldEncryptedCopyCanStillBeDownloadedAndDecrypted(){
+        val temp=kotlin.io.path.createTempDirectory("site-private-test-").toFile()
+        val password="previous private copy".toCharArray()
+        try{
+            val t=Memory()
+            val folder=PrivateDriveBackup.check(t,true)
+            val source=writeFixture(temp)
+            val encrypted=File(temp,"old.tsbackup")
+            BackupEncryption.encrypt(source,encrypted,password)
+            val id=UUID.randomUUID().toString()
+            val digest=encrypted.inputStream().use{DiaryPhotoCodec.digest(it)}
+            t.createFile(folder,id+".tsbackup","application/octet-stream",encrypted)
+            t.create(folder,id+".json","application/json",descriptor(id,"2026-12-05T10:00:00Z",
+                encrypted.length(),version=2,sha256=digest))
+            val ref=PrivateDriveBackup.list(t).single()
+            assertTrue(ref.encrypted)
+            val downloaded=File(temp,"downloaded.tsbackup")
+            PrivateDriveBackup.fetch(t,ref,downloaded){true}
+            val restored=File(temp,"restored.zip")
+            BackupEncryption.decrypt(downloaded,restored,password)
+            assertArrayEquals(source.readBytes(),restored.readBytes())
+            assertTrue(runCatching{PrivateDriveBackup.publish(t,downloaded,temp){true}}.isFailure)
+            assertEquals(listOf(ref),PrivateDriveBackup.list(t))
+        }finally{password.fill(' ');temp.deleteRecursively()}
+    }
+
+    private fun descriptor(id:String,created:String,bytes:Long=10,version:Int=1,path:String=id+(if(version==2)".tsbackup" else ".zip"),sha256:String="a".repeat(64))=buildJsonObject{
         put("format","TarkastusSiteBackupCommit");put("version",version);put("id",id)
-        put("createdAt",created);put("path",path);put("bytes",bytes);put("sha256","a".repeat(64))
+        put("createdAt",created);put("path",path);put("bytes",bytes);put("sha256",sha256)
     }.toString().toByteArray()
     @Test fun rejectsSharedOrUnrelatedFolders(){
         val shared=Memory()

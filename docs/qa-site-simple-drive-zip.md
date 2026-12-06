@@ -1,0 +1,10 @@
+# Acceptance: simpler Drive and ZIPs
+
+Use synthetic Site projects and an approved test build. Do not recover into the live database, delete an installed app, or reuse a shared folder as the private backup destination.
+
+1. In guest mode, open Settings and create a local backup. Save to a local test folder. There should be no password prompt. The file should be a standard ZIP with a readable `manifest.json`.
+2. Restore the ZIP in an empty, compatible Site installation. Compare a test project, a diary entry, a photo and calendar/profile data. Verify that a non-empty installation still refuses to restore, and a damaged copy does not modify existing records.
+3. Restore a legacy encrypted `.tsbackup` in an empty test installation. The app should still ask for its existing password. Confirm recovery with the correct password and clean rejection with a different one. Do not convert or overwrite the legacy file.
+4. In an authorized Premium test session, open the Google Drive section and select an available test folder once. The normal screen must not ask for a workspace UUID or expose version identifiers. Select a test project, use the deliberate send action and fetch it from the same authorized folder on a test setup. Verify repeated imports do not silently overwrite a conflicting record. Shared PDFs belong to their selected project; do not treat these actions as full automatic database synchronization.
+5. For a full personal backup to Drive, use a different private test folder. Confirm the warning and upload action, then verify the published file is a standard ZIP. Verify duplicate exports retain previously published copies, and select and restore an intact copy. A shared workspace folder, or an overlapping folder the provider can identify, must be rejected for personal backup.
+6. Disable or revoke the Drive grant. Verify local backups remain usable and shared actions do not report success. If Android does not expose a writable Google Drive folder, test local ZIP export separately; this is not evidence that Drive transfer worked.

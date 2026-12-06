@@ -1338,7 +1338,7 @@ class MainActivity : Activity() {
                         runOnUiThread {
                             busy=false
                             if(!isDestroyed && !isFinishing) {
-                                if(result.isSuccess) Toast.makeText(this,if(file.extension=="tsbackup")BackupLabels.text(language,3) else t(when(file.extension){"xlsx"->61;"zip"->234;else->41}),Toast.LENGTH_SHORT).show()
+                                if(result.isSuccess) Toast.makeText(this,if(file.name.startsWith("backup-"))BackupLabels.saved(language) else t(when(file.extension){"xlsx"->61;"zip"->234;else->41}),Toast.LENGTH_SHORT).show()
                                 else { Toast.makeText(this,t(18),Toast.LENGTH_LONG).show(); if(file.isFile) reopenExport(file) }
                             }
                         }
@@ -1650,14 +1650,19 @@ class MainActivity : Activity() {
         val encrypted=file.extension=="tsbackup"
         val key=if(zip)233 else if(encrypted)13 else 60
         var keep=false
-        val dialog=AlertDialog.Builder(this).setTitle(t(key)).setMessage(file.name)
+        val localZipBackup=zip && file.name.startsWith("backup-")
+        val dialog=AlertDialog.Builder(this).setTitle(t(key)).setMessage(if(localZipBackup)t(265) else file.name)
             .setNegativeButton(t(14),null).setPositiveButton(t(key)) { _,_ ->
                 pendingPdf=file.name
                 try {
                     startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                         type=if(zip)"application/zip" else if(encrypted)"application/octet-stream" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                         addCategory(Intent.CATEGORY_OPENABLE)
-                        putExtra(Intent.EXTRA_TITLE,"Tarkastus_Site_"+(if(zip || encrypted)file.name.substringBefore('-')+"_" else "time_")+LocalDate.now()+"_"+file.name.substringAfter('-').take(8)+"."+file.extension)
+                        val filename=if(localZipBackup){
+                            val timestamp=java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd_HH-mm-ss",java.util.Locale.ROOT))
+                            "Tarkastus_Site_backup_$timestamp.zip"
+                        }else "Tarkastus_Site_"+(if(zip || encrypted)file.name.substringBefore('-')+"_" else "time_")+LocalDate.now()+"_"+file.name.substringAfter('-').take(8)+"."+file.extension
+                        putExtra(Intent.EXTRA_TITLE,filename)
                     },102)
                     keep=true
                 } catch(e:Exception) { pendingPdf=null; Toast.makeText(this,t(18),Toast.LENGTH_LONG).show() }
@@ -2896,8 +2901,8 @@ class MainActivity : Activity() {
             if(ads.privacyRequired())body.addView(button(t(364)){ads.privacy{render()}})
         }
         body.addView(label(t(262),20f))
-        body.addView(label(BackupLabels.text(language,1),14f))
-        body.addView(button(BackupLabels.text(language,0)){createSiteBackup()})
+        body.addView(label(t(265),14f))
+        body.addView(button(t(263)){createSiteBackup()})
         body.addView(button(t(264)){
             AlertDialog.Builder(this).setTitle(t(264)).setMessage(t(266)).setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
                 try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="*/*";addCategory(Intent.CATEGORY_OPENABLE)},110)}
@@ -2905,44 +2910,63 @@ class MainActivity : Activity() {
             }.show()
         })
         privateBackupSettings()
-        body.addView(label("Tarkastus Workspace",20f))
-        val workspace=prefs.getString("tep_workspace",null)
-        body.addView(label(t(237)+": "+(workspace ?: "—")))
-        body.addView(label(t(241),14f))
-        body.addView(button(t(237)){workspaceDialog()})
-        body.addView(button(t(244)){showTepHistory()})
-        val folder=workspaceFolder()
-        body.addView(label(t(245)+": "+t(if(folder==null)246 else 247)))
-        if(folder==null && prefs.getString("tep_tree",null)!=null)body.addView(label(t(18),14f))
+        driveWorkspaceSettings()
+        if(accountStatus?.available==true && accountStatus.signedIn)accountActions()
+    }
+    private fun driveWorkspaceSettings(){
+        val copy=DriveWorkspaceLabels.get(language)
+        val connected=workspaceFolder()!=null
+        val hasSelection=prefs.getString("tep_tree",null)!=null
         val sharedAllowed=sharedWorkspaceAllowed()
+        body.addView(label("Google Drive",20f))
+        body.addView(label(t(245)+": "+t(if(connected)247 else 246)))
+        body.addView(label(copy.scope,14f))
         if(!sharedAllowed){
             body.addView(label(t(365),14f))
             if(account.enabled)body.addView(button(t(353)){accountPageOpen=true;render();refreshPremium()})
-        }
-        if(sharedAllowed)body.addView(button(t(248)){
-            try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply{
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
-            },108)}catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
-        })
-        if(folder!=null){
-            if(sharedAllowed){
-                body.addView(button(t(249)){publishWorkspaceProject()})
-                body.addView(button(t(250)){browseWorkspace()})
-                body.addView(button(t(254)){chooseWorkspaceDocumentProject()})
-                body.addView(button(t(374)){choosePdfSyncProject()})
+        }else{
+            body.addView(button(if(connected)copy.changeFolder else copy.chooseFolder){
+                try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply{
+                    addFlags(WorkspaceAccess.GRANT or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
+                },108)}catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+            })
+            if(connected){
+                body.addView(button(copy.sendProject){publishWorkspaceProject()})
+                body.addView(button(copy.receiveProject){browseWorkspace()})
+                body.addView(button(copy.sharedPdfs){chooseWorkspaceDocumentProject()})
             }
         }
-        if(prefs.getString("tep_tree",null)!=null)body.addView(button(t(251)){disconnectWorkspace()})
-        body.addView(label(t(252),14f))
-        body.addView(button(t(258)){chooseLocalDocumentProject()})
-        body.addView(button(t(259)){showWorkspaceLog()})
-        body.addView(button(t(238)){chooseTepProject()})
-        body.addView(button(t(239)){
+        if(hasSelection)body.addView(button(t(251)){disconnectWorkspace()})
+        val advanced=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL
+            visibility=View.GONE
+        }
+        val disclose=Button(this).apply{
+            text=copy.advanced+" ▾"
+            isAllCaps=false
+            setOnClickListener {
+                if(!busy){
+                    val opening=advanced.visibility!=View.VISIBLE
+                    advanced.visibility=if(opening)View.VISIBLE else View.GONE
+                    text=copy.advanced+if(opening)" ▴" else " ▾"
+                }
+            }
+        }
+        body.addView(disclose)
+        body.addView(advanced)
+        val workspace=prefs.getString("tep_workspace",null)
+        advanced.addView(label(t(237)+": "+(workspace ?: "—")))
+        advanced.addView(label(t(241),14f))
+        advanced.addView(button(t(237)){workspaceDialog()})
+        advanced.addView(button(t(244)){showTepHistory()})
+        advanced.addView(button(t(258)){chooseLocalDocumentProject()})
+        advanced.addView(button(t(259)){showWorkspaceLog()})
+        advanced.addView(button(t(238)){chooseTepProject()})
+        advanced.addView(button(t(239)){
             if(workspace==null){workspaceDialog();return@button}
             try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="*/*";addCategory(Intent.CATEGORY_OPENABLE)},107)}
             catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
         })
-        if(accountStatus?.available==true && accountStatus.signedIn)accountActions()
     }
     private fun languageSettings(panel:LinearLayout){
         panel.addView(fieldLabel(t(21)))
@@ -3260,9 +3284,10 @@ class MainActivity : Activity() {
         body.addView(label(t(371),14f))
         if(!sharedWorkspaceAllowed()){body.addView(label(t(365),14f));return}
         val folder=privateBackupFolder()
-        body.addView(label(t(245)+": "+t(if(folder==null)246 else 247)))
+        body.addView(label(t(if(folder==null)246 else 247)))
         if(folder==null && prefs.getString("private_backup_tree",null)!=null)body.addView(label(t(18),14f))
-        body.addView(button(t(248)){
+        val drive=DriveWorkspaceLabels.get(language)
+        body.addView(button(if(folder==null)drive.chooseFolder else drive.changeFolder)){
             try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply{
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
             },111)}catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
@@ -3312,36 +3337,30 @@ class MainActivity : Activity() {
     }
     private fun uploadPrivateBackup(folder:String){
         if(!sharedWorkspaceAllowed() || folder!=privateBackupFolder() || busy)return
-        backupPassword(true){password->
-            if(!sharedWorkspaceAllowed() || folder!=privateBackupFolder() || busy){
-                password.fill(' ');return@backupPassword
-            }
-            val settings=SiteBackup.Settings(language,defaultDocumentLanguage(),prefs.getBoolean("onboarding_complete",false),prefs.getString("tep_workspace",null),defaultCurrency())
-            busy=true
-            worker.execute{
-                val allowed={sharedWorkspaceAllowed() && folder==privateBackupFolder()}
-                val result=runCatching{
-                    check(allowed())
-                    check(!WorkspaceAccess.providerOverlap(contentResolver,folder,prefs.getString("tep_tree",null)))
-                    val stage=kotlin.io.path.createTempDirectory(cacheDir.toPath(),"site-drive-backup-").toFile()
-                    try{
-                        val zip=File(stage,"data.zip")
-                        val encrypted=File(stage,"data.tsbackup")
-                        SiteBackup.write(zip,SiteDatabase.get(this),filesDir,settings.copy(calendar=SiteCalendar.snapshot(this),profile=BackupProfile.snapshot(prefs)))
+        AlertDialog.Builder(this).setTitle(t(372)).setMessage(t(265))
+            .setNegativeButton(t(14),null).setPositiveButton(t(372)){_,_->
+                if(!sharedWorkspaceAllowed() || folder!=privateBackupFolder() || busy)return@setPositiveButton
+                val settings=SiteBackup.Settings(language,defaultDocumentLanguage(),prefs.getBoolean("onboarding_complete",false),prefs.getString("tep_workspace",null),defaultCurrency())
+                busy=true
+                worker.execute{
+                    val allowed={sharedWorkspaceAllowed() && folder==privateBackupFolder()}
+                    val result=runCatching{
                         check(allowed())
-                        BackupEncryption.encrypt(zip,encrypted,password)
-                        check(zip.delete())
-                        check(allowed())
-                        PrivateDriveBackup.publish(SafWorkspace(contentResolver,Uri.parse(folder)),encrypted,cacheDir,allowed)
-                    }finally{stage.deleteRecursively()}
+                        check(!WorkspaceAccess.providerOverlap(contentResolver,folder,prefs.getString("tep_tree",null)))
+                        val stage=kotlin.io.path.createTempDirectory(cacheDir.toPath(),"site-drive-backup-").toFile()
+                        try{
+                            val zip=File(stage,"data.zip")
+                            SiteBackup.write(zip,SiteDatabase.get(this),filesDir,settings.copy(calendar=SiteCalendar.snapshot(this),profile=BackupProfile.snapshot(prefs)))
+                            check(allowed())
+                            PrivateDriveBackup.publish(SafWorkspace(contentResolver,Uri.parse(folder)),zip,cacheDir,allowed)
+                        }finally{stage.deleteRecursively()}
+                    }
+                    runOnUiThread{
+                        busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
+                        Toast.makeText(this,if(result.isSuccess)BackupLabels.saved(language) else t(18),Toast.LENGTH_LONG).show();render()
+                    }
                 }
-                password.fill(' ')
-                runOnUiThread{
-                    busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
-                    Toast.makeText(this,t(if(result.isSuccess)253 else 242),Toast.LENGTH_LONG).show();render()
-                }
-            }
-        }
+            }.show()
     }
     private fun browsePrivateBackups(folder:String){
         if(!sharedWorkspaceAllowed() || folder!=privateBackupFolder())return
@@ -3361,11 +3380,11 @@ class MainActivity : Activity() {
                         AlertDialog.Builder(this).setTitle(t(373)).setMessage(t(266))
                             .setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
                                 val ref=rows[index]
-                                if(ref.encrypted)backupPassword(false){password->restorePrivateBackup(folder,ref,password)}
+                                if(ref.encrypted)legacyBackupPassword{password->restorePrivateBackup(folder,ref,password)}
                                 else restorePrivateBackup(folder,ref,null)
                             }.show()
                     }.setNegativeButton(t(14),null).show()
-                }.onFailure{Toast.makeText(this,t(242),Toast.LENGTH_LONG).show()}
+                }.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
             }
         }
     }
@@ -3392,32 +3411,27 @@ class MainActivity : Activity() {
             runOnUiThread{completeSiteRestore(result)}
         }
     }
-    private fun backupPassword(create:Boolean,onCancel:()->Unit={},action:(CharArray)->Unit){
+    /** Only older encrypted copies need a password. New backups are standard ZIP files. */
+    private fun legacyBackupPassword(onCancel:()->Unit={},action:(CharArray)->Unit){
         val f=form()
-        if(create)f.addView(label(BackupLabels.text(language,1),14f))
-        val first=field(f,358)
-        val second=if(create)EditText(this).apply{
-            hint=BackupLabels.text(language,2);f.addView(this)
-        }else null
-        listOfNotNull(first,second).forEach{
-            it.inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-            it.filters=arrayOf(android.text.InputFilter.LengthFilter(1024))
-            it.setSingleLine(true);it.isSaveEnabled=false
-            it.importantForAutofill=View.IMPORTANT_FOR_AUTOFILL_NO
+        val field=field(f,358).apply{
+            inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            filters=arrayOf(android.text.InputFilter.LengthFilter(1024))
+            setSingleLine(true);isSaveEnabled=false
+            importantForAutofill=View.IMPORTANT_FOR_AUTOFILL_NO
         }
         var accepted=false
-        val dlg=AlertDialog.Builder(this).setTitle(if(create)BackupLabels.text(language,0) else t(264))
-            .setView(f).setNegativeButton(t(14),null).setPositiveButton(t(13),null).create()
+        val dlg=AlertDialog.Builder(this).setTitle(t(264)).setView(f)
+            .setNegativeButton(t(14),null).setPositiveButton(t(13),null).create()
         dlg.setOnDismissListener{
-            first.text.clear();second?.text?.clear()
+            field.text.clear()
             if(!accepted)onCancel()
         }
         dlg.setOnShowListener{
             dlg.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
             dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
-                val pass=CharArray(first.text.length){first.text[it]}
-                val matches=second==null || (second.text.length==pass.size && pass.indices.all{second.text[it]==pass[it]})
-                if(pass.size !in (if(create)12 else 1)..1024 || !matches){
+                val pass=CharArray(field.text.length){field.text[it]}
+                if(pass.size !in 1..1024){
                     pass.fill(' ');invalid();return@setOnClickListener
                 }
                 accepted=true;dlg.dismiss();action(pass)
@@ -3428,23 +3442,15 @@ class MainActivity : Activity() {
 
     private fun createSiteBackup() {
         if(busy)return
-        backupPassword(true){password->
-            val settings=SiteBackup.Settings(language,defaultDocumentLanguage(),prefs.getBoolean("onboarding_complete",false),prefs.getString("tep_workspace",null),defaultCurrency())
-            val file=File(cacheDir,"backup-"+java.util.UUID.randomUUID()+".tsbackup")
-            busy=true;worker.execute{
-                val result=runCatching{
-                    val stage=kotlin.io.path.createTempDirectory(cacheDir.toPath(),"site-local-backup-").toFile()
-                    try{
-                        val zip=File(stage,"data.zip")
-                        SiteBackup.write(zip,SiteDatabase.get(this),filesDir,settings.copy(calendar=SiteCalendar.snapshot(this),profile=BackupProfile.snapshot(prefs)))
-                        BackupEncryption.encrypt(zip,file,password)
-                    }finally{stage.deleteRecursively()}
-                }
-                password.fill(' ')
-                runOnUiThread{
-                    busy=false;if(isDestroyed || isFinishing){file.delete();return@runOnUiThread}
-                    if(result.isSuccess)reopenExport(file) else {file.delete();Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
-                }
+        val settings=SiteBackup.Settings(language,defaultDocumentLanguage(),prefs.getBoolean("onboarding_complete",false),prefs.getString("tep_workspace",null),defaultCurrency())
+        val file=File(cacheDir,"backup-"+java.util.UUID.randomUUID()+".zip")
+        busy=true;worker.execute{
+            val result=runCatching{
+                SiteBackup.write(file,SiteDatabase.get(this),filesDir,settings.copy(calendar=SiteCalendar.snapshot(this),profile=BackupProfile.snapshot(prefs)))
+            }
+            runOnUiThread{
+                busy=false;if(isDestroyed || isFinishing){file.delete();return@runOnUiThread}
+                if(result.isSuccess)reopenExport(file) else {file.delete();Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
             }
         }
     }
@@ -3507,7 +3513,7 @@ class MainActivity : Activity() {
                 if(isDestroyed || isFinishing){result.getOrNull()?.second?.delete();return@runOnUiThread}
                 result.onSuccess{(restored,file)->
                     if(file==null)completeSiteRestore(Result.success(requireNotNull(restored)))
-                    else backupPassword(false,{file.delete()}){password->restoreEncryptedLocal(file,password)}
+                    else legacyBackupPassword({file.delete()}){password->restoreEncryptedLocal(file,password)}
                 }.onFailure{completeSiteRestore(Result.failure(it))}
             }
         }
@@ -3534,10 +3540,11 @@ class MainActivity : Activity() {
     private fun chooseWorkspaceDocumentProject() {
         if(!sharedWorkspaceAllowed()){Toast.makeText(this,t(365),Toast.LENGTH_LONG).show();return}
         if(projects.isEmpty()){Toast.makeText(this,t(16),Toast.LENGTH_LONG).show();return}
-        AlertDialog.Builder(this).setTitle(t(254)).setItems(projects.map{it.name+" · "+it.street}.toTypedArray()){_,i->
+        AlertDialog.Builder(this).setTitle(DriveWorkspaceLabels.get(language).sharedPdfs).setItems(projects.map{it.name+" · "+it.street}.toTypedArray()){_,i->
             val project=projects[i]
-            AlertDialog.Builder(this).setTitle(project.name).setItems(arrayOf(t(255),t(256),t(257))){_,action->
+            AlertDialog.Builder(this).setTitle(project.name).setItems(arrayOf(t(255),t(256),t(257),t(374))){_,action->
                 if(action==2)browseWorkspaceDocuments(project.id)
+                else if(action==3)syncSharedPdfs(project.id)
                 else {
                     val f=form();val title=field(f,7,"")
                     AlertDialog.Builder(this).setTitle(t(if(action==0)255 else 256)).setView(f)
@@ -3570,19 +3577,11 @@ class MainActivity : Activity() {
                     logWorkspace("pdf_publish",result.isSuccess,result.getOrNull()?.id.orEmpty())
                     runOnUiThread{
                         busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
-                        result.onSuccess{Toast.makeText(this,t(253)+" · "+it.id.take(8),Toast.LENGTH_LONG).show()}
-                            .onFailure{Toast.makeText(this,t(242),Toast.LENGTH_LONG).show()}
+                        result.onSuccess{Toast.makeText(this,t(260),Toast.LENGTH_LONG).show()}
+                            .onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
                     }
                 }
             }.show()
-    }
-    private fun choosePdfSyncProject(){
-        if(!sharedWorkspaceAllowed()){Toast.makeText(this,t(365),Toast.LENGTH_LONG).show();return}
-        if(projects.isEmpty()){Toast.makeText(this,t(16),Toast.LENGTH_LONG).show();return}
-        val snapshot=projects.toList()
-        AlertDialog.Builder(this).setTitle(t(374)).setItems(snapshot.map{it.name+" · "+it.street}.toTypedArray()){_,index->
-            syncSharedPdfs(snapshot[index].id)
-        }.setNegativeButton(t(14),null).show()
     }
     private fun syncSharedPdfs(project:String){
         if(!sharedWorkspaceAllowed() || busy)return
@@ -3650,12 +3649,12 @@ class MainActivity : Activity() {
                                 runOnUiThread{
                                     busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
                                     if(loaded.isSuccess)Toast.makeText(this,t(258),Toast.LENGTH_LONG).show()
-                                    else Toast.makeText(this,t(242),Toast.LENGTH_LONG).show()
+                                    else Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
                                 }
                             }
                         }.show()
                     }.show()
-                }.onFailure{Toast.makeText(this,t(242),Toast.LENGTH_LONG).show()}
+                }.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
             }
         }
     }
@@ -3712,7 +3711,7 @@ class MainActivity : Activity() {
         val previous=prefs.getString("tep_tree",null)
         val privateTree=prefs.getString("private_backup_tree",null)
         if((flags and grant)!=grant || WorkspaceAccess.overlap(uri.toString(),privateTree)){
-            Toast.makeText(this,t(18)+"\n"+t(252),Toast.LENGTH_LONG).show();return
+            Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return
         }
         busy=true
         worker.execute{
@@ -3740,13 +3739,13 @@ class MainActivity : Activity() {
             }
             runOnUiThread{
                 busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
-                if(result.isFailure)Toast.makeText(this,t(18)+"\n"+t(252),Toast.LENGTH_LONG).show()
+                if(result.isFailure)Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
                 render()
             }
         }
     }
     private fun disconnectWorkspace() {
-        AlertDialog.Builder(this).setTitle(t(251)).setMessage(t(252)).setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
+        AlertDialog.Builder(this).setTitle(t(251)).setNegativeButton(t(14),null).setPositiveButton(t(251)){_,_->
             val old=prefs.getString("tep_tree",null)
             prefs.edit().remove("tep_tree").remove("tep_tree_uid").remove("tep_tree_scoped").apply()
             if(old!=null && old!=prefs.getString("private_backup_tree",null))runCatching{contentResolver.releasePersistableUriPermission(Uri.parse(old),Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)}
@@ -3758,10 +3757,11 @@ class MainActivity : Activity() {
         val id=prefs.getString("tep_workspace",null) ?: return
         val folder=workspaceFolder() ?: return
         if(projects.isEmpty()){Toast.makeText(this,t(16),Toast.LENGTH_LONG).show();return}
-        AlertDialog.Builder(this).setTitle(t(249)).setItems(projects.map{it.name+" · "+it.street}.toTypedArray()){_,i->
+        val copy=DriveWorkspaceLabels.get(language)
+        AlertDialog.Builder(this).setTitle(copy.sendProject).setItems(projects.map{it.name+" · "+it.street}.toTypedArray()){_,i->
             val project=projects[i]
-            AlertDialog.Builder(this).setTitle(t(249)).setMessage(project.name+"\n"+t(252)+"\n"+t(231))
-                .setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
+            AlertDialog.Builder(this).setTitle(copy.sendProject).setMessage(project.name+"\n"+copy.scope+"\n"+t(231))
+                .setNegativeButton(t(14),null).setPositiveButton(copy.sendProject){_,_->
                     val device=prefs.getString("tep_device",null) ?: java.util.UUID.randomUUID().toString().also{prefs.edit().putString("tep_device",it).commit()}
                     busy=true;worker.execute{
                         val result=runCatching{
@@ -3775,8 +3775,8 @@ class MainActivity : Activity() {
                         logWorkspace("tep_publish",result.isSuccess,result.getOrNull()?.packageId.orEmpty())
                         runOnUiThread{
                             busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
-                            result.onSuccess{Toast.makeText(this,t(253)+" · "+it.packageId.take(8),Toast.LENGTH_LONG).show()}
-                                .onFailure{Toast.makeText(this,t(242),Toast.LENGTH_LONG).show()}
+                            result.onSuccess{Toast.makeText(this,copy.sent,Toast.LENGTH_LONG).show()}
+                                .onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
                         }
                     }
                 }.show()
@@ -3786,22 +3786,28 @@ class MainActivity : Activity() {
         if(!sharedWorkspaceAllowed()){Toast.makeText(this,t(365),Toast.LENGTH_LONG).show();return}
         val id=prefs.getString("tep_workspace",null) ?: return
         val folder=workspaceFolder() ?: return
+        val copy=DriveWorkspaceLabels.get(language)
         busy=true;worker.execute{
             val result=runCatching{WorkspaceProtocol.list(workspaceTransport(Uri.parse(folder)),id)}
             runOnUiThread{
                 busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
                 result.onSuccess{rows->
                     if(rows.isEmpty()){Toast.makeText(this,t(15),Toast.LENGTH_LONG).show();return@onSuccess}
-                    AlertDialog.Builder(this).setTitle(t(250)).setItems(rows.map{it.createdAt+" · "+it.packageId.take(8)+" · "+it.bytes+" B"}.toTypedArray()){_,i->
+                    val formatter=java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.MEDIUM)
+                        .withLocale(java.util.Locale.forLanguageTag(language)).withZone(java.time.ZoneId.systemDefault())
+                    val choices=rows.map{v->
+                        formatter.format(Instant.parse(v.createdAt))+" · "+android.text.format.Formatter.formatShortFileSize(this,v.bytes.toLong())
+                    }
+                    AlertDialog.Builder(this).setTitle(copy.receiveProject).setItems(choices.toTypedArray()){_,i->
                         busy=true;worker.execute{
                             val loaded=runCatching{WorkspaceProtocol.fetch(workspaceTransport(Uri.parse(folder)),id,rows[i])}
                             runOnUiThread{
                                 busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
-                                loaded.onSuccess{confirmTepImport(id,it)}.onFailure{Toast.makeText(this,t(242),Toast.LENGTH_LONG).show()}
+                                loaded.onSuccess{confirmTepImport(id,it,folder)}.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
                             }
                         }
                     }.setNegativeButton(t(14),null).show()
-                }.onFailure{Toast.makeText(this,t(242),Toast.LENGTH_LONG).show()}
+                }.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
             }
         }
     }
@@ -3884,16 +3890,26 @@ class MainActivity : Activity() {
             }
         }
     }
-    private fun confirmTepImport(workspace:String,pack:fi.vladi.tarkastussite.tep.Tep.Package) {
-        AlertDialog.Builder(this).setTitle(t(239)).setMessage(t(241)+"\n"+t(237)+": "+workspace+"\n"+t(240)+": "+pack.records.size)
-            .setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
+    private fun confirmTepImport(workspace:String,pack:fi.vladi.tarkastussite.tep.Tep.Package,driveFolder:String?=null) {
+        val copy=DriveWorkspaceLabels.get(language)
+        val title=if(driveFolder!=null)copy.receiveProject else t(239)
+        val message=if(driveFolder!=null)
+            SiteTep.projectNames(pack).joinToString("\n").take(1000).ifBlank{t(240)+": "+pack.records.size}
+        else t(241)+"\n"+t(237)+": "+workspace+"\n"+t(240)+": "+pack.records.size
+        AlertDialog.Builder(this).setTitle(title).setMessage(message)
+            .setNegativeButton(t(14),null).setPositiveButton(if(driveFolder!=null)title else t(13)){_,_->
                 busy=true;worker.execute{
-                    val imported=runCatching{dao.importTep(workspace,pack)}
+                    val imported=runCatching{
+                        if(driveFolder!=null)check(sharedWorkspaceAllowed() && workspaceFolder()==driveFolder)
+                        dao.importTep(workspace,pack)
+                    }
                     logWorkspace("tep_import",imported.isSuccess)
                     runOnUiThread{
                         busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
-                        imported.onSuccess{Toast.makeText(this,t(243)+": "+it,Toast.LENGTH_LONG).show()}
-                            .onFailure{Toast.makeText(this,t(242),Toast.LENGTH_LONG).show()}
+                        imported.onSuccess{count->
+                            val outcome=if(driveFolder!=null)copy.received+" · " else ""
+                            Toast.makeText(this,outcome+t(243)+": "+count,Toast.LENGTH_LONG).show()
+                        }.onFailure{Toast.makeText(this,t(if(driveFolder!=null)18 else 242),Toast.LENGTH_LONG).show()}
                         refresh()
                     }
                 }
