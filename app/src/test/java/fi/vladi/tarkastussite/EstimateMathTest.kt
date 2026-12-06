@@ -37,4 +37,12 @@ class EstimateMathTest {
         assertTrue(internal.contains("50.00 EUR"))
         assertTrue(internal.contains("Estimated profit"))
     }
+    @Test fun rublesAndDefaultCurrency(){
+        assertEquals("RUB",EstimateMath.defaultCurrency("RUB"))
+        assertEquals("EUR",EstimateMath.defaultCurrency(null))
+        assertEquals("EUR",EstimateMath.defaultCurrency("INVALID"))
+        assertTrue(EstimateMath.valid(e.copy(currency="RUB")))
+        assertEquals(BigDecimal("78.44"),EstimateMath.amounts(line,"RUB")?.gross)
+        assertEquals("78.44 RUB",EstimateMath.money(BigDecimal("78.44"),"RUB"))
+    }
 }
