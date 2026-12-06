@@ -2679,6 +2679,7 @@ class MainActivity : Activity() {
         val status=account.status()
         if(!status.available){body.addView(label(t(18)));return}
         body.addView(label(if(account.premium())"Premium" else t(366),18f))
+        body.addView(label(premiumTerms(language).first,14f))
         body.addView(label(t(365),14f))
         if(!account.checkoutEnabled)body.addView(label(t(363),14f))
         account.price?.let{body.addView(label(it,20f))}
