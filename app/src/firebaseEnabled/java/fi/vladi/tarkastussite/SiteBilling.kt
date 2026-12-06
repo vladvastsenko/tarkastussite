@@ -12,6 +12,7 @@ internal class SiteBilling(context: Context, onPurchases: (BillingResult, List<P
         .build()
 
     fun connect(onResult: (BillingResult) -> Unit) {
+        if(client.isReady){onResult(BillingResult.newBuilder().setResponseCode(BillingClient.BillingResponseCode.OK).build());return}
         client.startConnection(object : BillingClientStateListener {
             override fun onBillingSetupFinished(result: BillingResult) = onResult(result)
             override fun onBillingServiceDisconnected() = Unit
