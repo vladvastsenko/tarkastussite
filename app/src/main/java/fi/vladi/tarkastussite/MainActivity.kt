@@ -43,6 +43,18 @@ class MainActivity : Activity() {
     private var welcomeDeadline = 0L
     private val welcomeHandler=android.os.Handler(android.os.Looper.getMainLooper())
     private val premiumHandler=android.os.Handler(android.os.Looper.getMainLooper())
+    private val timerHandler=android.os.Handler(android.os.Looper.getMainLooper())
+    private var timerText:TextView?=null
+    private var timerState:ShiftTimer?=null
+    private val timerTick=object:Runnable{
+        override fun run(){
+            val view=timerText ?: return
+            val timer=timerState ?: return
+            val elapsed=runCatching{timer.duration(ShiftTimerStore.clock(this@MainActivity))}.getOrNull()
+            view.text=if(elapsed==null)"—" else t(50)+": "+WorkTime.formatDuration(elapsed.worked/60000L)+" · "+t(48)+": "+elapsed.breaks/60000L
+            if(!timer.stopped)timerHandler.postDelayed(this,1000L)
+        }
+    }
     private var premiumForeground=false
     private val premiumTick=object:Runnable{
         override fun run(){
@@ -271,6 +283,7 @@ class MainActivity : Activity() {
         outState.putString("markupDraftName",markupDraftName);outState.putString("markupKind",markupKind);outState.putString("markupId",markupId);super.onSaveInstanceState(outState) }
     override fun onResume(){
         super.onResume()
+        timerHandler.removeCallbacks(timerTick);if(timerText!=null)timerTick.run()
         premiumForeground=true
         premiumHandler.removeCallbacks(premiumTick)
         if(account.enabled && account.checkoutEnabled)premiumTick.run()
@@ -285,6 +298,7 @@ class MainActivity : Activity() {
         }
     }
     override fun onPause(){
+        timerHandler.removeCallbacks(timerTick)
         premiumForeground=false;premiumHandler.removeCallbacks(premiumTick)
         super.onPause()
     }
@@ -312,7 +326,7 @@ class MainActivity : Activity() {
             if(!isFinishing && !isDestroyed && screen==SiteNavigation.HOME)render()
         }
     }
-    override fun onDestroy() { premiumForeground=false;premiumHandler.removeCallbacks(premiumTick);welcomeHandler.removeCallbacks(finishGreeting);if(adsDelegate.isInitialized())ads.close();if(accountDelegate.isInitialized())account.close();worker.shutdown(); super.onDestroy() }
+    override fun onDestroy() { timerHandler.removeCallbacks(timerTick);timerText=null;premiumForeground=false;premiumHandler.removeCallbacks(premiumTick);welcomeHandler.removeCallbacks(finishGreeting);if(adsDelegate.isInitialized())ads.close();if(accountDelegate.isInitialized())account.close();worker.shutdown(); super.onDestroy() }
     private fun refresh(write: (() -> Unit)? = null) {
         if (busy) return
         busy = true
@@ -418,6 +432,7 @@ class MainActivity : Activity() {
         return box
     }
     private fun render() {
+        timerHandler.removeCallbacks(timerTick);timerText=null;timerState=null
         if(adsDelegate.isInitialized())ads.detach()
         root.removeAllViews()
         if(welcomeVisible) { renderWelcome(); return }
@@ -1434,6 +1449,7 @@ class MainActivity : Activity() {
     }
     private fun timeScreen() {
         body.addView(label(t(42),22f))
+        shiftTimerPanel()
         body.addView(addEntryButton(t(327)) { workerDialog(null) })
         if(workers.isNotEmpty())body.addView(editEntryButton(t(43)) { workerList() })
         body.addView(addEntryButton(t(329)) { shiftDialog(null) })
@@ -1515,14 +1531,74 @@ class MainActivity : Activity() {
             }
         }
     }
-    private fun shiftDialog(old: WorkShift?) {
+    private fun shiftTimerPanel(){
+        fun l(k:Int)=TimerLabels.text(language,k)
+        val state=runCatching{ShiftTimerStore.read(this)}.getOrElse{
+            body.addView(label(t(18)));return
+        }
+        // If a process died after committing the shift, its stable ID prevents a second save.
+        if(state!=null && shifts.any{it.id==state.id}){
+            runCatching{ShiftTimerStore.clear(this,state.id)}.onFailure{body.addView(label(t(18)))}
+            if(runCatching{ShiftTimerStore.read(this)}.getOrNull()!=null)return
+            body.addView(button(l(0)+" · "+l(1)){startShiftTimer()});return
+        }
+        if(state==null){body.addView(button(l(0)+" · "+l(1)){startShiftTimer()});return}
+        val panel=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL;background=background(Color.WHITE);setPadding(dp(10),dp(8),dp(10),dp(8))
+        }
+        panel.addView(label(l(0),20f))
+        panel.addView(label(listOf(workers.find{it.id==state.workerId}?.name.orEmpty(),projects.find{it.id==state.projectId}?.name.orEmpty()).joinToString(" · ")))
+        timerState=state;timerText=label("—",22f).also{panel.addView(it)}
+        timerTick.run()
+        fun change(pause:Boolean,stop:Boolean=false){
+            if(busy)return
+            if(runCatching{ShiftTimerStore.save(this,state.transition(ShiftTimerStore.clock(this),pause,stop),state)}.isSuccess)render()
+            else Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
+        }
+        if(!state.stopped){
+            panel.addView(button(l(if(state.paused)3 else 2)){change(!state.paused)})
+            panel.addView(button(l(4)){change(state.paused,true)})
+        }else{
+            val proposal=state.proposal()
+            if(proposal!=null)panel.addView(button(l(5)){shiftDialog(null,proposal)})
+            else panel.addView(label(l(6),14f))
+        }
+        panel.addView(button(t(34)){
+            AlertDialog.Builder(this).setTitle(t(34)).setMessage(l(0)).setNegativeButton(t(14),null)
+                .setPositiveButton(t(34)){_,_->
+                    if(runCatching{ShiftTimerStore.clear(this,state.id)}.isSuccess)render()
+                    else Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
+                }.show()
+        })
+        body.addView(panel)
+    }
+    private fun startShiftTimer(){
+        if(busy)return
+        if(workers.isEmpty() || projects.isEmpty()){Toast.makeText(this,t(54),Toast.LENGTH_LONG).show();return}
+        val f=form()
+        val w=spinner(f,43,workers.map{it.name+" · "+it.employer},workers.indexOfFirst{it.id==timeWorkerId})
+        val p=spinner(f,1,projects.map{it.name+" · "+it.street},projects.indexOfFirst{it.id==timeProjectId})
+        AlertDialog.Builder(this).setTitle(TimerLabels.text(language,0)).setView(f).setNegativeButton(t(14),null)
+            .setPositiveButton(TimerLabels.text(language,1)){_,_->
+                if(busy)return@setPositiveButton
+                val result=runCatching{
+                    val state=ShiftTimer.start(workers[w.selectedItemPosition].id,projects[p.selectedItemPosition].id,
+                        ShiftTimerStore.clock(this),java.time.ZoneId.systemDefault())
+                    ShiftTimerStore.save(this,state,null)
+                }
+                if(result.isSuccess)render() else Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
+            }.show()
+    }
+    private fun shiftDialog(old: WorkShift?,draft:WorkShift?=null) {
         if(workers.isEmpty() || projects.isEmpty()) { Toast.makeText(this,t(54),Toast.LENGTH_LONG).show(); return }
         val f=form()
-        val w=spinner(f,43,workers.map{it.name+" · "+it.employer},workers.indexOfFirst{it.id==(old?.workerId ?: timeWorkerId)})
-        val p=spinner(f,1,projects.map{it.name+" · "+it.street},projects.indexOfFirst{it.id==(old?.projectId ?: timeProjectId)})
-        val date=dateField(f,12,old?.date ?: LocalDate.now().toString())
-        val start=field(f,46,WorkTime.formatTime(old?.startMinute ?: 420))
-        val end=field(f,47,WorkTime.formatTime(old?.endMinute ?: 930))
+        val initial=old ?: draft
+        if(draft!=null && (workers.none{it.id==draft.workerId} || projects.none{it.id==draft.projectId})){invalid();return}
+        val w=spinner(f,43,workers.map{it.name+" · "+it.employer},workers.indexOfFirst{it.id==(initial?.workerId ?: timeWorkerId)})
+        val p=spinner(f,1,projects.map{it.name+" · "+it.street},projects.indexOfFirst{it.id==(initial?.projectId ?: timeProjectId)})
+        val date=dateField(f,12,initial?.date ?: LocalDate.now().toString())
+        val start=field(f,46,WorkTime.formatTime(initial?.startMinute ?: 420))
+        val end=field(f,47,WorkTime.formatTime(initial?.endMinute ?: 930))
         fun picker(input: EditText) {
             input.setOnClickListener {
                 val m=WorkTime.parseTime(input.text.toString()) ?: 0
@@ -1530,16 +1606,16 @@ class MainActivity : Activity() {
             }
         }
         picker(start); picker(end)
-        val overnight=CheckBox(this).apply { text=t(49); isChecked=old?.overnight ?: false; f.addView(this) }
-        val pause=field(f,48,(old?.breakMinutes ?: 30).toString()).apply { inputType=android.text.InputType.TYPE_CLASS_NUMBER }
-        val notes=field(f,20,old?.notes.orEmpty(),true)
+        val overnight=CheckBox(this).apply { text=t(49); isChecked=initial?.overnight ?: false; f.addView(this) }
+        val pause=field(f,48,(initial?.breakMinutes ?: 30).toString()).apply { inputType=android.text.InputType.TYPE_CLASS_NUMBER }
+        val notes=field(f,20,initial?.notes.orEmpty(),true)
         val total=label(t(50)+": —",18f); f.addView(total)
         fun candidate(): WorkShift? {
             val a=WorkTime.parseTime(start.text.toString()) ?: return null
             val b=WorkTime.parseTime(end.text.toString()) ?: return null
             val c=pause.text.toString().toIntOrNull() ?: return null
             val d=date.text.toString().trim()
-            return (old ?: WorkShift(workerId=workers[w.selectedItemPosition].id,projectId=projects[p.selectedItemPosition].id,date=d,startMinute=a,endMinute=b,overnight=overnight.isChecked,breakMinutes=c)).copy(workerId=workers[w.selectedItemPosition].id,projectId=projects[p.selectedItemPosition].id,date=d,startMinute=a,endMinute=b,overnight=overnight.isChecked,breakMinutes=c,notes=notes.text.toString().trim(),modifiedAt=Instant.now().toString())
+            return (initial ?: WorkShift(workerId=workers[w.selectedItemPosition].id,projectId=projects[p.selectedItemPosition].id,date=d,startMinute=a,endMinute=b,overnight=overnight.isChecked,breakMinutes=c)).copy(workerId=workers[w.selectedItemPosition].id,projectId=projects[p.selectedItemPosition].id,date=d,startMinute=a,endMinute=b,overnight=overnight.isChecked,breakMinutes=c,notes=notes.text.toString().trim(),modifiedAt=Instant.now().toString())
         }
         fun update() { total.text=t(50)+": "+(candidate()?.let(WorkTime::minutes)?.let{WorkTime.formatDuration(it.toLong())} ?: "—") }
         val listener=object : android.text.TextWatcher {
@@ -1554,7 +1630,14 @@ class MainActivity : Activity() {
             val value=candidate()
             if(value==null || WorkTime.minutes(value)==null) invalid()
             else if(shifts.any{it.id!=value.id && it.workerId==value.workerId && WorkTime.overlaps(it,value)}) { Toast.makeText(this,t(55),Toast.LENGTH_LONG).show(); false }
-            else { refresh { dao.saveShift(value,old!=null) }; true }
+            else { refresh {
+                if(draft!=null){
+                    check(ShiftTimerStore.read(this)?.let{it.id==draft.id && it.stopped}==true)
+                    check(dao.shifts().none{it.id==draft.id})
+                }
+                dao.saveShift(value,old!=null)
+                if(draft!=null)runCatching{ShiftTimerStore.clear(this,draft.id)}.onFailure{android.util.Log.w("ShiftTimer","Saved draft cleanup failed")}
+            }; true }
         }
     }
     private fun timePeriod() {
