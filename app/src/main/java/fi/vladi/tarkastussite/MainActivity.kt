@@ -516,6 +516,8 @@ class MainActivity : Activity() {
         val events=runCatching{SiteCalendar.read(this)}.getOrElse{
             panel.addView(label(t(18)));return
         }
+        val linked=CalendarLinks.collect(tasks,purchases,purchaseDeliveries,safetyRounds,safetyFindings,
+            handovers,handoverDefects,warranties,warrantyEvents)
         val locale=java.util.Locale.forLanguageTag(language)
         val month=calendarStart.coerceIn(java.time.YearMonth.of(1900,1),java.time.YearMonth.of(2100,12))
         calendarStart=month
@@ -527,13 +529,16 @@ class MainActivity : Activity() {
             .sortedWith(compareBy<CalendarEvent>{it.date}.thenBy{it.time}.thenBy{it.id})
         // Only today's events appear in the Home agenda, regardless of the browsed month.
         val todayEvents=events.filter{it.date==today}.sortedWith(compareBy<CalendarEvent>{it.time}.thenBy{it.id})
-        if(todayEvents.isNotEmpty()){
+        val todayLinked=linked.filter{it.date==today}
+        val monthLinked=linked.filter{java.time.YearMonth.from(it.date)==month}
+        if(todayEvents.isNotEmpty() || todayLinked.isNotEmpty()){
             panel.addView(label(t(56),16f).apply{setTypeface(null,Typeface.BOLD)})
             for(event in todayEvents){
                 val summary=event.time.format(timeFormat)+" · "+event.title+
                     (if(event.reminderMinutes!=null)"  ◷" else "")
                 panel.addView(editEntryButton(summary){calendarEventDialog(event)})
             }
+            for(deadline in todayLinked)panel.addView(button(calendarLinkedTitle(deadline)){openCalendarLink(deadline)})
         }
         val navigation=LinearLayout(this).apply{gravity=android.view.Gravity.CENTER_VERTICAL}
         navigation.addView(button("‹"){
@@ -552,7 +557,7 @@ class MainActivity : Activity() {
             gravity=android.view.Gravity.CENTER;setPadding(0,dp(2),0,dp(2))
         },LinearLayout.LayoutParams(0,-2,1f))
         panel.addView(names)
-        val counts=monthEvents.groupingBy{it.date}.eachCount()
+        val counts=(monthEvents.map{it.date}+monthLinked.map{it.date}).groupingBy{it}.eachCount()
         val offset=(month.atDay(1).dayOfWeek.value-firstDay.value+7)%7
         repeat((offset+month.lengthOfMonth()+6)/7){week->
             val row=LinearLayout(this)
@@ -573,7 +578,7 @@ class MainActivity : Activity() {
                         contentDescription=day.toString()+if(count>0)" · "+t(347)+" "+count else ""
                         setOnClickListener{if(!busy){
                             calendarDay=day
-                            calendarDayDialog(day,monthEvents.filter{it.date==day})
+                            calendarDayDialog(day,monthEvents.filter{it.date==day},monthLinked.filter{it.date==day})
                         }}
                     }
                     row.addView(cell,LinearLayout.LayoutParams(0,dp(44),1f).apply{setMargins(dp(1),dp(1),dp(1),dp(1))})
@@ -585,16 +590,34 @@ class MainActivity : Activity() {
             calendarDay=today;calendarStart=java.time.YearMonth.from(today);render()
         })
     }
-    private fun calendarDayDialog(day:LocalDate,events:List<CalendarEvent>){
+    private fun calendarLinkedTitle(v:CalendarLinks.Deadline):String{
+        val module=SiteNavigation.groups.flatMap{it.modules}.first{it.id==v.kind.module}
+        val project=projects.find{it.id==v.projectId}?.name.orEmpty()
+        return listOf("—",t(module.label),t(v.kind.label),v.title,project).filter{it.isNotBlank()}.joinToString(" · ")
+    }
+    private fun openCalendarLink(v:CalendarLinks.Deadline){
+        if(busy || projects.none{it.id==v.projectId})return
+        personalSettingsOpen=false;accountPageOpen=false
+        when(v.kind.module){
+            5->{taskProjectId=v.projectId;taskStatus=null}
+            9->{safetyProjectId=v.projectId;selectedSafetyId=v.parentId}
+            10->{purchaseProjectId=v.projectId;selectedPurchaseId=v.parentId}
+            11->{handoverProjectId=v.projectId;selectedHandoverId=v.parentId}
+            12->{warrantyProjectId=v.projectId;selectedWarrantyId=v.parentId}
+            else->return
+        }
+        screen=v.kind.module;render()
+    }
+    private fun calendarDayDialog(day:LocalDate,events:List<CalendarEvent>,linked:List<CalendarLinks.Deadline>){
         calendarDay=day
-        if(events.isEmpty()){calendarEventDialog(null);return}
+        if(events.isEmpty() && linked.isEmpty()){calendarEventDialog(null);return}
         val locale=java.util.Locale.forLanguageTag(language)
         val date=day.format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.FULL).withLocale(locale))
         val time=java.time.format.DateTimeFormatter.ofPattern("HH:mm",locale)
         val sorted=events.sortedWith(compareBy<CalendarEvent>{it.time}.thenBy{it.id})
         AlertDialog.Builder(this).setTitle(date)
-            .setItems(sorted.map{it.time.format(time)+" · "+it.title}.toTypedArray()){_,index->
-                calendarEventDialog(sorted[index])
+            .setItems((sorted.map{it.time.format(time)+" · "+it.title}+linked.map(::calendarLinkedTitle)).toTypedArray()){_,index->
+                if(index<sorted.size)calendarEventDialog(sorted[index]) else openCalendarLink(linked[index-sorted.size])
             }.setPositiveButton(t(346)){_,_->calendarEventDialog(null)}
             .setNegativeButton(t(14),null).show()
     }
