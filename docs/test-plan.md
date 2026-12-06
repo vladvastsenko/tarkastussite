@@ -50,3 +50,8 @@ First instrumentation attempt 47518040953 failed at KVM setup on both APIs befor
 - New private SAF uploads require the same confirmed password as local backups. Version 2 descriptors refer to .tsbackup ciphertext; version 1 ZIP descriptors remain readable. Only verified encrypted content is newly published; the project workspace remains unchanged.
 - Verify both descriptor versions, missing payload, version/path mismatch, digest mismatch, wrong password, cancellation and revoked entitlement. New backups must never upload plaintext, including on failure. Existing unencrypted remote ZIPs are not automatically deleted or converted.
 - Exercise actual Google Drive SAF folder access on two devices with Premium; emulator tests alone cannot prove provider support. Restore still requires an empty matching-schema database. Crash cleanup and previous-schema restore are outstanding.
+
+## Interrupted private backup cleanup
+- Startup cleanup runs once in Application.onCreate in both local and Firebase-enabled variants. It removes only generated backup staging directories, verification/import temporary files, legacy private ZIP staging files and incomplete PDF restore temporary files. It does not follow symlinks.
+- Preserve final content-addressed PDFs, database files, user exports and pending encrypted export files. Verify idempotence, exact name matching, symlinks and crash/restart. Rotate during a backup: cleanup must not run again in the same process.
+- Cleanup is best effort; a deletion failure is logged without paths or user data. It is not guaranteed secure physical erasure on flash storage. Existing completed archives on external storage or Drive are never removed.
