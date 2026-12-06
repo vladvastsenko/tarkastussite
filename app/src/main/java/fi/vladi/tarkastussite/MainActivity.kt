@@ -42,6 +42,15 @@ class MainActivity : Activity() {
     private var firstWelcome = false
     private var welcomeDeadline = 0L
     private val welcomeHandler=android.os.Handler(android.os.Looper.getMainLooper())
+    private val premiumHandler=android.os.Handler(android.os.Looper.getMainLooper())
+    private var premiumForeground=false
+    private val premiumTick=object:Runnable{
+        override fun run(){
+            if(!premiumForeground || isDestroyed || isFinishing)return
+            refreshPremium()
+            premiumHandler.postDelayed(this,120000L)
+        }
+    }
     private val finishGreeting=Runnable {
         if(welcomeVisible && !firstWelcome && !isFinishing && !isDestroyed){
             welcomeVisible=false
@@ -262,7 +271,9 @@ class MainActivity : Activity() {
         outState.putString("markupDraftName",markupDraftName);outState.putString("markupKind",markupKind);outState.putString("markupId",markupId);super.onSaveInstanceState(outState) }
     override fun onResume(){
         super.onResume()
-        if(account.enabled && account.checkoutEnabled)refreshPremium()
+        premiumForeground=true
+        premiumHandler.removeCallbacks(premiumTick)
+        if(account.enabled && account.checkoutEnabled)premiumTick.run()
         runCatching{
             SiteCalendar.channel(this)
             val allowed=SiteCalendar.notificationsAllowed(this)
@@ -272,6 +283,10 @@ class MainActivity : Activity() {
                 if(::root.isInitialized && screen==SiteNavigation.HOME && !welcomeVisible)render()
             }
         }
+    }
+    override fun onPause(){
+        premiumForeground=false;premiumHandler.removeCallbacks(premiumTick)
+        super.onPause()
     }
     override fun onNewIntent(intent:Intent){
         super.onNewIntent(intent);setIntent(intent)
@@ -297,7 +312,7 @@ class MainActivity : Activity() {
             if(!isFinishing && !isDestroyed && screen==SiteNavigation.HOME)render()
         }
     }
-    override fun onDestroy() { welcomeHandler.removeCallbacks(finishGreeting);if(adsDelegate.isInitialized())ads.close();if(accountDelegate.isInitialized())account.close();worker.shutdown(); super.onDestroy() }
+    override fun onDestroy() { premiumForeground=false;premiumHandler.removeCallbacks(premiumTick);welcomeHandler.removeCallbacks(finishGreeting);if(adsDelegate.isInitialized())ads.close();if(accountDelegate.isInitialized())account.close();worker.shutdown(); super.onDestroy() }
     private fun refresh(write: (() -> Unit)? = null) {
         if (busy) return
         busy = true
@@ -2708,7 +2723,7 @@ class MainActivity : Activity() {
         if(!account.enabled || !account.checkoutEnabled)return
         account.refresh{
             if(!isDestroyed && !isFinishing && !busy && ::root.isInitialized && !welcomeVisible){
-                if(screen==3 && accountPageOpen)render()
+                if(screen==3 && !personalSettingsOpen)render()
                 else if(screen!=3)ads.attach(root,account.adsAllowed())
             }
         }

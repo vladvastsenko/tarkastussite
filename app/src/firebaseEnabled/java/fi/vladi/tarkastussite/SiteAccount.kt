@@ -29,8 +29,8 @@ internal class SiteAccount(private val activity:Activity) {
     private var offer:ProductDetails.SubscriptionOfferDetails?=null
     private var purchase:Purchase?=null
     private var permit:String?=null
-    private data class Lease(val uid:String,val expiresAt:Long,val elapsedDeadline:Long)
-    @Volatile private var lease:Lease?=null
+    @Volatile private var lease:PremiumLease?=null
+    private var generation=0L
     private var refreshing=false
     private var closed=false
     var price:String?=null
@@ -38,8 +38,8 @@ internal class SiteAccount(private val activity:Activity) {
     var pending=false
         private set
     private var freeKnown=false
-    val registrationReady:Boolean get()=checkoutEnabled && purchase!=null && permit!=null && !status().signedIn
-    val purchaseReady:Boolean get()=checkoutEnabled && details!=null && offer!=null && !pending && purchase==null && !registrationReady
+    val registrationReady:Boolean get()=checkoutEnabled && !refreshing && purchase!=null && permit!=null && !status().signedIn
+    val purchaseReady:Boolean get()=checkoutEnabled && !refreshing && !running && freeKnown && details!=null && offer!=null && !pending && purchase==null && !registrationReady
     private val storage=activity.getSharedPreferences("site_registration_private",Context.MODE_PRIVATE)
     private fun hex(bytes:ByteArray)=bytes.joinToString(""){"%02x".format(it.toInt() and 255)}
     private fun hash(value:String)=hex(MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8)))
@@ -67,8 +67,7 @@ internal class SiteAccount(private val activity:Activity) {
         val s=status()
         if(DeveloperPremium.premium(BuildConfig.SITE_DEVELOPER_TEST,s))return true
         val current=lease ?: return false
-        return checkoutEnabled && s.signedIn && s.verified && s.uid!=null && s.uid==current.uid &&
-            System.currentTimeMillis()<current.expiresAt && SystemClock.elapsedRealtime()<current.elapsedDeadline
+        return checkoutEnabled && current.active(s,System.currentTimeMillis(),SystemClock.elapsedRealtime())
     }
     fun adsAllowed():Boolean {
         val s=status()
@@ -80,6 +79,7 @@ internal class SiteAccount(private val activity:Activity) {
     private fun run(done:(AccountResult)->Unit,action:suspend ()->Unit){
         if(running){done(AccountResult.FAILED);return}
         running=true
+        generation++
         scope.launch{
             val result=try{action();AccountResult.SUCCESS}
                 catch(e:CancellationException){throw e}
@@ -128,22 +128,30 @@ internal class SiteAccount(private val activity:Activity) {
     }
     fun refresh(done:()->Unit){
         if(!checkoutEnabled || closed){done();return}
-        if(refreshing)return
+        if(refreshing || running)return
         refreshing=true
+        val request=++generation
+        val initialUid=status().uid
+        fun current()=!closed && request==generation && status().uid==initialUid
         freeKnown=false
+        purchase=null;permit=null;pending=false
+        details=null;offer=null;price=null
         val b=billing ?: SiteBilling(activity){_,_->refresh(done)}.also{billing=it}
         b.connect{result->
+            if(!current()){refreshing=false;if(!closed)done();return@connect}
             if(result.responseCode!=BillingClient.BillingResponseCode.OK){refreshing=false;clearLease();done();return@connect}
             b.queryOffer{result,d,o->
-                if(result.responseCode==BillingClient.BillingResponseCode.OK){details=d;offer=o;price=o?.pricingPhases?.pricingPhaseList?.lastOrNull()?.formattedPrice}
+                if(current() && result.responseCode==BillingClient.BillingResponseCode.OK){details=d;offer=o;price=o?.pricingPhases?.pricingPhaseList?.lastOrNull()?.formattedPrice}
                 if(!closed && !activity.isDestroyed && !activity.isFinishing)done()
             }
             b.queryPurchases{result,rows->
                 scope.launch{
                     try{
+                        if(!current())return@launch
                         if(result.responseCode!=BillingClient.BillingResponseCode.OK){clearLease();return@launch}
                         val user=auth().currentUser
                         if(user!=null)user.reload().await()
+                        if(!current())return@launch
                         val uid=auth().currentUser?.uid
                         pending=rows.any{it.purchaseState==Purchase.PurchaseState.PENDING}
                         val usable=rows.filter{it.purchaseState==Purchase.PurchaseState.PURCHASED && !it.isSuspended}
@@ -153,6 +161,7 @@ internal class SiteAccount(private val activity:Activity) {
                             val p=purchase
                             if(p!=null){
                                 val result=call("preparePremiumRegistration",mapOf("purchaseToken" to p.purchaseToken,"session" to session))
+                                if(!current())return@launch
                                 permit=(result["permit"] as? String)?.takeIf{it.matches(Regex("[a-f0-9]{64}"))}
                             }
                             freeKnown=rows.isEmpty()
@@ -161,17 +170,17 @@ internal class SiteAccount(private val activity:Activity) {
                             val p=usable.firstOrNull{it.accountIdentifiers?.obfuscatedAccountId==hash(uid)} ?: usable.singleOrNull()
                             if(p!=null){
                                 val response=call("verifyPremium",mapOf("purchaseToken" to p.purchaseToken))
+                                if(!current())return@launch
                                 require(response["uid"]==uid && auth().currentUser?.uid==uid)
                                 val expiry=(response["expiresAt"] as Number).toLong()
                                 val state=response["state"] as String
                                 if(response["eligible"]==true && state in setOf("ACTIVE","CANCELLED","GRACE_PERIOD") && expiry>System.currentTimeMillis()){
-                                    val until=minOf(expiry,System.currentTimeMillis()+300000L)
-                                    lease=Lease(uid,until,SystemClock.elapsedRealtime()+(until-System.currentTimeMillis()).coerceAtLeast(0))
+                                    lease=PremiumLease.issue(uid,expiry,System.currentTimeMillis(),SystemClock.elapsedRealtime())
                                 }else freeKnown=response["eligible"]==false
                             }else freeKnown=rows.isEmpty()
                         }
                     }catch(e:CancellationException){throw e}
-                    catch(e:Exception){clearLease();permit=null}
+                    catch(e:Exception){if(current()){clearLease();purchase=null;permit=null;pending=false}}
                     finally{refreshing=false;if(!closed && !activity.isDestroyed && !activity.isFinishing)done()}
                 }
             }
@@ -184,6 +193,7 @@ internal class SiteAccount(private val activity:Activity) {
         val o=offer ?: run{done(AccountResult.FAILED);return}
         val key=hash(status().uid ?: session)
         val ok=runCatching{b.launchPurchase(activity,d,o,key).responseCode==BillingClient.BillingResponseCode.OK}.getOrDefault(false)
+        if(ok)freeKnown=false
         done(if(ok)AccountResult.SUCCESS else AccountResult.FAILED)
     }
     fun registerEmail(email:String,password:String,done:(AccountResult)->Unit)=run(done){
@@ -214,7 +224,7 @@ internal class SiteAccount(private val activity:Activity) {
     fun delete(done:(AccountResult)->Unit)=run(done){
         val auth=auth()
         requireNotNull(auth.currentUser).delete().await()
-        auth.signOut();DeveloperPremium.reset();clearLease();clearProvider()
+        auth.signOut();DeveloperPremium.reset();clearLease();purchase=null;permit=null;pending=false;clearProvider()
     }
     fun close(){closed=true;scope.cancel();billing?.close()}
 }
