@@ -31,6 +31,18 @@ class SiteCalendarTest {
         val v=event.copy(reminderMinutes=60)
         assertEquals(7200000L,v.reminderMillis(ZoneId.of("UTC"))!!-v.reminderMillis(zone)!!)
     }
+    @Test fun linkedReminderFollowsSourceAndCancelsWhenClosed(){
+        val d=CalendarLinks.Deadline(CalendarLinks.Kind.TASK_END,"task","task","p",LocalDate.of(2026,12,10),"Work")
+        val saved=LinkedReminder.event(d,"Project","en",LocalTime.of(9,0),1440).copy(delivered=true)
+        assertTrue(saved.valid())
+        assertFalse(saved.copy(id=java.util.UUID.randomUUID().toString()).valid())
+        assertEquals(saved,LinkedReminder.reconcile(listOf(saved),listOf(d),mapOf("p" to "Project"),"en").single())
+        val moved=LinkedReminder.reconcile(listOf(saved,event),listOf(d.copy(date=d.date.plusDays(2))),mapOf("p" to "Project"),"fi")
+        assertEquals(2,moved.size);assertEquals(saved.id,moved.first().id)
+        assertEquals(d.date.plusDays(2),moved.first().date);assertFalse(moved.first().delivered)
+        assertEquals(1440,moved.first().reminderMinutes)
+        assertEquals(listOf(event),LinkedReminder.reconcile(moved,emptyList(),emptyMap(),"en"))
+    }
     @Test fun calendarLabelsAreComplete(){
         assertTrue(Labels.complete())
         for(language in Labels.names.keys)for(key in 345..352)assertTrue(Labels.text(language,key).isNotBlank())

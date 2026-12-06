@@ -319,6 +319,7 @@ class MainActivity : Activity() {
         worker.execute {
             val written=runCatching { write?.invoke() }
             val result=written.mapCatching { SiteSnapshot.read(dao) }
+            if(result.isSuccess)runCatching{SiteCalendar.reconcile(this)}.onFailure{android.util.Log.w("SiteCalendar","Linked reminder refresh failed")}
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 busy = photoImportInFlight
@@ -513,7 +514,7 @@ class MainActivity : Activity() {
         }
         body.addView(panel,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
         panel.addView(label(t(345),20f).apply{setTypeface(null,Typeface.BOLD)})
-        val events=runCatching{SiteCalendar.read(this)}.getOrElse{
+        val events=runCatching{SiteCalendar.read(this).filter{it.linkKey==null}}.getOrElse{
             panel.addView(label(t(18)));return
         }
         val linked=CalendarLinks.collect(tasks,purchases,purchaseDeliveries,safetyRounds,safetyFindings,
@@ -538,7 +539,7 @@ class MainActivity : Activity() {
                     (if(event.reminderMinutes!=null)"  ◷" else "")
                 panel.addView(editEntryButton(summary){calendarEventDialog(event)})
             }
-            for(deadline in todayLinked)panel.addView(button(calendarLinkedTitle(deadline)){openCalendarLink(deadline)})
+            for(deadline in todayLinked)panel.addView(button(calendarLinkedTitle(deadline)){calendarLinkedDialog(deadline)})
         }
         val navigation=LinearLayout(this).apply{gravity=android.view.Gravity.CENTER_VERTICAL}
         navigation.addView(button("‹"){
@@ -593,7 +594,48 @@ class MainActivity : Activity() {
     private fun calendarLinkedTitle(v:CalendarLinks.Deadline):String{
         val module=SiteNavigation.groups.flatMap{it.modules}.first{it.id==v.kind.module}
         val project=projects.find{it.id==v.projectId}?.name.orEmpty()
-        return listOf("—",t(module.label),t(v.kind.label),v.title,project).filter{it.isNotBlank()}.joinToString(" · ")
+        val hasReminder=runCatching{SiteCalendar.read(this).any{it.linkKey==v.key}}.getOrDefault(false)
+        return listOf("—",t(module.label),t(v.kind.label),v.title,project).filter{it.isNotBlank()}.joinToString(" · ")+(if(hasReminder)"  ◷" else "")
+    }
+    private fun calendarLinkedDialog(v:CalendarLinks.Deadline){
+        if(busy)return
+        val old=runCatching{SiteCalendar.read(this).firstOrNull{it.linkKey==v.key}}.getOrElse{
+            Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return
+        }
+        val f=form()
+        f.addView(label(v.date.toString()+" · "+calendarLinkedTitle(v)))
+        val enabled=CheckBox(this).apply{text=t(348);isChecked=old!=null;f.addView(this)}
+        var time=old?.time ?: java.time.LocalTime.of(9,0)
+        f.addView(fieldLabel(t(348)+" · "+t(352)))
+        val clock=button(time.toString()){}
+        // Keep displayed time synchronized with the picker selection.
+        clock.setOnClickListener{
+            android.app.TimePickerDialog(this,{_,h,m->time=java.time.LocalTime.of(h,m);clock.text=time.toString()},time.hour,time.minute,true).show()
+        }
+        f.addView(clock)
+        val lead=field(f,349,(old?.reminderMinutes ?: 1440).toString()).apply{
+            inputType=android.text.InputType.TYPE_CLASS_NUMBER;filters=arrayOf(android.text.InputFilter.LengthFilter(5))
+        }
+        clock.isEnabled=enabled.isChecked;lead.isEnabled=enabled.isChecked
+        enabled.setOnCheckedChangeListener{_,checked->clock.isEnabled=checked;lead.isEnabled=checked}
+        if(!SiteCalendar.notificationsAllowed(this))f.addView(button(t(351)){calendarNotificationSettings(false)})
+        val dlg=AlertDialog.Builder(this).setTitle(t(348)).setView(ScrollView(this).apply{addView(f)})
+            .setNegativeButton(t(14),null).setNeutralButton(t(SiteNavigation.groups.flatMap{it.modules}.first{it.id==v.kind.module}.label)){_,_->openCalendarLink(v)}
+            .setPositiveButton(t(13),null).create()
+        dlg.setOnShowListener{
+            dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+                val minutes=lead.text.toString().toIntOrNull()
+                if(enabled.isChecked && (minutes==null || minutes !in 0..43200)){invalid();return@setOnClickListener}
+                val result=runCatching{
+                    if(enabled.isChecked)SiteCalendar.save(this,LinkedReminder.event(v,projects.find{it.id==v.projectId}?.name.orEmpty(),language,time,requireNotNull(minutes)))
+                    else old?.let{SiteCalendar.delete(this,it.id)}
+                }
+                if(result.isFailure){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return@setOnClickListener}
+                dlg.dismiss();render()
+                if(enabled.isChecked && !SiteCalendar.notificationsAllowed(this))calendarNotificationSettings(true)
+            }
+        }
+        dlg.show()
     }
     private fun openCalendarLink(v:CalendarLinks.Deadline){
         if(busy || projects.none{it.id==v.projectId})return
@@ -617,7 +659,7 @@ class MainActivity : Activity() {
         val sorted=events.sortedWith(compareBy<CalendarEvent>{it.time}.thenBy{it.id})
         AlertDialog.Builder(this).setTitle(date)
             .setItems((sorted.map{it.time.format(time)+" · "+it.title}+linked.map(::calendarLinkedTitle)).toTypedArray()){_,index->
-                if(index<sorted.size)calendarEventDialog(sorted[index]) else openCalendarLink(linked[index-sorted.size])
+                if(index<sorted.size)calendarEventDialog(sorted[index]) else calendarLinkedDialog(linked[index-sorted.size])
             }.setPositiveButton(t(346)){_,_->calendarEventDialog(null)}
             .setNegativeButton(t(14),null).show()
     }

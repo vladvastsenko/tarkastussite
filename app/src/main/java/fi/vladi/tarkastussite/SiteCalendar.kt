@@ -27,11 +27,13 @@ internal data class CalendarEvent(
     val time:LocalTime,
     val notes:String="",
     val reminderMinutes:Int?=null,
-    val delivered:Boolean=false
+    val delivered:Boolean=false,
+    val linkKey:String?=null
 ) {
     fun valid()=runCatching{UUID.fromString(id);true}.getOrDefault(false) &&
         title.isNotBlank() && title.length<=200 && notes.length<=2000 &&
-        (reminderMinutes==null || reminderMinutes in 0..43200) && date.year in 1900..2100
+        (reminderMinutes==null || reminderMinutes in 0..43200) && date.year in 1900..2100 &&
+        (linkKey==null || (LinkedReminder.validKey(linkKey) && id==LinkedReminder.id(linkKey) && reminderMinutes!=null))
     fun eventMillis(zone:ZoneId=ZoneId.systemDefault())=LocalDateTime.of(date,time).atZone(zone).toInstant().toEpochMilli()
     fun reminderMillis(zone:ZoneId=ZoneId.systemDefault()):Long? =
         reminderMinutes?.let{eventMillis(zone)-it*60000L}
@@ -55,7 +57,8 @@ internal object SiteCalendar {
             val o=a.getJSONObject(i)
             CalendarEvent(o.getString("id"),o.getString("title"),LocalDate.parse(o.getString("date")),
                 LocalTime.parse(o.getString("time")),o.optString("notes"),
-                if(o.isNull("reminder"))null else o.getInt("reminder"),o.optBoolean("delivered"))
+                if(o.isNull("reminder"))null else o.getInt("reminder"),o.optBoolean("delivered"),
+                if(o.isNull("linkKey"))null else o.getString("linkKey"))
         }.also{require(it.all(CalendarEvent::valid) && it.map{v->v.id}.distinct().size==it.size)}
             .sortedWith(compareBy<CalendarEvent>{it.date}.thenBy{it.time}.thenBy{it.id})
     }
@@ -64,7 +67,7 @@ internal object SiteCalendar {
         val a=JSONArray()
         for(v in events)a.put(JSONObject().put("id",v.id).put("title",v.title).put("date",v.date.toString())
             .put("time",v.time.toString()).put("notes",v.notes).put("reminder",v.reminderMinutes ?: JSONObject.NULL)
-            .put("delivered",v.delivered))
+            .put("delivered",v.delivered).apply{v.linkKey?.let{put("linkKey",it)}})
         return a.toString()
     }
     private fun write(c:Context,events:List<CalendarEvent>){
@@ -103,6 +106,26 @@ internal object SiteCalendar {
         write(c,read(c).filterNot{it.id==id})
         cancel(c,id)
         c.getSystemService(NotificationManager::class.java).cancel(id,0)
+    }
+    /** Reconcile only explicit reminder subscriptions, not calendar display records. */
+    @Synchronized fun reconcile(c:Context){
+        val old=read(c)
+        if(old.none{it.linkKey!=null})return
+        val room=fi.vladi.tarkastussite.data.SiteDatabase.get(c)
+        val (deadlines,projects)=room.runInTransaction(java.util.concurrent.Callable{
+            val dao=room.dao()
+            CalendarLinks.collect(dao.tasks(),dao.purchases(),dao.deliveries(),dao.safetyRounds(),dao.safetyFindings(),
+                dao.handovers(),dao.handoverDefects(),dao.warranties(),dao.warrantyEvents()) to dao.projects().associate{it.id to it.name}
+        })
+        val next=LinkedReminder.reconcile(old,deadlines,projects,language(c))
+        if(next==old)return
+        write(c,next)
+        val byId=next.associateBy{it.id}
+        for(v in old.filter{it.linkKey!=null && byId[it.id]!=it}){
+            cancel(c,v.id)
+            c.getSystemService(NotificationManager::class.java).cancel(v.id,0)
+            byId[v.id]?.let{schedule(c,it)}
+        }
     }
     private fun alarmIntent(c:Context,id:String)=Intent(c,CalendarReminderReceiver::class.java).apply{
         action=ACTION;data=Uri.parse("sitecalendar://event/"+id)
@@ -161,14 +184,26 @@ internal object SiteCalendar {
     }
     fun receive(c:Context,intent:Intent){
         when(intent.action){
-            ACTION->intent.data?.lastPathSegment?.let{deliver(c,it)}
-            Intent.ACTION_BOOT_COMPLETED,Intent.ACTION_MY_PACKAGE_REPLACED,Intent.ACTION_TIME_CHANGED,Intent.ACTION_TIMEZONE_CHANGED->reschedule(c)
+            ACTION->intent.data?.lastPathSegment?.let{id->
+                if(read(c).any{it.id==id && it.linkKey!=null})reconcile(c)
+                deliver(c,id)
+            }
+            Intent.ACTION_BOOT_COMPLETED,Intent.ACTION_MY_PACKAGE_REPLACED,Intent.ACTION_TIME_CHANGED,Intent.ACTION_TIMEZONE_CHANGED->{
+                runCatching{reconcile(c)}
+                reschedule(c)
+            }
         }
     }
 }
 
 class CalendarReminderReceiver:BroadcastReceiver(){
     override fun onReceive(context:Context,intent:Intent){
-        runCatching{SiteCalendar.receive(context,intent)}
+        val pending=goAsync()
+        val app=context.applicationContext
+        executor.execute{
+            try{SiteCalendar.receive(app,intent)}catch(e:Exception){android.util.Log.w("SiteCalendar","Reminder processing failed")}
+            finally{pending.finish()}
+        }
     }
+    companion object{private val executor=java.util.concurrent.Executors.newSingleThreadExecutor()}
 }
