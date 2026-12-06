@@ -30,16 +30,35 @@ class CalendarNotificationTest {
         title="Synthetic calendar reminder",date=time.toLocalDate(),time=time.toLocalTime(),reminderMinutes=0
     )
 
+    private fun isPosted(id:String)=manager.activeNotifications.any{it.tag==id}
+
+    private fun awaitPosted(id:String,expected:Boolean){
+        val deadline=android.os.SystemClock.elapsedRealtime()+5000L
+        while(isPosted(id)!=expected && android.os.SystemClock.elapsedRealtime()<deadline){
+            Thread.sleep(25)
+        }
+        assertEquals("Notification service must reflect its asynchronous update",expected,isPosted(id))
+    }
+
     @Test fun overdueReminderIsPostedOnceAndCanBeDeleted(){
         enableNotifications()
         val event=eventAt(LocalDateTime.now().minusMinutes(1))
         try{
             SiteCalendar.save(context,event)
             assertTrue(SiteCalendar.read(context).single{it.id==event.id}.delivered)
-            assertTrue(manager.activeNotifications.any{it.tag==event.id})
+            awaitPosted(event.id,true)
             manager.cancel(event.id,0)
+            // Wait for the system service, so an already cancelled notification is not
+            // mistaken for a second notification from reschedule().
+            awaitPosted(event.id,false)
             SiteCalendar.reschedule(context)
-            assertFalse(manager.activeNotifications.any{it.tag==event.id})
+            assertTrue(SiteCalendar.read(context).single{it.id==event.id}.delivered)
+            val until=android.os.SystemClock.elapsedRealtime()+500L
+            while(android.os.SystemClock.elapsedRealtime()<until){
+                assertFalse("A delivered reminder must not be posted again",isPosted(event.id))
+                Thread.sleep(25)
+            }
+            assertFalse(isPosted(event.id))
         }finally{
             SiteCalendar.delete(context,event.id)
         }
@@ -77,6 +96,6 @@ class CalendarNotificationTest {
         }finally{
             listOf(edited,deleted,expected).forEach{SiteCalendar.delete(context,it.id)}
         }
-        assertFalse(manager.activeNotifications.any{it.tag==expected.id})
+        awaitPosted(expected.id,false)
     }
 }
