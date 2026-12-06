@@ -1130,6 +1130,7 @@ class MainActivity : Activity() {
             if(resultCode==RESULT_OK && uri!=null && project!=null && kind!=null && title!=null) confirmWorkspacePdf(project,kind,title,uri)
         }
         if(requestCode==110 && resultCode==RESULT_OK) data?.data?.let{restoreSiteBackup(it)}
+        if(requestCode==111 && resultCode==RESULT_OK) data?.data?.let{connectPrivateBackup(it,data.flags)}
         if(requestCode==102) {
             val name=pendingPdf; pendingPdf=null
             val uri=data?.data
@@ -2479,6 +2480,7 @@ class MainActivity : Activity() {
                 catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
             }.show()
         })
+        privateBackupSettings()
         body.addView(label("Tarkastus Workspace",20f))
         val workspace=prefs.getString("tep_workspace",null)
         body.addView(label(t(237)+": "+(workspace ?: "—")))
@@ -2798,6 +2800,122 @@ class MainActivity : Activity() {
                 this@MainActivity.background(danger,10),null)
         })
     }
+    private fun privateBackupFolder():String? =
+        prefs.getString("private_backup_tree",null)?.takeIf{
+            account.enabled && account.status().uid==prefs.getString("private_backup_uid",null)
+        }
+    private fun privateBackupSettings(){
+        body.addView(label(t(370),20f))
+        body.addView(label(t(371),14f))
+        if(!sharedWorkspaceAllowed()){body.addView(label(t(365),14f));return}
+        val folder=privateBackupFolder()
+        body.addView(label(t(245)+": "+t(if(folder==null)246 else 247)))
+        body.addView(button(t(248)){
+            try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply{
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
+            },111)}catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+        })
+        if(folder!=null){
+            body.addView(button(t(372)){uploadPrivateBackup(folder)})
+            body.addView(button(t(373)){browsePrivateBackups(folder)})
+            body.addView(button(t(251)){
+                AlertDialog.Builder(this).setTitle(t(251)).setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
+                    if(prefs.edit().remove("private_backup_tree").remove("private_backup_uid").commit()){
+                        if(folder!=prefs.getString("tep_tree",null))runCatching{contentResolver.releasePersistableUriPermission(Uri.parse(folder),Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)}
+                        render()
+                    }
+                }.show()
+            })
+        }
+    }
+    private fun connectPrivateBackup(uri:Uri,flags:Int){
+        if(!sharedWorkspaceAllowed() || busy){Toast.makeText(this,t(365),Toast.LENGTH_LONG).show();return}
+        val uid=account.status().uid ?: return
+        val grant=Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        val previous=prefs.getString("private_backup_tree",null)
+        val shared=prefs.getString("tep_tree",null)
+        if((flags and grant)!=grant || shared==uri.toString()){invalid();return}
+        busy=true
+        worker.execute{
+            val result=runCatching{
+                contentResolver.takePersistableUriPermission(uri,grant)
+                try{
+                    check(sharedWorkspaceAllowed() && account.status().uid==uid)
+                    PrivateDriveBackup.check(SafWorkspace(contentResolver,uri),true)
+                    check(prefs.edit().putString("private_backup_tree",uri.toString()).putString("private_backup_uid",uid).commit())
+                }catch(e:Throwable){
+                    if(previous!=uri.toString())runCatching{contentResolver.releasePersistableUriPermission(uri,grant)}
+                    throw e
+                }
+                if(previous!=null && previous!=uri.toString() && previous!=shared)
+                    runCatching{contentResolver.releasePersistableUriPermission(Uri.parse(previous),grant)}
+            }
+            runOnUiThread{
+                busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
+                if(result.isFailure)Toast.makeText(this,t(242),Toast.LENGTH_LONG).show()
+                render()
+            }
+        }
+    }
+    private fun uploadPrivateBackup(folder:String){
+        if(!sharedWorkspaceAllowed() || folder!=privateBackupFolder())return
+        AlertDialog.Builder(this).setTitle(t(372)).setMessage(t(371))
+            .setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
+                val settings=SiteBackup.Settings(language,defaultDocumentLanguage(),prefs.getBoolean("onboarding_complete",false),prefs.getString("tep_workspace",null))
+                val file=File(cacheDir,"private-"+java.util.UUID.randomUUID()+".zip")
+                busy=true
+                worker.execute{
+                    val allowed={sharedWorkspaceAllowed() && folder==privateBackupFolder()}
+                    val result=runCatching{
+                        check(allowed())
+                        SiteBackup.write(file,SiteDatabase.get(this),filesDir,settings)
+                        PrivateDriveBackup.publish(SafWorkspace(contentResolver,Uri.parse(folder)),file,cacheDir,allowed)
+                    }
+                    file.delete()
+                    runOnUiThread{
+                        busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
+                        Toast.makeText(this,t(if(result.isSuccess)253 else 242),Toast.LENGTH_LONG).show();render()
+                    }
+                }
+            }.show()
+    }
+    private fun browsePrivateBackups(folder:String){
+        if(!sharedWorkspaceAllowed() || folder!=privateBackupFolder())return
+        busy=true
+        worker.execute{
+            val result=runCatching{
+                check(sharedWorkspaceAllowed() && folder==privateBackupFolder())
+                PrivateDriveBackup.list(SafWorkspace(contentResolver,Uri.parse(folder)))
+            }
+            runOnUiThread{
+                busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
+                result.onSuccess{rows->
+                    if(rows.isEmpty()){Toast.makeText(this,t(15),Toast.LENGTH_LONG).show();return@onSuccess}
+                    AlertDialog.Builder(this).setTitle(t(373)).setItems(rows.map{ref->
+                        Instant.parse(ref.createdAt).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))+" · "+String.format(java.util.Locale.forLanguageTag(language),"%.1f MB",ref.bytes/1048576.0)
+                    }.toTypedArray()){_,index->
+                        AlertDialog.Builder(this).setTitle(t(373)).setMessage(t(266))
+                            .setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->restorePrivateBackup(folder,rows[index])}.show()
+                    }.setNegativeButton(t(14),null).show()
+                }.onFailure{Toast.makeText(this,t(242),Toast.LENGTH_LONG).show()}
+            }
+        }
+    }
+    private fun restorePrivateBackup(folder:String,ref:PrivateDriveBackup.Ref){
+        if(!sharedWorkspaceAllowed() || folder!=privateBackupFolder() || busy)return
+        busy=true
+        worker.execute{
+            val file=File(cacheDir,"private-restore-"+java.util.UUID.randomUUID()+".zip")
+            val result=runCatching{
+                val allowed={sharedWorkspaceAllowed() && folder==privateBackupFolder()}
+                PrivateDriveBackup.fetch(SafWorkspace(contentResolver,Uri.parse(folder)),ref,file,allowed)
+                check(allowed())
+                file.inputStream().use{restoreSiteBackupData(it)}
+            }
+            file.delete()
+            runOnUiThread{completeSiteRestore(result)}
+        }
+    }
     private fun createSiteBackup() {
         AlertDialog.Builder(this).setTitle(t(263)).setMessage(t(265)).setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
             val settings=SiteBackup.Settings(language,defaultDocumentLanguage(),prefs.getBoolean("onboarding_complete",false),prefs.getString("tep_workspace",null))
@@ -2811,27 +2929,31 @@ class MainActivity : Activity() {
             }
         }.show()
     }
+    private fun restoreSiteBackupData(input:java.io.InputStream):Pair<SiteBackup.Settings,Boolean>{
+        val restored=SiteBackup.restore(input,SiteDatabase.get(this),filesDir,cacheDir)
+        val old=prefs.getString("tep_tree",null)
+        val edit=prefs.edit().putString("ui_language",restored.ui).putString("document_language",restored.document).putBoolean("skip_welcome",true).putBoolean("onboarding_complete",true)
+            .remove("tep_tree").remove("tep_device")
+        if(restored.workspace==null)edit.remove("tep_workspace") else edit.putString("tep_workspace",restored.workspace)
+        val settingsSaved=edit.commit()
+        if(old!=null && old!=prefs.getString("private_backup_tree",null))runCatching{contentResolver.releasePersistableUriPermission(Uri.parse(old),Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)}
+        return restored to settingsSaved
+    }
+    private fun completeSiteRestore(result:Result<Pair<SiteBackup.Settings,Boolean>>){
+        busy=false;if(isDestroyed || isFinishing)return
+        result.onSuccess{(settings,saved)->
+            language=settings.ui
+            Toast.makeText(this,t(if(saved)267 else 268),Toast.LENGTH_LONG).show()
+            refresh()
+        }.onFailure{Toast.makeText(this,t(269),Toast.LENGTH_LONG).show()}
+    }
     private fun restoreSiteBackup(uri:Uri) {
         busy=true
         worker.execute{
             val result=runCatching{
-                val restored=requireNotNull(contentResolver.openInputStream(uri)).use{SiteBackup.restore(it,SiteDatabase.get(this),filesDir,cacheDir)}
-                val old=prefs.getString("tep_tree",null)
-                val edit=prefs.edit().putString("ui_language",restored.ui).putString("document_language",restored.document).putBoolean("skip_welcome",true).putBoolean("onboarding_complete",true)
-                    .remove("tep_tree").remove("tep_device")
-                if(restored.workspace==null)edit.remove("tep_workspace") else edit.putString("tep_workspace",restored.workspace)
-                val settingsSaved=edit.commit()
-                if(old!=null)runCatching{contentResolver.releasePersistableUriPermission(Uri.parse(old),Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)}
-                restored to settingsSaved
+                requireNotNull(contentResolver.openInputStream(uri)).use{restoreSiteBackupData(it)}
             }
-            runOnUiThread{
-                busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
-                result.onSuccess{(settings,saved)->
-                    language=settings.ui
-                    Toast.makeText(this,t(if(saved)267 else 268),Toast.LENGTH_LONG).show()
-                    refresh()
-                }.onFailure{Toast.makeText(this,t(269),Toast.LENGTH_LONG).show()}
-            }
+            runOnUiThread{completeSiteRestore(result)}
         }
     }
     private fun logWorkspace(operation:String,success:Boolean,reference:String="") {
@@ -2964,6 +3086,7 @@ class MainActivity : Activity() {
         val id=prefs.getString("tep_workspace",null) ?: return
         val grant=Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         val previous=prefs.getString("tep_tree",null)
+        if(uri.toString()==prefs.getString("private_backup_tree",null)){invalid();return}
         if((flags and grant)!=grant){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return}
         busy=true
         worker.execute{
