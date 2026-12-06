@@ -1,6 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <uses-permission android:name="com.android.vending.BILLING"/>
     <application android:label="Tarkastus Site" android:allowBackup="false" android:theme="@style/AppTheme" android:supportsRtl="true" android:icon="@drawable/siteicon" android:roundIcon="@drawable/siteicon">
         <!-- Initialize Firebase on explicit account-screen access, not at application launch. -->
         <provider android:name="com.google.firebase.provider.FirebaseInitProvider" tools:node="remove"/>
@@ -8,6 +11,15 @@
         <provider android:name=".SiteCameraProvider" android:authorities="${applicationId}.camera" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/camera_paths"/>
         </provider>
+        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="${siteAdMobAppId}"/>
+        <receiver android:name=".CalendarReminderReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.TIME_SET"/>
+                <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
+            </intent-filter>
+        </receiver>
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
