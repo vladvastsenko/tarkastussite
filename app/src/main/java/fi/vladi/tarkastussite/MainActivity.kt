@@ -868,13 +868,46 @@ class MainActivity : Activity() {
             actions.addView(button(t(32) + " (" + photos.count { it.diaryId == d.id } + ")") { photoDialog(d.id) }, LinearLayout.LayoutParams(0,-2,1f))
             actions.addView(pdfAction() { generatePdf(listOf(d)) },LinearLayout.LayoutParams(0,-2,1f))
             body.addView(actions)
+            body.addView(button(DiaryLinkLabels.title(language)){showDiaryLinks(d.projectId,d.date)})
         }
+    }
+    private fun showDiaryLinks(projectId:String,date:String){
+        val day=runCatching{LocalDate.parse(date)}.getOrNull() ?: run{invalid();return}
+        val links=DiaryLinks.day(projectId,day,shifts,tasks,purchases,purchaseDeliveries,safetyRounds,safetyFindings)
+        val f=form()
+        f.addView(label(date+" · "+projects.find{it.id==projectId}?.name.orEmpty()))
+        fun section(key:Int,rows:List<String>){
+            if(rows.isEmpty())return
+            f.addView(fieldLabel(t(key)))
+            rows.forEach{f.addView(label(it,14f))}
+        }
+        if(links.empty)f.addView(label(t(15)))
+        if(links.shifts.isNotEmpty()){
+            section(42,listOf(t(25)+": "+links.workerCount,t(50)+": "+WorkTime.formatDuration(links.minutes))+links.shifts.map{shift->
+                val name=workers.find{it.id==shift.workerId}?.name.orEmpty()
+                name+" · "+WorkTime.formatTime(shift.startMinute)+"–"+WorkTime.formatTime(shift.endMinute)+(if(shift.overnight)" · "+t(49) else "")+" · "+WorkTime.formatDuration(requireNotNull(WorkTime.minutes(shift)).toLong())
+            })
+        }
+        section(80,links.started.map{it.title})
+        section(81,links.finished.map{it.title})
+        section(27,links.deliveries.map{(item,delivery)->
+            val supplier=suppliers.find{it.id==item.supplierId}?.name.orEmpty()
+            listOf(item.description,supplier,t(197)+": "+delivery.accepted+" "+item.unit,t(198)+": "+delivery.rejected+" "+item.unit,delivery.reference).filter{it.isNotBlank()}.joinToString(" · ")
+        })
+        section(153,links.rounds.map{listOf(it.method,it.scope,it.notes).filter(String::isNotBlank).joinToString(" · ")})
+        section(173,links.findings.map{listOf(it.zone,it.description,it.action).filter(String::isNotBlank).joinToString(" · ")})
+        section(180,links.corrections.map{listOf(it.zone,it.description,it.closureNote).filter(String::isNotBlank).joinToString(" · ")})
+        AlertDialog.Builder(this).setTitle(DiaryLinkLabels.title(language)).setView(ScrollView(this).apply{addView(f)})
+            .setPositiveButton(t(13),null).show()
     }
     private fun diaryDialog(old: DiaryEntry?) {
         if(projects.isEmpty()) { Toast.makeText(this,t(16),Toast.LENGTH_LONG).show(); return }
         val f=form()
         val p=spinner(f,1,projects.map { it.name + " · " + it.street },projects.indexOfFirst { it.id == (old?.projectId ?: diaryProjectId) })
         val date=dateField(f,12,old?.date ?: LocalDate.now().toString())
+        f.addView(button(DiaryLinkLabels.title(language)){
+            projects.getOrNull(p.selectedItemPosition)?.let{showDiaryLinks(it.id,date.text.toString())}
+        })
         val weather=field(f,24,old?.weather.orEmpty())
         val workers=field(f,25,old?.workerCount?.toString().orEmpty()).apply { inputType=android.text.InputType.TYPE_CLASS_NUMBER }
         val responsible=field(f,30,old?.responsible.orEmpty())
