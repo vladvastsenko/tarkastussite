@@ -1,0 +1,149 @@
+package fi.vladi.tarkastussite
+
+import android.Manifest
+import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.util.UUID
+
+internal data class CalendarEvent(
+    val id:String=UUID.randomUUID().toString(),
+    val title:String,
+    val date:LocalDate,
+    val time:LocalTime,
+    val notes:String="",
+    val reminderMinutes:Int?=null,
+    val delivered:Boolean=false
+) {
+    fun valid()=runCatching{UUID.fromString(id);true}.getOrDefault(false) &&
+        title.isNotBlank() && title.length<=200 && notes.length<=2000 &&
+        (reminderMinutes==null || reminderMinutes in 0..43200) && date.year in 1900..2100
+    fun eventMillis(zone:ZoneId=ZoneId.systemDefault())=LocalDateTime.of(date,time).atZone(zone).toInstant().toEpochMilli()
+    fun reminderMillis(zone:ZoneId=ZoneId.systemDefault()):Long? =
+        reminderMinutes?.let{eventMillis(zone)-it*60000L}
+}
+
+internal object SiteCalendar {
+    private const val STORAGE="site_calendar"
+    private const val EVENTS="events"
+    private const val ACTION="fi.vladi.tarkastussite.CALENDAR_REMINDER"
+    private const val CHANNEL="site_calendar_reminders"
+    private fun prefs(c:Context)=c.getSharedPreferences(STORAGE,Context.MODE_PRIVATE)
+    private fun language(c:Context)=c.getSharedPreferences("site_settings",Context.MODE_PRIVATE).getString("ui_language","en") ?: "en"
+
+    @Synchronized fun read(c:Context):List<CalendarEvent>{
+        val raw=prefs(c).getString(EVENTS,null) ?: return emptyList()
+        val a=JSONArray(raw)
+        require(a.length()<=1000)
+        return List(a.length()){i->
+            val o=a.getJSONObject(i)
+            CalendarEvent(o.getString("id"),o.getString("title"),LocalDate.parse(o.getString("date")),
+                LocalTime.parse(o.getString("time")),o.optString("notes"),
+                if(o.isNull("reminder"))null else o.getInt("reminder"),o.optBoolean("delivered"))
+        }.also{require(it.all(CalendarEvent::valid) && it.map{v->v.id}.distinct().size==it.size)}
+            .sortedWith(compareBy<CalendarEvent>{it.date}.thenBy{it.time}.thenBy{it.id})
+    }
+    private fun write(c:Context,events:List<CalendarEvent>){
+        require(events.size<=1000 && events.all(CalendarEvent::valid))
+        val a=JSONArray()
+        for(v in events)a.put(JSONObject().put("id",v.id).put("title",v.title).put("date",v.date.toString())
+            .put("time",v.time.toString()).put("notes",v.notes).put("reminder",v.reminderMinutes ?: JSONObject.NULL)
+            .put("delivered",v.delivered))
+        check(prefs(c).edit().putString(EVENTS,a.toString()).commit())
+    }
+    @Synchronized fun save(c:Context,event:CalendarEvent){
+        require(event.valid())
+        val events=read(c)
+        val old=events.find{it.id==event.id}
+        val v=event.copy(delivered=old?.delivered==true && old.date==event.date && old.time==event.time && old.reminderMinutes==event.reminderMinutes)
+        write(c,events.filterNot{it.id==v.id}+v)
+        cancel(c,v.id)
+        schedule(c,v)
+    }
+    @Synchronized fun delete(c:Context,id:String){
+        write(c,read(c).filterNot{it.id==id})
+        cancel(c,id)
+        c.getSystemService(NotificationManager::class.java).cancel(id,0)
+    }
+    private fun alarmIntent(c:Context,id:String)=Intent(c,CalendarReminderReceiver::class.java).apply{
+        action=ACTION;data=Uri.parse("sitecalendar://event/"+id)
+    }
+    private fun pending(c:Context,id:String,flag:Int)=PendingIntent.getBroadcast(c,0,alarmIntent(c,id),flag or PendingIntent.FLAG_IMMUTABLE)
+    private fun cancel(c:Context,id:String){
+        pending(c,id,PendingIntent.FLAG_NO_CREATE)?.let{
+            c.getSystemService(AlarmManager::class.java).cancel(it);it.cancel()
+        }
+    }
+    private fun schedule(c:Context,event:CalendarEvent){
+        val trigger=event.reminderMillis() ?: return
+        val now=System.currentTimeMillis()
+        if(event.delivered || event.eventMillis()<now)return
+        val alarm=c.getSystemService(AlarmManager::class.java)
+        val pi=requireNotNull(pending(c,event.id,PendingIntent.FLAG_UPDATE_CURRENT))
+        val at=maxOf(trigger,now+1000L)
+        // No special exact-alarm permission is needed. Android may defer delivery.
+        alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pi)
+    }
+    @Synchronized fun reschedule(c:Context){
+        for(event in read(c)){cancel(c,event.id);schedule(c,event)}
+    }
+    fun channel(c:Context){
+        val manager=c.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(NotificationChannel(CHANNEL,Labels.text(language(c),345),NotificationManager.IMPORTANCE_DEFAULT))
+    }
+    fun notificationsAllowed(c:Context):Boolean{
+        if(Build.VERSION.SDK_INT>=33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)return false
+        val manager=c.getSystemService(NotificationManager::class.java)
+        return manager.areNotificationsEnabled() && manager.getNotificationChannel(CHANNEL)?.importance!=NotificationManager.IMPORTANCE_NONE
+    }
+    @Synchronized fun deliver(c:Context,id:String){
+        val events=read(c)
+        val v=events.find{it.id==id} ?: return
+        val trigger=v.reminderMillis() ?: return
+        if(v.delivered)return
+        val now=System.currentTimeMillis()
+        if(trigger>now){schedule(c,v);return}
+        // Ignore obsolete reminders, but tolerate a short OS scheduling delay.
+        if(now>v.eventMillis()+3600000L)return
+        channel(c)
+        if(!notificationsAllowed(c))return
+        val open=Intent(c,MainActivity::class.java).apply{
+            flags=Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            data=Uri.parse("sitecalendar://open/"+v.id)
+            putExtra("calendar_day",v.date.toString())
+        }
+        val click=PendingIntent.getActivity(c,0,open,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val detail=v.date.toString()+" · "+v.time.toString()+(if(v.notes.isBlank())"" else "\n"+v.notes)
+        val n=Notification.Builder(c,CHANNEL).setSmallIcon(android.R.drawable.ic_menu_my_calendar)
+            .setContentTitle(v.title).setContentText(detail).setStyle(Notification.BigTextStyle().bigText(detail))
+            .setVisibility(Notification.VISIBILITY_PRIVATE).setContentIntent(click).setAutoCancel(true).build()
+        c.getSystemService(NotificationManager::class.java).notify(v.id,0,n)
+        write(c,events.map{if(it.id==id)it.copy(delivered=true) else it})
+    }
+    fun receive(c:Context,intent:Intent){
+        when(intent.action){
+            ACTION->intent.data?.lastPathSegment?.let{deliver(c,it)}
+            Intent.ACTION_BOOT_COMPLETED,Intent.ACTION_MY_PACKAGE_REPLACED,Intent.ACTION_TIME_CHANGED,Intent.ACTION_TIMEZONE_CHANGED->reschedule(c)
+        }
+    }
+}
+
+class CalendarReminderReceiver:BroadcastReceiver(){
+    override fun onReceive(context:Context,intent:Intent){
+        runCatching{SiteCalendar.receive(context,intent)}
+    }
+}
