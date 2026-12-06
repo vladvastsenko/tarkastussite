@@ -27,20 +27,26 @@ internal class SafWorkspace(private val resolver:ContentResolver,private val tre
                 rows.add(Child(c.getString(0),c.getString(1),c.getString(2)))
             }
         }
-        require(rows.map{it.name}.distinct().size==rows.size){"Ambiguous provider names"}
         return rows
     }
-    override fun names(folder:String)=children(folder).map{it.name}
+    // Drive can contain unrelated duplicate names; only documents addressed by
+    // this operation must be unique. Never pick an arbitrary duplicate.
+    private fun child(folder:String,name:String):Child?{
+        val matches=children(folder).filter{it.name==name}
+        require(matches.size<=1){"Ambiguous provider name"}
+        return matches.singleOrNull()
+    }
+    override fun names(folder:String)=children(folder).map{it.name}.distinct()
     override fun directory(parent:String,name:String):String {
-        val old=children(parent).singleOrNull{it.name==name}
+        val old=child(parent,name)
         if(old!=null){require(old.mime==Document.MIME_TYPE_DIR);return old.id}
         val made=requireNotNull(DocumentsContract.createDocument(resolver,uri(parent),Document.MIME_TYPE_DIR,name))
         val id=DocumentsContract.getDocumentId(made)
-        require(children(parent).singleOrNull{it.name==name}?.id==id)
+        require(child(parent,name)?.id==id)
         return id
     }
     override fun read(folder:String,name:String,limit:Int):ByteArray {
-        val child=children(folder).single{it.name==name};require(child.mime!=Document.MIME_TYPE_DIR)
+        val child=requireNotNull(child(folder,name));require(child.mime!=Document.MIME_TYPE_DIR)
         return requireNotNull(resolver.openInputStream(uri(child.id))).use{bounded(it,limit)}
     }
     override fun create(folder:String,name:String,mime:String,bytes:ByteArray) {
@@ -48,14 +54,14 @@ internal class SafWorkspace(private val resolver:ContentResolver,private val tre
         val made=requireNotNull(DocumentsContract.createDocument(resolver,uri(folder),mime,name))
         val id=DocumentsContract.getDocumentId(made)
         // Do not write to a provider-renamed file or an existing document.
-        require(children(folder).singleOrNull{it.name==name}?.id==id)
+        require(child(folder,name)?.id==id)
         requireNotNull(resolver.openOutputStream(made,"w")).use{it.write(bytes)}
         require(read(folder,name,bytes.size).contentEquals(bytes))
     }
     // Stream large private backup archives instead of allocating them on the heap.
     fun readFile(folder:String,name:String,target:java.io.File,limit:Long):Long {
         require(limit>0)
-        val child=children(folder).single{it.name==name};require(child.mime!=Document.MIME_TYPE_DIR)
+        val child=requireNotNull(child(folder,name));require(child.mime!=Document.MIME_TYPE_DIR)
         try {
             var total=0L
             requireNotNull(resolver.openInputStream(uri(child.id))).use{input->
@@ -76,7 +82,7 @@ internal class SafWorkspace(private val resolver:ContentResolver,private val tre
         require(source.isFile && source.length()>0 && name !in names(folder))
         val made=requireNotNull(DocumentsContract.createDocument(resolver,uri(folder),mime,name))
         val id=DocumentsContract.getDocumentId(made)
-        require(children(folder).singleOrNull{it.name==name}?.id==id)
+        require(child(folder,name)?.id==id)
         requireNotNull(resolver.openOutputStream(made,"w")).use{out->source.inputStream().use{it.copyTo(out,65536)}}
     }
     companion object {

@@ -12,6 +12,9 @@ Native Android construction site management, part of Tarkastus Suite. Local-firs
 
 These features are under test, not a production release. Physical-device Drive interoperability, conflict merge and full-resolution originals remain outstanding. Logical backup restore supports schema 17–19 into an empty current database; new local and personal Drive backups are password-encrypted. The default local-only build contains no Auth SDK or network permissions. Firebase-enabled builds include optional account, Play Billing and AdMob/UMP client code. Real checkout is disabled unless explicitly enabled with -PsiteFirebase=true -PsitePremiumCheckout=true.
 
+**Shared Google Drive folder (Premium):** In Settings → Tarkastus Workspace, pick the same writable folder on each device. An existing TEP workspace ID is read directly from the selected folder; it does not have to be typed on each device. If a folder already contains other files, Site keeps its own workspace in `TarkastusSite_Workspace` instead of writing to other apps’ sync folders. Existing Site links from older versions must be selected again once to bind the permission to the current account. Use Publish project on one device and Browse committed packages on the other; use Sync PDFs for documents published by Site into the selected project workspace. This is manual exchange, not a merge of entire app databases. If Google Drive does not expose a writable folder in Android’s picker, manual TEP package export/import and opening PDF files in Android are still available. Keep encrypted personal backups in a completely separate private folder.
+
+
 ## Development
 JDK 17, Android SDK 36, Gradle 8.11.1.
 

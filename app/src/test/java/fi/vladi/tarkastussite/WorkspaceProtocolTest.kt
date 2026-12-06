@@ -43,4 +43,50 @@ class WorkspaceProtocolTest {
         assertTrue(runCatching{WorkspaceProtocol.check(t,id,true)}.isFailure)
         assertEquals(listOf("existing.txt"),t.names(t.root))
     }
+    @Test fun secondDeviceJoinsTheSameWorkspaceFromTheFolderAlone(){
+        val t=Memory()
+        assertEquals(WorkspaceProtocol.Connection(id,false),WorkspaceProtocol.connect(t,id){true})
+        val published=WorkspaceProtocol.publish(t,id,packageBytes())
+        val second=WorkspaceProtocol.connect(t,UUID.randomUUID().toString()){true}
+        assertEquals(WorkspaceProtocol.Connection(id,false),second)
+        assertEquals(listOf(published),WorkspaceProtocol.list(WorkspaceProtocol.transport(t,second.scoped),second.id))
+    }
+    @Test fun rejectsSwitchThatWouldRelinkExistingLocalRevisions(){
+        val t=Memory()
+        WorkspaceProtocol.connect(t,id){true}
+        val snapshot=t.files.toMap()
+        val localId=UUID.randomUUID().toString()
+        assertTrue(runCatching{WorkspaceProtocol.connect(t,localId){it==localId}}.isFailure)
+        assertEquals(snapshot,t.files)
+    }
+    @Test fun ordinaryFolderKeepsOtherAppsFilesOutsideDedicatedSiteFolder(){
+        val t=Memory()
+        t.directory(t.root,"TarkastusCloud_Sync")
+        t.directory(t.root,"TarkastusPro_Sync")
+        t.create(t.root,"unrelated.pdf","application/pdf",byteArrayOf(1))
+        val first=WorkspaceProtocol.connect(t,id){true}
+        val transport=WorkspaceProtocol.transport(t,first.scoped)
+        val published=WorkspaceProtocol.publish(transport,id,packageBytes())
+        assertEquals(setOf("TarkastusCloud_Sync","TarkastusPro_Sync","unrelated.pdf","TarkastusSite_Workspace"),t.names(t.root).toSet())
+        val second=WorkspaceProtocol.connect(t,null){true}
+        assertEquals(WorkspaceProtocol.Connection(id,true),second)
+        assertEquals(listOf(published),WorkspaceProtocol.list(WorkspaceProtocol.transport(t,second.scoped),second.id))
+    }
+    @Test fun privateOrForeignMarkedFoldersNeverBecomeShared(){
+        val t=Memory()
+        t.create(t.root,"site-private-backups.json","application/json",byteArrayOf(1))
+        assertTrue(runCatching{WorkspaceProtocol.connect(t,id){true}}.isFailure)
+        assertEquals(listOf("site-private-backups.json"),t.names(t.root))
+        val foreign=Memory()
+        foreign.create(foreign.root,"workspace.json","application/json","{}".toByteArray())
+        assertTrue(runCatching{WorkspaceProtocol.connect(foreign,id){true}}.isFailure)
+        assertEquals(listOf("workspace.json"),foreign.names(foreign.root))
+    }
+    @Test fun folderOverlapMatchesProviderPathsNotSiblings(){
+        assertTrue(WorkspaceAccess.idsOverlap("primary:","primary:Documents/Private"))
+        assertTrue(WorkspaceAccess.idsOverlap("primary:Documents","primary:Documents/Private"))
+        assertTrue(WorkspaceAccess.idsOverlap("primary:Documents/Private","primary:Documents"))
+        assertFalse(WorkspaceAccess.idsOverlap("primary:Documents","primary:DocumentsOld/Private"))
+        assertFalse(WorkspaceAccess.idsOverlap("primary:Documents/Private","primary:Documents/Shared"))
+    }
 }

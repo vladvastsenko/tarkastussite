@@ -37,6 +37,11 @@ internal data class CalendarEvent(
     fun eventMillis(zone:ZoneId=ZoneId.systemDefault())=LocalDateTime.of(date,time).atZone(zone).toInstant().toEpochMilli()
     fun reminderMillis(zone:ZoneId=ZoneId.systemDefault()):Long? =
         reminderMinutes?.let{eventMillis(zone)-it*60000L}
+
+    // A due reminder can recover from a permission grant, restart or short delivery delay.
+    // Use the same cutoff for scheduling and receiving so re-opening the app cannot lose it.
+    fun eligibleReminderMillis(now:Long,zone:ZoneId=ZoneId.systemDefault()):Long? =
+        reminderMillis(zone)?.takeIf{!delivered && now<=eventMillis(zone)+3600000L}
 }
 
 internal object SiteCalendar {
@@ -100,7 +105,8 @@ internal object SiteCalendar {
         val v=event.copy(delivered=old?.delivered==true && old.date==event.date && old.time==event.time && old.reminderMinutes==event.reminderMinutes)
         write(c,events.filterNot{it.id==v.id}+v)
         cancel(c,v.id)
-        schedule(c,v)
+        if(old!=null && !v.delivered)c.getSystemService(NotificationManager::class.java).cancel(v.id,0)
+        scheduleOrDeliver(c,v)
     }
     @Synchronized fun delete(c:Context,id:String){
         write(c,read(c).filterNot{it.id==id})
@@ -124,7 +130,7 @@ internal object SiteCalendar {
         for(v in old.filter{it.linkKey!=null && byId[it.id]!=it}){
             cancel(c,v.id)
             c.getSystemService(NotificationManager::class.java).cancel(v.id,0)
-            byId[v.id]?.let{schedule(c,it)}
+            byId[v.id]?.let{scheduleOrDeliver(c,it)}
         }
     }
     private fun alarmIntent(c:Context,id:String)=Intent(c,CalendarReminderReceiver::class.java).apply{
@@ -136,18 +142,34 @@ internal object SiteCalendar {
             c.getSystemService(AlarmManager::class.java).cancel(it);it.cancel()
         }
     }
-    private fun schedule(c:Context,event:CalendarEvent){
-        val trigger=event.reminderMillis() ?: return
+    fun exactAlarmsAllowed(c:Context):Boolean =
+        Build.VERSION.SDK_INT<31 || c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
+
+    private fun scheduleOrDeliver(c:Context,event:CalendarEvent){
         val now=System.currentTimeMillis()
-        if(event.delivered || event.eventMillis()<now)return
+        val at=event.eligibleReminderMillis(now) ?: return
+        if(!notificationsAllowed(c))return // Permission grant/app resume rebuilds pending alarms.
+        if(at<=now){
+            deliver(c,event.id)
+            return
+        }
+        schedule(c,event.id,at)
+    }
+    private fun schedule(c:Context,id:String,at:Long){
         val alarm=c.getSystemService(AlarmManager::class.java)
-        val pi=requireNotNull(pending(c,event.id,PendingIntent.FLAG_UPDATE_CURRENT))
-        val at=maxOf(trigger,now+1000L)
-        // No special exact-alarm permission is needed. Android may defer delivery.
+        val pi=requireNotNull(pending(c,id,PendingIntent.FLAG_UPDATE_CURRENT))
+        if(exactAlarmsAllowed(c)){
+            try{
+                alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pi)
+                return
+            }catch(_:SecurityException){
+                // If special access changes concurrently, keep an approximate reminder.
+            }
+        }
         alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pi)
     }
     @Synchronized fun reschedule(c:Context){
-        for(event in read(c)){cancel(c,event.id);schedule(c,event)}
+        for(event in read(c)){cancel(c,event.id);scheduleOrDeliver(c,event)}
     }
     fun channel(c:Context){
         val manager=c.getSystemService(NotificationManager::class.java)
@@ -161,14 +183,11 @@ internal object SiteCalendar {
     @Synchronized fun deliver(c:Context,id:String){
         val events=read(c)
         val v=events.find{it.id==id} ?: return
-        val trigger=v.reminderMillis() ?: return
-        if(v.delivered)return
         val now=System.currentTimeMillis()
-        if(trigger>now){schedule(c,v);return}
-        // Ignore obsolete reminders, but tolerate a short OS scheduling delay.
-        if(now>v.eventMillis()+3600000L)return
+        val trigger=v.eligibleReminderMillis(now) ?: return
         channel(c)
         if(!notificationsAllowed(c))return
+        if(trigger>now){schedule(c,v.id,trigger);return}
         val open=Intent(c,MainActivity::class.java).apply{
             flags=Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             data=Uri.parse("sitecalendar://open/"+v.id)
@@ -187,6 +206,10 @@ internal object SiteCalendar {
             ACTION->intent.data?.lastPathSegment?.let{id->
                 if(read(c).any{it.id==id && it.linkKey!=null})reconcile(c)
                 deliver(c,id)
+            }
+            AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED->if(exactAlarmsAllowed(c)){
+                runCatching{reconcile(c)}
+                reschedule(c)
             }
             Intent.ACTION_BOOT_COMPLETED,Intent.ACTION_MY_PACKAGE_REPLACED,Intent.ACTION_TIME_CHANGED,Intent.ACTION_TIMEZONE_CHANGED->{
                 runCatching{reconcile(c)}

@@ -8,6 +8,45 @@ import java.time.Instant
 /** Manual publication over a non-transactional document provider. */
 internal object WorkspaceProtocol {
     private const val MARKER="workspace.json"
+    private const val PRIVATE_MARKER="site-private-backups.json"
+    private const val SITE_FOLDER="TarkastusSite_Workspace"
+    data class Connection(val id:String,val scoped:Boolean)
+    private fun scopeAt(t:WorkspaceTransport,rootId:String):WorkspaceTransport=object:WorkspaceTransport by t{
+        override val root=rootId
+    }
+    /** Keep existing direct workspaces intact. In a nonempty ordinary folder, isolate Site files. */
+    fun transport(t:WorkspaceTransport,scoped:Boolean):WorkspaceTransport {
+        if(!scoped)return t
+        require(SITE_FOLDER in t.names(t.root))
+        return scopeAt(t,t.directory(t.root,SITE_FOLDER))
+    }
+    fun connect(t:WorkspaceTransport,preferredId:String?,accepts:(String)->Boolean):Connection {
+        val names=t.names(t.root)
+        require(PRIVATE_MARKER !in names)
+        val inSubfolder=MARKER !in names && names.isNotEmpty()
+        if(inSubfolder && SITE_FOLDER !in names){
+            // Before touching an ordinary folder, ensure the proposed ID fits local data.
+            val id=preferredId ?: java.util.UUID.randomUUID().toString()
+            require(SiteTep.validId(id) && accepts(id))
+            val exchange=scopeAt(t,t.directory(t.root,SITE_FOLDER))
+            check(exchange,id,true)
+            return Connection(id,true)
+        }
+        val exchange=transport(t,inSubfolder)
+        val children=exchange.names(exchange.root)
+        require(PRIVATE_MARKER !in children)
+        val id=if(MARKER in children) readMarker(exchange) else
+            preferredId ?: java.util.UUID.randomUUID().toString()
+        require(SiteTep.validId(id) && accepts(id))
+        check(exchange,id,true)
+        return Connection(id,inSubfolder)
+    }
+    private fun readMarker(t:WorkspaceTransport):String{
+        val value=parse(t.read(t.root,MARKER,META_LIMIT))
+        require(value.str("protocol")=="TEP" && value.str("formatVersion")=="1.0")
+        Instant.parse(value.str("createdAt"))
+        return value.str("workspaceId").also{require(SiteTep.validId(it))}
+    }
     private const val META_LIMIT=16384
     const val PACKAGE_LIMIT=16*1024*1024
     data class Folders(val packages:String,val commits:String)
@@ -25,9 +64,7 @@ internal object WorkspaceProtocol {
             require(initialize && names.isEmpty()){"Choose an empty workspace folder"}
             t.create(t.root,MARKER,"application/json",marker(id))
         }
-        val m=parse(t.read(t.root,MARKER,META_LIMIT))
-        require(m.str("protocol")=="TEP" && m.str("formatVersion")=="1.0" && m.str("workspaceId")==id)
-        Instant.parse(m.str("createdAt"))
+        require(readMarker(t)==id)
         val exchange=t.directory(t.root,"_TEP")
         return Folders(t.directory(exchange,"Packages"),t.directory(exchange,"Commits"))
     }
