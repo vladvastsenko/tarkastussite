@@ -36,6 +36,7 @@ class MainActivity : Activity() {
     private var calendarDay=LocalDate.now()
     private var calendarStart=java.time.YearMonth.from(calendarDay)
     private var calendarNotificationsAllowed:Boolean?=null
+    private var calendarExactAlarmsAllowed:Boolean?=null
     private var homeProjectId:String?=null
     private var estimateProjectId:String?=null
     private var welcomeVisible = false
@@ -296,8 +297,10 @@ class MainActivity : Activity() {
         runCatching{
             SiteCalendar.channel(this)
             val allowed=SiteCalendar.notificationsAllowed(this)
-            if(calendarNotificationsAllowed!=allowed){
+            val exact=SiteCalendar.exactAlarmsAllowed(this)
+            if(calendarNotificationsAllowed!=allowed || calendarExactAlarmsAllowed!=exact){
                 calendarNotificationsAllowed=allowed
+                calendarExactAlarmsAllowed=exact
                 SiteCalendar.reschedule(this)
                 if(::root.isInitialized && screen==SiteNavigation.HOME && !welcomeVisible)render()
             }
@@ -322,6 +325,20 @@ class MainActivity : Activity() {
         }else{
             try{startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,packageName))}
             catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+        }
+    }
+    private fun addCalendarReminderSettings(parent:LinearLayout){
+        if(!SiteCalendar.notificationsAllowed(this)){
+            parent.addView(label(t(350),14f))
+            parent.addView(button(t(351)){calendarNotificationSettings(false)})
+        }else if(!SiteCalendar.exactAlarmsAllowed(this) && android.os.Build.VERSION.SDK_INT>=31){
+            val wording=CalendarReminderLabels.forLanguage(language)
+            parent.addView(label(wording.delay,14f))
+            parent.addView(button(wording.enable){
+                val settings=Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                    android.net.Uri.fromParts("package",packageName,null))
+                runCatching{startActivity(settings)}.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+            })
         }
     }
     override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray){
@@ -578,9 +595,11 @@ class MainActivity : Activity() {
         }
         body.addView(panel,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
         panel.addView(label(t(345),20f).apply{setTypeface(null,Typeface.BOLD)})
-        val events=runCatching{SiteCalendar.read(this).filter{it.linkKey==null}}.getOrElse{
+        val savedEvents=runCatching{SiteCalendar.read(this)}.getOrElse{
             panel.addView(label(t(18)));return
         }
+        if(savedEvents.any{it.eligibleReminderMillis(System.currentTimeMillis())!=null})addCalendarReminderSettings(panel)
+        val events=savedEvents.filter{it.linkKey==null}
         val linked=CalendarLinks.collect(tasks,purchases,purchaseDeliveries,safetyRounds,safetyFindings,
             handovers,handoverDefects,warranties,warrantyEvents)
         val locale=java.util.Locale.forLanguageTag(language)
@@ -682,7 +701,7 @@ class MainActivity : Activity() {
         }
         clock.isEnabled=enabled.isChecked;lead.isEnabled=enabled.isChecked
         enabled.setOnCheckedChangeListener{_,checked->clock.isEnabled=checked;lead.isEnabled=checked}
-        if(!SiteCalendar.notificationsAllowed(this))f.addView(button(t(351)){calendarNotificationSettings(false)})
+        addCalendarReminderSettings(f)
         val dlg=AlertDialog.Builder(this).setTitle(t(348)).setView(ScrollView(this).apply{addView(f)})
             .setNegativeButton(t(14),null).setNeutralButton(t(SiteNavigation.groups.flatMap{it.modules}.first{it.id==v.kind.module}.label)){_,_->openCalendarLink(v)}
             .setPositiveButton(t(13),null).create()
@@ -758,10 +777,7 @@ class MainActivity : Activity() {
             enabled.isChecked=true;minutes.setText(value.toString())
         },LinearLayout.LayoutParams(0,-2,1f))
         f.addView(presets)
-        if(!SiteCalendar.notificationsAllowed(this)){
-            f.addView(label(t(350),14f))
-            f.addView(button(t(351)){calendarNotificationSettings(false)})
-        }
+        addCalendarReminderSettings(f)
         enabled.setOnCheckedChangeListener{_,checked->minutes.isEnabled=checked}
         val builder=AlertDialog.Builder(this).setTitle(t(if(old==null)346 else 347))
             .setView(ScrollView(this).apply{addView(f)}).setNegativeButton(t(14),null).setPositiveButton(t(13),null)
@@ -2895,15 +2911,15 @@ class MainActivity : Activity() {
         body.addView(label(t(241),14f))
         body.addView(button(t(237)){workspaceDialog()})
         body.addView(button(t(244)){showTepHistory()})
-        val folder=prefs.getString("tep_tree",null)
+        val folder=workspaceFolder()
         body.addView(label(t(245)+": "+t(if(folder==null)246 else 247)))
+        if(folder==null && prefs.getString("tep_tree",null)!=null)body.addView(label(t(18),14f))
         val sharedAllowed=sharedWorkspaceAllowed()
         if(!sharedAllowed){
             body.addView(label(t(365),14f))
             if(account.enabled)body.addView(button(t(353)){accountPageOpen=true;render();refreshPremium()})
         }
         if(sharedAllowed)body.addView(button(t(248)){
-            if(workspace==null){workspaceDialog();return@button}
             try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply{
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
             },108)}catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
@@ -2915,8 +2931,8 @@ class MainActivity : Activity() {
                 body.addView(button(t(254)){chooseWorkspaceDocumentProject()})
                 body.addView(button(t(374)){choosePdfSyncProject()})
             }
-            body.addView(button(t(251)){disconnectWorkspace()})
         }
+        if(prefs.getString("tep_tree",null)!=null)body.addView(button(t(251)){disconnectWorkspace()})
         body.addView(label(t(252),14f))
         body.addView(button(t(258)){chooseLocalDocumentProject()})
         body.addView(button(t(259)){showWorkspaceLog()})
@@ -3095,9 +3111,17 @@ class MainActivity : Activity() {
         d.show()
     }
     private fun sharedWorkspaceAllowed():Boolean = account.enabled && account.premium()
-    private fun workspaceTransport(uri:Uri):SafWorkspace {
-        check(sharedWorkspaceAllowed()){"Premium required"}
-        return SafWorkspace(contentResolver,uri)
+    private fun workspaceFolder():String? {
+        val uid=account.status().uid ?: return null
+        return prefs.getString("tep_tree",null)?.takeIf{
+            uid==prefs.getString("tep_tree_uid",null) &&
+                !WorkspaceAccess.overlap(it,prefs.getString("private_backup_tree",null)) &&
+                WorkspaceAccess.persisted(contentResolver,Uri.parse(it))
+        }
+    }
+    private fun workspaceTransport(uri:Uri):WorkspaceTransport {
+        check(sharedWorkspaceAllowed() && workspaceFolder()==uri.toString())
+        return WorkspaceProtocol.transport(SafWorkspace(contentResolver,uri),prefs.getBoolean("tep_tree_scoped",false))
     }
     private fun refreshPremium(){
         if(!account.enabled || !account.checkoutEnabled)return
@@ -3227,7 +3251,9 @@ class MainActivity : Activity() {
     }
     private fun privateBackupFolder():String? =
         prefs.getString("private_backup_tree",null)?.takeIf{
-            account.enabled && account.status().uid==prefs.getString("private_backup_uid",null)
+            account.enabled && account.status().uid?.let{uid->uid==prefs.getString("private_backup_uid",null)}==true &&
+                !WorkspaceAccess.overlap(it,prefs.getString("tep_tree",null)) &&
+                WorkspaceAccess.persisted(contentResolver,Uri.parse(it))
         }
     private fun privateBackupSettings(){
         body.addView(label(t(370),20f))
@@ -3235,6 +3261,7 @@ class MainActivity : Activity() {
         if(!sharedWorkspaceAllowed()){body.addView(label(t(365),14f));return}
         val folder=privateBackupFolder()
         body.addView(label(t(245)+": "+t(if(folder==null)246 else 247)))
+        if(folder==null && prefs.getString("private_backup_tree",null)!=null)body.addView(label(t(18),14f))
         body.addView(button(t(248)){
             try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply{
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
@@ -3259,13 +3286,13 @@ class MainActivity : Activity() {
         val grant=Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         val previous=prefs.getString("private_backup_tree",null)
         val shared=prefs.getString("tep_tree",null)
-        if((flags and grant)!=grant || shared==uri.toString()){invalid();return}
+        if((flags and grant)!=grant || WorkspaceAccess.overlap(shared,uri.toString())){invalid();return}
         busy=true
         worker.execute{
             val result=runCatching{
                 contentResolver.takePersistableUriPermission(uri,grant)
                 try{
-                    check(sharedWorkspaceAllowed() && account.status().uid==uid)
+                    check(sharedWorkspaceAllowed() && account.status().uid==uid && WorkspaceAccess.persisted(contentResolver,uri))
                     PrivateDriveBackup.check(SafWorkspace(contentResolver,uri),true)
                     check(prefs.edit().putString("private_backup_tree",uri.toString()).putString("private_backup_uid",uid).commit())
                 }catch(e:Throwable){
@@ -3426,7 +3453,7 @@ class MainActivity : Activity() {
         }
         val old=prefs.getString("tep_tree",null)
         val edit=prefs.edit().putString("ui_language",restored.ui).putString("document_language",restored.document).putString("default_currency",restored.currency).putBoolean("skip_welcome",true).putBoolean("onboarding_complete",true)
-            .remove("tep_tree").remove("tep_device")
+            .remove("tep_tree").remove("tep_tree_uid").remove("tep_tree_scoped").remove("tep_device")
         if(restored.workspace==null)edit.remove("tep_workspace") else edit.putString("tep_workspace",restored.workspace)
         val settingsSaved=runCatching{
             restored.profile?.let{BackupProfile.apply(prefs,edit,it)}
@@ -3526,7 +3553,7 @@ class MainActivity : Activity() {
     private fun confirmWorkspacePdf(project:String,kind:String,title:String,uri:Uri) {
         if(!sharedWorkspaceAllowed()){Toast.makeText(this,t(365),Toast.LENGTH_LONG).show();return}
         val workspace=prefs.getString("tep_workspace",null) ?: return
-        val folder=prefs.getString("tep_tree",null) ?: return
+        val folder=workspaceFolder() ?: return
         AlertDialog.Builder(this).setTitle(t(if(kind=="plan")255 else 256)).setMessage(title+"\n"+t(231))
             .setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
                 busy=true;worker.execute{
@@ -3558,7 +3585,7 @@ class MainActivity : Activity() {
     private fun syncSharedPdfs(project:String){
         if(!sharedWorkspaceAllowed() || busy)return
         val workspace=prefs.getString("tep_workspace",null) ?: return
-        val folder=prefs.getString("tep_tree",null) ?: return
+        val folder=workspaceFolder() ?: return
         busy=true
         worker.execute{
             var downloaded=0;var existing=0;var failed=0
@@ -3567,7 +3594,7 @@ class MainActivity : Activity() {
                 val refs=WorkspaceDocuments.list(transport,workspace,project)
                 require(refs.size<=2000)
                 for(ref in refs){
-                    check(sharedWorkspaceAllowed() && prefs.getString("tep_tree",null)==folder)
+                    check(sharedWorkspaceAllowed() && workspaceFolder()==folder)
                     val doc=ref.value
                     val one=runCatching{
                         val old=dao.workspaceDocument(doc.id)
@@ -3584,19 +3611,25 @@ class MainActivity : Activity() {
                     }
                     if(one.isFailure)failed++
                 }
+                refs.size
             }
             logWorkspace("pdf_import",result.isSuccess && failed==0)
             runOnUiThread{
                 busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
-                val summary=t(243)+": "+downloaded+"\n"+t(258)+": "+existing+"\n"+t(261)+": "+failed
-                AlertDialog.Builder(this).setTitle(t(374)).setMessage(summary+(if(result.isFailure)"\n"+t(242) else "")).setPositiveButton(t(13),null).show()
+                val counts=t(243)+": "+downloaded+"\n"+t(258)+": "+existing+"\n"+t(261)+": "+failed
+                val summary=when{
+                    result.isFailure -> t(18)
+                    result.getOrNull()==0 -> t(15)
+                    else -> counts
+                }
+                AlertDialog.Builder(this).setTitle(t(374)).setMessage(summary).setPositiveButton(t(13),null).show()
                 render()
             }
         }
     }
     private fun browseWorkspaceDocuments(project:String) {
         val workspace=prefs.getString("tep_workspace",null) ?: return
-        val folder=prefs.getString("tep_tree",null) ?: return
+        val folder=workspaceFolder() ?: return
         busy=true;worker.execute{
             val result=runCatching{WorkspaceDocuments.list(workspaceTransport(Uri.parse(folder)),workspace,project)}
             runOnUiThread{
@@ -3671,24 +3704,40 @@ class MainActivity : Activity() {
         }
     }
     private fun connectWorkspace(uri:Uri,flags:Int) {
-        if(!sharedWorkspaceAllowed()){Toast.makeText(this,t(365),Toast.LENGTH_LONG).show();return}
-        val id=prefs.getString("tep_workspace",null) ?: return
-        val grant=Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        if(!sharedWorkspaceAllowed() || busy){Toast.makeText(this,t(365),Toast.LENGTH_LONG).show();return}
+        val uid=account.status().uid ?: return
+        val grant=WorkspaceAccess.GRANT
         val previous=prefs.getString("tep_tree",null)
-        if(uri.toString()==prefs.getString("private_backup_tree",null)){invalid();return}
-        if((flags and grant)!=grant){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return}
+        val privateTree=prefs.getString("private_backup_tree",null)
+        if((flags and grant)!=grant || WorkspaceAccess.overlap(uri.toString(),privateTree)){
+            Toast.makeText(this,t(18)+"\n"+t(252),Toast.LENGTH_LONG).show();return
+        }
         busy=true
         worker.execute{
             val result=runCatching{
                 contentResolver.takePersistableUriPermission(uri,grant)
-                try{WorkspaceProtocol.check(workspaceTransport(uri),id,true)}
-                catch(e:Exception){if(previous!=uri.toString())runCatching{contentResolver.releasePersistableUriPermission(uri,grant)};throw e}
-                check(prefs.edit().putString("tep_tree",uri.toString()).commit())
-                if(previous!=null && previous!=uri.toString())runCatching{contentResolver.releasePersistableUriPermission(Uri.parse(previous),grant)}
+                try{
+                    check(sharedWorkspaceAllowed() && account.status().uid==uid && WorkspaceAccess.persisted(contentResolver,uri))
+                    val localIds=(dao.tepRoots().map{it.workspaceId}+dao.documentWorkspaces()).toSet()
+                    val connection=WorkspaceProtocol.connect(SafWorkspace(contentResolver,uri),
+                        localIds.singleOrNull() ?: prefs.getString("tep_workspace",null)){id->
+                        check(sharedWorkspaceAllowed() && account.status().uid==uid)
+                        localIds.all{it==id}
+                    }
+                    check(sharedWorkspaceAllowed() && account.status().uid==uid)
+                    check(prefs.edit().putString("tep_tree",uri.toString()).putString("tep_tree_uid",uid)
+                        .putBoolean("tep_tree_scoped",connection.scoped)
+                        .putString("tep_workspace",connection.id).commit())
+                }catch(e:Exception){
+                    if(previous!=uri.toString())runCatching{contentResolver.releasePersistableUriPermission(uri,grant)}
+                    throw e
+                }
+                if(previous!=null && previous!=uri.toString() && previous!=privateTree)
+                    runCatching{contentResolver.releasePersistableUriPermission(Uri.parse(previous),grant)}
             }
             runOnUiThread{
                 busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
-                if(result.isFailure)Toast.makeText(this,t(242),Toast.LENGTH_LONG).show()
+                if(result.isFailure)Toast.makeText(this,t(18)+"\n"+t(252),Toast.LENGTH_LONG).show()
                 render()
             }
         }
@@ -3696,15 +3745,15 @@ class MainActivity : Activity() {
     private fun disconnectWorkspace() {
         AlertDialog.Builder(this).setTitle(t(251)).setMessage(t(252)).setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
             val old=prefs.getString("tep_tree",null)
-            prefs.edit().remove("tep_tree").apply()
-            if(old!=null)runCatching{contentResolver.releasePersistableUriPermission(Uri.parse(old),Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)}
+            prefs.edit().remove("tep_tree").remove("tep_tree_uid").remove("tep_tree_scoped").apply()
+            if(old!=null && old!=prefs.getString("private_backup_tree",null))runCatching{contentResolver.releasePersistableUriPermission(Uri.parse(old),Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)}
             render()
         }.show()
     }
     private fun publishWorkspaceProject() {
         if(!sharedWorkspaceAllowed()){Toast.makeText(this,t(365),Toast.LENGTH_LONG).show();return}
         val id=prefs.getString("tep_workspace",null) ?: return
-        val folder=prefs.getString("tep_tree",null) ?: return
+        val folder=workspaceFolder() ?: return
         if(projects.isEmpty()){Toast.makeText(this,t(16),Toast.LENGTH_LONG).show();return}
         AlertDialog.Builder(this).setTitle(t(249)).setItems(projects.map{it.name+" · "+it.street}.toTypedArray()){_,i->
             val project=projects[i]
@@ -3733,7 +3782,7 @@ class MainActivity : Activity() {
     private fun browseWorkspace() {
         if(!sharedWorkspaceAllowed()){Toast.makeText(this,t(365),Toast.LENGTH_LONG).show();return}
         val id=prefs.getString("tep_workspace",null) ?: return
-        val folder=prefs.getString("tep_tree",null) ?: return
+        val folder=workspaceFolder() ?: return
         busy=true;worker.execute{
             val result=runCatching{WorkspaceProtocol.list(workspaceTransport(Uri.parse(folder)),id)}
             runOnUiThread{
@@ -3783,7 +3832,8 @@ class MainActivity : Activity() {
                 val result=runCatching{
                     require(dao.tepRoots().all{it.workspaceId==id} && dao.documentWorkspaces().all{it==id})
                     val folder=prefs.getString("tep_tree",null)
-                    if(folder!=null && sharedWorkspaceAllowed())WorkspaceProtocol.check(workspaceTransport(Uri.parse(folder)),id)
+                    val activeFolder=workspaceFolder()
+                    if(activeFolder!=null && sharedWorkspaceAllowed())WorkspaceProtocol.check(workspaceTransport(Uri.parse(activeFolder)),id)
                     else if(folder!=null)require(prefs.getString("tep_workspace",null)==id)
                 }
                 runOnUiThread{

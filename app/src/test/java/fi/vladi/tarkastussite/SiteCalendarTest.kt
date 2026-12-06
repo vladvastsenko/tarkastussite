@@ -19,6 +19,15 @@ class SiteCalendarTest {
             assertEquals(v.eventMillis(zone)-minutes*60000L,v.reminderMillis(zone)!!)
         }
     }
+    @Test fun pendingRemindersCanCatchUpWithoutRevivingObsoleteEvents(){
+        val v=event.copy(reminderMinutes=0)
+        val due=v.eventMillis(zone)
+        assertEquals(due,v.eligibleReminderMillis(due-1000,zone))
+        assertEquals(due,v.eligibleReminderMillis(due+30000,zone))
+        assertNull(v.eligibleReminderMillis(due+3600001,zone))
+        assertNull(v.copy(delivered=true).eligibleReminderMillis(due,zone))
+        assertNull(v.copy(reminderMinutes=null).eligibleReminderMillis(due,zone))
+    }
     @Test fun validatesLimits(){
         assertTrue(event.valid())
         assertFalse(event.copy(title=" ").valid())
@@ -45,6 +54,7 @@ class SiteCalendarTest {
     }
     @Test fun calendarLabelsAreComplete(){
         assertTrue(Labels.complete())
+        assertTrue(CalendarReminderLabels.complete())
         for(language in Labels.names.keys)for(key in 345..352)assertTrue(Labels.text(language,key).isNotBlank())
     }
 }
