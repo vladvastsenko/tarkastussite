@@ -52,6 +52,33 @@ internal class SafWorkspace(private val resolver:ContentResolver,private val tre
         requireNotNull(resolver.openOutputStream(made,"w")).use{it.write(bytes)}
         require(read(folder,name,bytes.size).contentEquals(bytes))
     }
+    // Stream large private backup archives instead of allocating them on the heap.
+    fun readFile(folder:String,name:String,target:java.io.File,limit:Long):Long {
+        require(limit>0)
+        val child=children(folder).single{it.name==name};require(child.mime!=Document.MIME_TYPE_DIR)
+        try {
+            var total=0L
+            requireNotNull(resolver.openInputStream(uri(child.id))).use{input->
+                target.outputStream().use{output->
+                    val buffer=ByteArray(65536)
+                    while(true){
+                        val n=input.read(buffer);if(n<0)break
+                        total+=n;require(total<=limit)
+                        output.write(buffer,0,n)
+                    }
+                    output.fd.sync()
+                }
+            }
+            return total
+        }catch(e:Throwable){target.delete();throw e}
+    }
+    fun createFile(folder:String,name:String,mime:String,source:java.io.File){
+        require(source.isFile && source.length()>0 && name !in names(folder))
+        val made=requireNotNull(DocumentsContract.createDocument(resolver,uri(folder),mime,name))
+        val id=DocumentsContract.getDocumentId(made)
+        require(children(folder).singleOrNull{it.name==name}?.id==id)
+        requireNotNull(resolver.openOutputStream(made,"w")).use{out->source.inputStream().use{it.copyTo(out,65536)}}
+    }
     companion object {
         fun bounded(input:InputStream,limit:Int):ByteArray {
             val out=java.io.ByteArrayOutputStream()
