@@ -14,7 +14,11 @@ internal interface WorkspaceTransport {
     fun create(folder:String,name:String,mime:String,bytes:ByteArray)
     val root:String
 }
-internal class SafWorkspace(private val resolver:ContentResolver,private val tree:Uri):WorkspaceTransport {
+internal interface PrivateBackupTransport:WorkspaceTransport {
+    fun readFile(folder:String,name:String,target:java.io.File,limit:Long):Long
+    fun createFile(folder:String,name:String,mime:String,source:java.io.File)
+}
+internal class SafWorkspace(private val resolver:ContentResolver,private val tree:Uri):PrivateBackupTransport {
     private data class Child(val id:String,val name:String,val mime:String)
     override val root=DocumentsContract.getTreeDocumentId(tree)
     private fun uri(id:String)=DocumentsContract.buildDocumentUriUsingTree(tree,id)
@@ -59,7 +63,7 @@ internal class SafWorkspace(private val resolver:ContentResolver,private val tre
         require(read(folder,name,bytes.size).contentEquals(bytes))
     }
     // Stream large private backup archives instead of allocating them on the heap.
-    fun readFile(folder:String,name:String,target:java.io.File,limit:Long):Long {
+    override fun readFile(folder:String,name:String,target:java.io.File,limit:Long):Long {
         require(limit>0)
         val child=requireNotNull(child(folder,name));require(child.mime!=Document.MIME_TYPE_DIR)
         try {
@@ -78,7 +82,7 @@ internal class SafWorkspace(private val resolver:ContentResolver,private val tre
             return total
         }catch(e:Throwable){target.delete();throw e}
     }
-    fun createFile(folder:String,name:String,mime:String,source:java.io.File){
+    override fun createFile(folder:String,name:String,mime:String,source:java.io.File){
         require(source.isFile && source.length()>0 && name !in names(folder))
         val made=requireNotNull(DocumentsContract.createDocument(resolver,uri(folder),mime,name))
         val id=DocumentsContract.getDocumentId(made)

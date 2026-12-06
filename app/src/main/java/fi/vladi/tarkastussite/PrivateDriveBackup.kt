@@ -3,6 +3,7 @@ package fi.vladi.tarkastussite
 import java.io.File
 import java.time.Instant
 import java.util.UUID
+import java.util.zip.ZipFile
 import kotlinx.serialization.json.*
 
 /** Personal backup storage. Never put full Site databases into the shared TEP workspace. */
@@ -52,19 +53,23 @@ internal object PrivateDriveBackup {
                 runCatching{decode(t.read(dir,n,META_LIMIT),id)}.getOrNull()?.takeIf{it.filename in names}
             }.sortedWith(compareByDescending<Ref>{Instant.parse(it.createdAt)}.thenByDescending{it.id})
     }
-    fun publish(t:SafWorkspace,source:File,cache:File,allowed:()->Boolean):Ref{
-        check(allowed());require(source.length() in 1..LIMIT && BackupEncryption.isEncrypted(source))
-        val dir=check(t);val id=UUID.randomUUID().toString()
-        val ref=Ref(id,Instant.now().toString(),source.length(),digest(source),true)
+    fun publish(t:PrivateBackupTransport,source:File,cache:File,allowed:()->Boolean):Ref{
         check(allowed())
-        t.createFile(dir,ref.filename,"application/octet-stream",source)
-        val verify=File.createTempFile("site-verify-",".tsbackup",cache)
+        require(source.length() in 1..LIMIT && !BackupEncryption.isEncrypted(source))
+        ZipFile(source).use { zip ->
+            require(zip.getEntry("data.bin")?.isDirectory == false && zip.getEntry("manifest.json")?.isDirectory == false)
+        }
+        val dir=check(t);val id=UUID.randomUUID().toString()
+        val ref=Ref(id,Instant.now().toString(),source.length(),digest(source))
+        check(allowed())
+        t.createFile(dir,ref.filename,"application/zip",source)
+        val verify=File.createTempFile("site-verify-",".zip",cache)
         try{
             check(allowed())
             require(t.readFile(dir,ref.filename,verify,ref.bytes)==ref.bytes && digest(verify)==ref.sha256)
             check(allowed())
             val raw=buildJsonObject{
-                put("format","TarkastusSiteBackupCommit");put("version",2);put("id",id)
+                put("format","TarkastusSiteBackupCommit");put("version",1);put("id",id)
                 put("createdAt",ref.createdAt);put("path",ref.filename);put("bytes",ref.bytes);put("sha256",ref.sha256)
             }.toString().toByteArray(Charsets.UTF_8)
             t.create(dir,id+".json","application/json",raw)
@@ -72,7 +77,7 @@ internal object PrivateDriveBackup {
             return ref
         }finally{verify.delete()}
     }
-    fun fetch(t:SafWorkspace,ref:Ref,target:File,allowed:()->Boolean){
+    fun fetch(t:PrivateBackupTransport,ref:Ref,target:File,allowed:()->Boolean){
         check(allowed());val dir=check(t)
         require(decode(t.read(dir,ref.id+".json",META_LIMIT),ref.id)==ref)
         try{
