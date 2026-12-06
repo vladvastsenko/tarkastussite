@@ -11,7 +11,9 @@ internal object PrivateDriveBackup {
     private const val MARKER="site-private-backups.json"
     private const val META_LIMIT=4096
     private val idPattern=Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
-    data class Ref(val id:String,val createdAt:String,val bytes:Long,val sha256:String)
+    data class Ref(val id:String,val createdAt:String,val bytes:Long,val sha256:String,val encrypted:Boolean=false){
+        val filename:String get()=id+if(encrypted)".tsbackup" else ".zip"
+    }
     private fun json(raw:ByteArray)=fi.vladi.tarkastussite.tep.StrictJson.objectOf(raw)
     private fun JsonObject.string(key:String)=getValue(key).jsonPrimitive.let{require(it.isString);it.content}
     private fun digest(file:File)=file.inputStream().use{DiaryPhotoCodec.digest(it)}
@@ -31,13 +33,15 @@ internal object PrivateDriveBackup {
     private fun decode(raw:ByteArray,id:String):Ref{
         require(idPattern.matches(id))
         val data=json(raw)
-        require(data.string("format")=="TarkastusSiteBackupCommit" && data.getValue("version").jsonPrimitive.int==1)
-        require(data.string("id")==id && data.string("path")==id+".zip")
+        val version=data.getValue("version").jsonPrimitive.int
+        require(data.string("format")=="TarkastusSiteBackupCommit" && version in 1..2)
+        val encrypted=version==2
+        require(data.string("id")==id && data.string("path")==id+(if(encrypted)".tsbackup" else ".zip"))
         val created=data.string("createdAt");Instant.parse(created)
         val n=data.getValue("bytes").jsonPrimitive.long
         val hash=data.string("sha256")
         require(n in 1..LIMIT && hash.matches(Regex("[0-9a-f]{64}")))
-        return Ref(id,created,n,hash)
+        return Ref(id,created,n,hash,encrypted)
     }
     fun list(t:WorkspaceTransport):List<Ref>{
         val dir=check(t)
@@ -45,22 +49,23 @@ internal object PrivateDriveBackup {
         return names.filter{it.endsWith(".json") && idPattern.matches(it.removeSuffix(".json"))}
             .mapNotNull{n->
                 val id=n.removeSuffix(".json")
-                if(id+".zip" !in names)null else runCatching{decode(t.read(dir,n,META_LIMIT),id)}.getOrNull()
+                runCatching{decode(t.read(dir,n,META_LIMIT),id)}.getOrNull()?.takeIf{it.filename in names}
             }.sortedWith(compareByDescending<Ref>{Instant.parse(it.createdAt)}.thenByDescending{it.id})
     }
     fun publish(t:SafWorkspace,source:File,cache:File,allowed:()->Boolean):Ref{
-        check(allowed());require(source.length() in 1..LIMIT)
+        check(allowed());require(source.length() in 1..LIMIT && BackupEncryption.isEncrypted(source))
         val dir=check(t);val id=UUID.randomUUID().toString()
-        val ref=Ref(id,Instant.now().toString(),source.length(),digest(source))
-        t.createFile(dir,id+".zip","application/zip",source)
-        val verify=File.createTempFile("site-verify-",".zip",cache)
+        val ref=Ref(id,Instant.now().toString(),source.length(),digest(source),true)
+        check(allowed())
+        t.createFile(dir,ref.filename,"application/octet-stream",source)
+        val verify=File.createTempFile("site-verify-",".tsbackup",cache)
         try{
             check(allowed())
-            require(t.readFile(dir,id+".zip",verify,ref.bytes)==ref.bytes && digest(verify)==ref.sha256)
+            require(t.readFile(dir,ref.filename,verify,ref.bytes)==ref.bytes && digest(verify)==ref.sha256)
             check(allowed())
             val raw=buildJsonObject{
-                put("format","TarkastusSiteBackupCommit");put("version",1);put("id",id)
-                put("createdAt",ref.createdAt);put("path",id+".zip");put("bytes",ref.bytes);put("sha256",ref.sha256)
+                put("format","TarkastusSiteBackupCommit");put("version",2);put("id",id)
+                put("createdAt",ref.createdAt);put("path",ref.filename);put("bytes",ref.bytes);put("sha256",ref.sha256)
             }.toString().toByteArray(Charsets.UTF_8)
             t.create(dir,id+".json","application/json",raw)
             require(decode(t.read(dir,id+".json",META_LIMIT),id)==ref)
@@ -71,7 +76,7 @@ internal object PrivateDriveBackup {
         check(allowed());val dir=check(t)
         require(decode(t.read(dir,ref.id+".json",META_LIMIT),ref.id)==ref)
         try{
-            require(t.readFile(dir,ref.id+".zip",target,ref.bytes)==ref.bytes && digest(target)==ref.sha256)
+            require(t.readFile(dir,ref.filename,target,ref.bytes)==ref.bytes && digest(target)==ref.sha256 && BackupEncryption.isEncrypted(target)==ref.encrypted)
             check(allowed())
         }catch(e:Throwable){target.delete();throw e}
     }

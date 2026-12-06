@@ -45,3 +45,8 @@ First instrumentation attempt 47518040953 failed at KVM setup on both APIs befor
 - New local backup exports require a confirmed password of at least 12 characters and use .tsbackup (application/octet-stream). Passwords are not stored in preferences or saved instance state. Legacy ZIP restore is detected by content and remains available.
 - Wrong password/corrupt encrypted data must fail before Room restore; check cancellation of both password and document dialogs, retry via reselecting file, and no plaintext export. Android tests cover non-ASCII passwords and multi-record encryption on API 26 and 36. Check all 25 actual Site locales.
 - Plaintext staging is app-private and removed after normal completion/failure. Crash cleanup and encrypted personal Drive integration remain outstanding; existing private Drive backups still use unencrypted ZIP.
+
+## Encrypted personal Drive backup
+- New private SAF uploads require the same confirmed password as local backups. Version 2 descriptors refer to .tsbackup ciphertext; version 1 ZIP descriptors remain readable. Only verified encrypted content is newly published; the project workspace remains unchanged.
+- Verify both descriptor versions, missing payload, version/path mismatch, digest mismatch, wrong password, cancellation and revoked entitlement. New backups must never upload plaintext, including on failure. Existing unencrypted remote ZIPs are not automatically deleted or converted.
+- Exercise actual Google Drive SAF folder access on two devices with Premium; emulator tests alone cannot prove provider support. Restore still requires an empty matching-schema database. Crash cleanup and previous-schema restore are outstanding.

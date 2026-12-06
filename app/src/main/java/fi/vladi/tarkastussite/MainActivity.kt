@@ -2888,26 +2888,36 @@ class MainActivity : Activity() {
         }
     }
     private fun uploadPrivateBackup(folder:String){
-        if(!sharedWorkspaceAllowed() || folder!=privateBackupFolder())return
-        AlertDialog.Builder(this).setTitle(t(372)).setMessage(t(371))
-            .setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
-                val settings=SiteBackup.Settings(language,defaultDocumentLanguage(),prefs.getBoolean("onboarding_complete",false),prefs.getString("tep_workspace",null),defaultCurrency())
-                val file=File(cacheDir,"private-"+java.util.UUID.randomUUID()+".zip")
-                busy=true
-                worker.execute{
-                    val allowed={sharedWorkspaceAllowed() && folder==privateBackupFolder()}
-                    val result=runCatching{
+        if(!sharedWorkspaceAllowed() || folder!=privateBackupFolder() || busy)return
+        backupPassword(true){password->
+            if(!sharedWorkspaceAllowed() || folder!=privateBackupFolder() || busy){
+                password.fill(' ');return@backupPassword
+            }
+            val settings=SiteBackup.Settings(language,defaultDocumentLanguage(),prefs.getBoolean("onboarding_complete",false),prefs.getString("tep_workspace",null),defaultCurrency())
+            busy=true
+            worker.execute{
+                val allowed={sharedWorkspaceAllowed() && folder==privateBackupFolder()}
+                val result=runCatching{
+                    check(allowed())
+                    val stage=kotlin.io.path.createTempDirectory(cacheDir.toPath(),"site-drive-backup-").toFile()
+                    try{
+                        val zip=File(stage,"data.zip")
+                        val encrypted=File(stage,"data.tsbackup")
+                        SiteBackup.write(zip,SiteDatabase.get(this),filesDir,settings.copy(calendar=SiteCalendar.snapshot(this),profile=BackupProfile.snapshot(prefs)))
                         check(allowed())
-                        SiteBackup.write(file,SiteDatabase.get(this),filesDir,settings.copy(calendar=SiteCalendar.snapshot(this),profile=BackupProfile.snapshot(prefs)))
-                        PrivateDriveBackup.publish(SafWorkspace(contentResolver,Uri.parse(folder)),file,cacheDir,allowed)
-                    }
-                    file.delete()
-                    runOnUiThread{
-                        busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
-                        Toast.makeText(this,t(if(result.isSuccess)253 else 242),Toast.LENGTH_LONG).show();render()
-                    }
+                        BackupEncryption.encrypt(zip,encrypted,password)
+                        check(zip.delete())
+                        check(allowed())
+                        PrivateDriveBackup.publish(SafWorkspace(contentResolver,Uri.parse(folder)),encrypted,cacheDir,allowed)
+                    }finally{stage.deleteRecursively()}
                 }
-            }.show()
+                password.fill(' ')
+                runOnUiThread{
+                    busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
+                    Toast.makeText(this,t(if(result.isSuccess)253 else 242),Toast.LENGTH_LONG).show();render()
+                }
+            }
+        }
     }
     private fun browsePrivateBackups(folder:String){
         if(!sharedWorkspaceAllowed() || folder!=privateBackupFolder())return
@@ -2922,27 +2932,39 @@ class MainActivity : Activity() {
                 result.onSuccess{rows->
                     if(rows.isEmpty()){Toast.makeText(this,t(15),Toast.LENGTH_LONG).show();return@onSuccess}
                     AlertDialog.Builder(this).setTitle(t(373)).setItems(rows.map{ref->
-                        Instant.parse(ref.createdAt).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))+" · "+String.format(java.util.Locale.forLanguageTag(language),"%.1f MB",ref.bytes/1048576.0)
+                        Instant.parse(ref.createdAt).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))+" · "+String.format(java.util.Locale.forLanguageTag(language),"%.1f MB",ref.bytes/1048576.0)+" · "+(if(ref.encrypted)".tsbackup" else ".zip")
                     }.toTypedArray()){_,index->
                         AlertDialog.Builder(this).setTitle(t(373)).setMessage(t(266))
-                            .setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->restorePrivateBackup(folder,rows[index])}.show()
+                            .setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
+                                val ref=rows[index]
+                                if(ref.encrypted)backupPassword(false){password->restorePrivateBackup(folder,ref,password)}
+                                else restorePrivateBackup(folder,ref,null)
+                            }.show()
                     }.setNegativeButton(t(14),null).show()
                 }.onFailure{Toast.makeText(this,t(242),Toast.LENGTH_LONG).show()}
             }
         }
     }
-    private fun restorePrivateBackup(folder:String,ref:PrivateDriveBackup.Ref){
-        if(!sharedWorkspaceAllowed() || folder!=privateBackupFolder() || busy)return
+    private fun restorePrivateBackup(folder:String,ref:PrivateDriveBackup.Ref,password:CharArray?){
+        if(!sharedWorkspaceAllowed() || folder!=privateBackupFolder() || busy || ref.encrypted!=(password!=null)){
+            password?.fill(' ');return
+        }
         busy=true
         worker.execute{
-            val file=File(cacheDir,"private-restore-"+java.util.UUID.randomUUID()+".zip")
             val result=runCatching{
                 val allowed={sharedWorkspaceAllowed() && folder==privateBackupFolder()}
-                PrivateDriveBackup.fetch(SafWorkspace(contentResolver,Uri.parse(folder)),ref,file,allowed)
                 check(allowed())
-                file.inputStream().use{restoreSiteBackupData(it)}
+                val stage=kotlin.io.path.createTempDirectory(cacheDir.toPath(),"site-drive-restore-").toFile()
+                try{
+                    val file=File(stage,ref.filename)
+                    PrivateDriveBackup.fetch(SafWorkspace(contentResolver,Uri.parse(folder)),ref,file,allowed)
+                    check(allowed())
+                    val zip=if(password!=null)File(stage,"data.zip").also{BackupEncryption.decrypt(file,it,password)} else file
+                    check(allowed())
+                    zip.inputStream().use{restoreSiteBackupData(it)}
+                }finally{stage.deleteRecursively()}
             }
-            file.delete()
+            password?.fill(' ')
             runOnUiThread{completeSiteRestore(result)}
         }
     }
