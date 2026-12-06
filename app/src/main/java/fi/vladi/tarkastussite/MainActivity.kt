@@ -3293,6 +3293,7 @@ class MainActivity : Activity() {
                 contentResolver.takePersistableUriPermission(uri,grant)
                 try{
                     check(sharedWorkspaceAllowed() && account.status().uid==uid && WorkspaceAccess.persisted(contentResolver,uri))
+                    check(!WorkspaceAccess.providerOverlap(contentResolver,uri.toString(),shared))
                     PrivateDriveBackup.check(SafWorkspace(contentResolver,uri),true)
                     check(prefs.edit().putString("private_backup_tree",uri.toString()).putString("private_backup_uid",uid).commit())
                 }catch(e:Throwable){
@@ -3321,6 +3322,7 @@ class MainActivity : Activity() {
                 val allowed={sharedWorkspaceAllowed() && folder==privateBackupFolder()}
                 val result=runCatching{
                     check(allowed())
+                    check(!WorkspaceAccess.providerOverlap(contentResolver,folder,prefs.getString("tep_tree",null)))
                     val stage=kotlin.io.path.createTempDirectory(cacheDir.toPath(),"site-drive-backup-").toFile()
                     try{
                         val zip=File(stage,"data.zip")
@@ -3718,6 +3720,7 @@ class MainActivity : Activity() {
                 contentResolver.takePersistableUriPermission(uri,grant)
                 try{
                     check(sharedWorkspaceAllowed() && account.status().uid==uid && WorkspaceAccess.persisted(contentResolver,uri))
+                    check(!WorkspaceAccess.providerOverlap(contentResolver,uri.toString(),privateTree))
                     val localIds=(dao.tepRoots().map{it.workspaceId}+dao.documentWorkspaces()).toSet()
                     val connection=WorkspaceProtocol.connect(SafWorkspace(contentResolver,uri),
                         localIds.singleOrNull() ?: prefs.getString("tep_workspace",null)){id->

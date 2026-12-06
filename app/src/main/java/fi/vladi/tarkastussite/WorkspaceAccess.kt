@@ -3,6 +3,7 @@ package fi.vladi.tarkastussite
 import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.DocumentsContract
 
 internal object WorkspaceAccess {
@@ -21,6 +22,22 @@ internal object WorkspaceAccess {
             if(a.authority!=b.authority)false
             else idsOverlap(DocumentsContract.getTreeDocumentId(a),DocumentsContract.getTreeDocumentId(b))
         }.getOrDefault(false)
+    }
+
+    /** Call off the main thread, after the caller has acquired both SAF grants.
+     * API 26–28 or providers without descendant queries can only be checked by their IDs.
+     * Private backup setup must still insist on a separate folder and an exclusive marker.
+     */
+    fun providerOverlap(resolver:ContentResolver,left:String?,right:String?):Boolean {
+        if(overlap(left,right))return true
+        if(left==null || right==null || Build.VERSION.SDK_INT<29)return false
+        val a=Uri.parse(left)
+        val b=Uri.parse(right)
+        if(a.authority==null || a.authority!=b.authority)return false
+        val aDoc=runCatching{DocumentsContract.buildDocumentUriUsingTree(a,DocumentsContract.getTreeDocumentId(a))}.getOrNull() ?: return false
+        val bDoc=runCatching{DocumentsContract.buildDocumentUriUsingTree(b,DocumentsContract.getTreeDocumentId(b))}.getOrNull() ?: return false
+        return runCatching{DocumentsContract.isChildDocument(resolver,aDoc,bDoc)}.getOrDefault(false) ||
+            runCatching{DocumentsContract.isChildDocument(resolver,bDoc,aDoc)}.getOrDefault(false)
     }
 
     // Some providers use opaque IDs; exact equality still protects aliases.
