@@ -1,0 +1,127 @@
+name: Site Drive 0.1.5 signed ARM64 test APK
+on:
+  push:
+    branches: [test/site-drive-0.1.5]
+    paths: ['.github/workflows/site-drive-signed-test.yml']
+permissions:
+  contents: read
+concurrency:
+  group: site-signed-test-apk
+  cancel-in-progress: false
+jobs:
+  signed:
+    if: github.ref == 'refs/heads/test/site-drive-0.1.5' && github.event_name == 'push' && contains(github.event.head_commit.message, '[site-drive-signed-test]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+          cache-read-only: true
+      - name: Validate inputs and signing configuration
+        shell: bash
+        env:
+          SITE_VERSION_NAME: '0.1.5'
+          SITE_VERSION_CODE: '6'
+          SITE_KEYSTORE_B64: ${{ secrets.SITE_KEYSTORE_B64 }}
+          SITE_KEYSTORE_PASSWORD: ${{ secrets.SITE_KEYSTORE_PASSWORD }}
+          SITE_KEY_ALIAS: ${{ secrets.SITE_KEY_ALIAS }}
+          SITE_KEY_PASSWORD: ${{ secrets.SITE_KEY_PASSWORD }}
+          SITE_CERT_SHA256: ${{ vars.SITE_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          [[ "$SITE_VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9]+)*$ ]]
+          [[ "$SITE_VERSION_CODE" =~ ^[1-9][0-9]{0,9}$ ]]
+          (( 10#$SITE_VERSION_CODE <= 2100000000 ))
+          for name in SITE_KEYSTORE_B64 SITE_KEYSTORE_PASSWORD SITE_KEY_ALIAS SITE_KEY_PASSWORD SITE_CERT_SHA256; do
+            if [[ -z "${!name}" ]]; then echo "::error::Missing $name. Configure a persistent Site signing key first."; exit 1; fi
+          done
+          [[ "${SITE_CERT_SHA256,,}" == "c18fbd797eed3427acdcd2579c0be13177da929d3736ed73470043c53835b33d" ]]
+      - name: SDK 36
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          if [[ -f "$sdk/platforms/android-36/android.jar" && -d "$sdk/build-tools/35.0.0" ]]; then exit 0; fi
+          manager="$(find "$sdk/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
+          test -n "$manager"
+          "$manager" --sdk_root="$sdk" "platforms;android-36" "build-tools;35.0.0"
+      - name: Prepare Site Firebase config
+        env:
+          SITE_GOOGLE_SERVICES_JSON: ${{ secrets.SITE_GOOGLE_SERVICES_JSON }}
+        run: python3 scripts/prepare-site-firebase.py
+      - name: Tests and unsigned ARM64 build
+        env:
+          SITE_VERSION_NAME: '0.1.5'
+          SITE_VERSION_CODE: '6'
+          SITE_DEVELOPER: 'true'
+        run: |
+          set -euo pipefail
+          task=assembleRelease
+          if [[ "$SITE_DEVELOPER" == true ]]; then task=assembleDeveloper; fi
+          args=(--no-daemon --max-workers=1 --stacktrace -PsiteFirebase=true -PsiteArm64=true -PsitePremiumCheckout=false -PsiteVersionName="$SITE_VERSION_NAME" -PsiteVersionCode="$SITE_VERSION_CODE")
+          # Room exports schemas to a shared directory; do not run variant KAPT tasks concurrently.
+          gradle "${args[@]}" :tep-core:test :app:testDebugUnitTest
+          if [[ "$SITE_DEVELOPER" == true ]]; then gradle "${args[@]}" :app:testDeveloperUnitTest; fi
+          gradle "${args[@]}" ":app:$task"
+      - name: Align, sign and verify
+        shell: bash
+        env:
+          SITE_VERSION_NAME: '0.1.5'
+          SITE_VERSION_CODE: '6'
+          SITE_KEYSTORE_B64: ${{ secrets.SITE_KEYSTORE_B64 }}
+          SITE_KEYSTORE_PASSWORD: ${{ secrets.SITE_KEYSTORE_PASSWORD }}
+          SITE_KEY_ALIAS: ${{ secrets.SITE_KEY_ALIAS }}
+          SITE_KEY_PASSWORD: ${{ secrets.SITE_KEY_PASSWORD }}
+          SITE_CERT_SHA256: ${{ vars.SITE_CERT_SHA256 }}
+          SITE_DEVELOPER: 'true'
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$(mktemp "$RUNNER_TEMP/site-key.XXXXXXXX")"
+          aligned="$(mktemp "$RUNNER_TEMP/site-aligned.XXXXXXXX")"
+          trap 'rm -f "$key" "$aligned"' EXIT
+          printf '%s' "$SITE_KEYSTORE_B64" | base64 --decode > "$key"
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          variant=release
+          if [[ "$SITE_DEVELOPER" == true ]]; then variant=developer; fi
+          input="app/build/outputs/apk/$variant/app-$variant-unsigned.apk"
+          test -s "$input"
+          mkdir -p dist
+          apk="dist/TarkastusSite-${SITE_VERSION_NAME}-${SITE_VERSION_CODE}-$variant-arm64.apk"
+          printf '%s\n' "$variant" > dist/build-variant.txt
+          "$bt/zipalign" -f -P 16 4 "$input" "$aligned"
+          "$bt/apksigner" sign --ks "$key" --ks-key-alias "$SITE_KEY_ALIAS" --ks-pass env:SITE_KEYSTORE_PASSWORD --key-pass env:SITE_KEY_PASSWORD --out "$apk" "$aligned"
+          "$bt/apksigner" verify --verbose --print-certs "$apk" > dist/signature.txt
+          actual="$(awk -F ': ' '/Signer #1 certificate SHA-256 digest:/ {print tolower($2)}' dist/signature.txt)"
+          [[ "$actual" == "${SITE_CERT_SHA256,,}" ]]
+          "$bt/zipalign" -c -P 16 4 "$apk"
+          "$bt/aapt" dump badging "$apk" > dist/badging.txt
+          grep -F "package: name='fi.vladi.tarkastussite' versionCode='$SITE_VERSION_CODE' versionName='$SITE_VERSION_NAME'" dist/badging.txt
+          grep -F "sdkVersion:'26'" dist/badging.txt
+          grep -F "targetSdkVersion:'36'" dist/badging.txt
+          python3 - "$apk" <<'PY'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              abis = {n.split('/')[1] for n in z.namelist() if n.startswith('lib/') and n.endswith('.so')}
+          assert abis == {'arm64-v8a'}, abis
+          print("Verified native ABIs:", sorted(abis))
+          PY
+          (cd dist && sha256sum ./*.apk > SHA256SUMS.txt)
+          printf '%s\n' "$GITHUB_SHA" > dist/commit.txt
+      - name: Upload signed test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: TarkastusSite-0.1.5-6-ARM64-developer-true
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Remove Firebase config
+        if: always()
+        run: rm -f app/google-services.json
