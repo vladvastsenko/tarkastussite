@@ -62,7 +62,8 @@ internal object BackupProfile {
         val current=prefs.all
         for((key,value) in incoming){
             val old=current[key] ?: continue
-            require(if(value.isString)old==value.content else old==value.boolean){"Profile setting conflict"}
+            val primitive=value.jsonPrimitive
+            require(if(primitive.isString)old==primitive.content else old==primitive.boolean){"Profile setting conflict"}
         }
     }
     fun apply(prefs:SharedPreferences,editor:SharedPreferences.Editor,raw:String){
