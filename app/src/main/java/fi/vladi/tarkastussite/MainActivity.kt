@@ -3287,7 +3287,7 @@ class MainActivity : Activity() {
         body.addView(label(t(if(folder==null)246 else 247)))
         if(folder==null && prefs.getString("private_backup_tree",null)!=null)body.addView(label(t(18),14f))
         val drive=DriveWorkspaceLabels.get(language)
-        body.addView(button(if(folder==null)drive.chooseFolder else drive.changeFolder)){
+        body.addView(button(if(folder==null)drive.chooseFolder else drive.changeFolder){
             try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply{
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
             },111)}catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
