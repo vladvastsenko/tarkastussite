@@ -1,6 +1,8 @@
 package fi.vladi.tarkastussite
 
 import android.app.Activity
+import android.content.Context
+import android.os.SystemClock
 import androidx.credentials.*
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -9,25 +11,72 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.functions.FirebaseFunctions
+import com.android.billingclient.api.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.tasks.await
+import java.security.MessageDigest
+import java.security.SecureRandom
 
-/** Optional identity only; no construction records, billing, Drive or analytics. */
+/** Real checkout is disabled until Site's own Play product and verification backend are configured. */
 internal class SiteAccount(private val activity:Activity) {
     val enabled=true
+    val checkoutEnabled=BuildConfig.SITE_CHECKOUT
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     private var running=false
+    private var billing:SiteBilling?=null
+    private var details:ProductDetails?=null
+    private var offer:ProductDetails.SubscriptionOfferDetails?=null
+    private var purchase:Purchase?=null
+    private var permit:String?=null
+    private var verifiedUid:String?=null
+    private var expiresAt=0L
+    private var elapsedDeadline=0L
+    private var refreshing=false
+    private var closed=false
+    var price:String?=null
+        private set
+    var pending=false
+        private set
+    private var freeKnown=false
+    val registrationReady:Boolean get()=checkoutEnabled && purchase!=null && permit!=null && !status().signedIn
+    val purchaseReady:Boolean get()=checkoutEnabled && details!=null && offer!=null && !pending && !registrationReady
+    private val storage=activity.getSharedPreferences("site_registration_private",Context.MODE_PRIVATE)
+    private fun hex(bytes:ByteArray)=bytes.joinToString(""){"%02x".format(it.toInt() and 255)}
+    private fun hash(value:String)=hex(MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8)))
+    private val session by lazy {
+        storage.getString("session",null)?.takeIf{it.matches(Regex("[a-f0-9]{64}"))}
+            ?:hex(ByteArray(32).also{SecureRandom().nextBytes(it)}).also{check(storage.edit().putString("session",it).commit())}
+    }
     private fun auth():FirebaseAuth {
         val app=FirebaseApp.getApps(activity.applicationContext).firstOrNull{it.name=="[DEFAULT]"}
             ?:requireNotNull(FirebaseApp.initializeApp(activity.applicationContext))
         require(app.options.projectId=="tarkastus-site")
         return FirebaseAuth.getInstance(app)
     }
+    private suspend fun call(name:String,values:Map<String,String>):Map<*,*> {
+        require(checkoutEnabled)
+        auth()
+        return FirebaseFunctions.getInstance("europe-west1").getHttpsCallable(name).call(values).await().data as Map<*,*>
+    }
     fun status():AccountStatus=runCatching {
         val user=auth().currentUser
         AccountStatus(true,user!=null,user?.email,user?.uid,user?.isEmailVerified==true,
             user?.providerData?.any{it.providerId=="google.com"}==true)
     }.getOrElse{AccountStatus(false)}
+    fun premium():Boolean {
+        val s=status()
+        if(DeveloperPremium.premium(BuildConfig.SITE_DEVELOPER_TEST,s))return true
+        return checkoutEnabled && s.signedIn && s.verified && s.uid!=null && s.uid==verifiedUid &&
+            System.currentTimeMillis()<expiresAt && SystemClock.elapsedRealtime()<elapsedDeadline
+    }
+    fun adsAllowed():Boolean {
+        val s=status()
+        if(DeveloperPremium.eligible(BuildConfig.SITE_DEVELOPER_TEST,s))return !premium()
+        if(!checkoutEnabled)return BuildConfig.SITE_DEVELOPER_TEST && !s.signedIn
+        return freeKnown && !premium() && !registrationReady && !pending
+    }
+    private fun clearLease(){verifiedUid=null;expiresAt=0;elapsedDeadline=0;freeKnown=false}
     private fun run(done:(AccountResult)->Unit,action:suspend ()->Unit){
         if(running){done(AccountResult.FAILED);return}
         running=true
@@ -38,35 +87,133 @@ internal class SiteAccount(private val activity:Activity) {
                 catch(e:FirebaseAuthRecentLoginRequiredException){AccountResult.RECENT_LOGIN_REQUIRED}
                 catch(e:Exception){AccountResult.FAILED}
                 finally{running=false}
-            if(!activity.isFinishing && !activity.isDestroyed)done(result)
+            if(!closed && !activity.isFinishing && !activity.isDestroyed)done(result)
         }
     }
-    fun signIn(done:(AccountResult)->Unit)=run(done){
-        val auth=auth()
-        require(auth.currentUser==null)
+    private suspend fun googleCredential():GoogleIdTokenCredential {
         val client=activity.getString(R.string.default_web_client_id)
         require(client.endsWith(".apps.googleusercontent.com"))
         val option=GetSignInWithGoogleOption.Builder(client).build()
         val request=GetCredentialRequest.Builder().addCredentialOption(option).build()
         val credential=CredentialManager.create(activity).getCredential(activity,request).credential
-        require(credential is CustomCredential &&
-            credential.type==GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL)
-        val token=GoogleIdTokenCredential.createFrom(credential.data).idToken
-        auth.signInWithCredential(GoogleAuthProvider.getCredential(token,null)).await()
-        DeveloperPremium.reset()
+        require(credential is CustomCredential && credential.type==GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL)
+        return GoogleIdTokenCredential.createFrom(credential.data)
+    }
+    fun signIn(done:(AccountResult)->Unit)=run(done){
+        val auth=auth();require(auth.currentUser==null)
+        val credential=googleCredential()
+        if(BuildConfig.SITE_DEVELOPER_TEST){
+            // Preserve the existing tester-only Premium mode, without creating other test accounts.
+            require(DeveloperPremium.eligible(true,AccountStatus(true,true,credential.id,"test",true,true)))
+            auth.signInWithCredential(GoogleAuthProvider.getCredential(credential.idToken,null)).await()
+            if(!DeveloperPremium.eligible(true,status())){auth.signOut();error("Tester required")}
+        }else{
+            val result=call("signInExistingGoogle",mapOf("idToken" to credential.idToken))
+            val token=result["customToken"] as? String ?: error("Premium registration required")
+            auth.signInWithCustomToken(token).await()
+        }
+        DeveloperPremium.reset();clearLease()
+    }
+    fun signInEmail(email:String,password:String,done:(AccountResult)->Unit)=run(done){
+        require(email.isNotBlank() && password.length>=6)
+        auth().signInWithEmailAndPassword(email,password).await()
+        DeveloperPremium.reset();clearLease()
+    }
+    fun resetPassword(email:String,done:(AccountResult)->Unit)=run(done){
+        require(email.isNotBlank())
+        auth().sendPasswordResetEmail(email).await()
+    }
+    fun verifyEmail(done:(AccountResult)->Unit)=run(done){
+        requireNotNull(auth().currentUser).sendEmailVerification().await()
+    }
+    fun refresh(done:()->Unit){
+        if(!checkoutEnabled || closed){done();return}
+        if(refreshing)return
+        refreshing=true
+        freeKnown=false
+        val b=billing ?: SiteBilling(activity){_,_->refresh(done)}.also{billing=it}
+        b.connect{result->
+            if(result.responseCode!=BillingClient.BillingResponseCode.OK){refreshing=false;clearLease();done();return@connect}
+            b.queryOffer{result,d,o->
+                if(result.responseCode==BillingClient.BillingResponseCode.OK){details=d;offer=o;price=o?.pricingPhases?.pricingPhaseList?.lastOrNull()?.formattedPrice}
+            }
+            b.queryPurchases{result,rows->
+                scope.launch{
+                    try{
+                        if(result.responseCode!=BillingClient.BillingResponseCode.OK){clearLease();return@launch}
+                        val user=auth().currentUser
+                        if(user!=null)user.reload().await()
+                        val uid=auth().currentUser?.uid
+                        pending=rows.any{it.purchaseState==Purchase.PurchaseState.PENDING}
+                        val usable=rows.filter{it.purchaseState==Purchase.PurchaseState.PURCHASED && !it.isSuspended}
+                        if(uid==null){
+                            clearLease();permit=null
+                            purchase=usable.firstOrNull{it.accountIdentifiers?.obfuscatedAccountId==hash(session)}
+                            val p=purchase
+                            if(p!=null){
+                                val result=call("preparePremiumRegistration",mapOf("purchaseToken" to p.purchaseToken,"session" to session))
+                                permit=(result["permit"] as? String)?.takeIf{it.matches(Regex("[a-f0-9]{64}"))}
+                            }
+                            freeKnown=rows.isEmpty()
+                        }else{
+                            purchase=null;permit=null;clearLease()
+                            val p=usable.firstOrNull{it.accountIdentifiers?.obfuscatedAccountId==hash(uid)} ?: usable.singleOrNull()
+                            if(p!=null){
+                                val response=call("verifyPremium",mapOf("purchaseToken" to p.purchaseToken))
+                                require(response["uid"]==uid && auth().currentUser?.uid==uid)
+                                val expiry=(response["expiresAt"] as Number).toLong()
+                                val state=response["state"] as String
+                                if(response["eligible"]==true && state in setOf("ACTIVE","CANCELLED","GRACE_PERIOD") && expiry>System.currentTimeMillis()){
+                                    verifiedUid=uid;expiresAt=minOf(expiry,System.currentTimeMillis()+300000L)
+                                    elapsedDeadline=SystemClock.elapsedRealtime()+(expiresAt-System.currentTimeMillis()).coerceAtLeast(0)
+                                }else freeKnown=response["eligible"]==false
+                            }else freeKnown=rows.isEmpty()
+                        }
+                    }catch(e:CancellationException){throw e}
+                    catch(e:Exception){clearLease();permit=null}
+                    finally{refreshing=false;if(!closed && !activity.isDestroyed && !activity.isFinishing)done()}
+                }
+            }
+        }
+    }
+    fun buy(done:(AccountResult)->Unit){
+        if(!purchaseReady || premium()){done(AccountResult.FAILED);return}
+        val b=billing ?: run{done(AccountResult.FAILED);return}
+        val d=details ?: run{done(AccountResult.FAILED);return}
+        val o=offer ?: run{done(AccountResult.FAILED);return}
+        val key=hash(status().uid ?: session)
+        val ok=runCatching{b.launchPurchase(activity,d,o,key).responseCode==BillingClient.BillingResponseCode.OK}.getOrDefault(false)
+        done(if(ok)AccountResult.SUCCESS else AccountResult.FAILED)
+    }
+    fun registerEmail(email:String,password:String,done:(AccountResult)->Unit)=run(done){
+        require(registrationReady && email.isNotBlank() && password.length in 8..128)
+        val p=requireNotNull(purchase);val ticket=requireNotNull(permit)
+        val result=call("completePremiumEmailRegistration",mapOf("purchaseToken" to p.purchaseToken,"session" to session,"permit" to ticket,"email" to email,"password" to password))
+        require(result["created"]==true)
+        auth().signInWithEmailAndPassword(email,password).await()
+        requireNotNull(auth().currentUser).sendEmailVerification().await()
+        purchase=null;permit=null;clearLease()
+    }
+    fun registerGoogle(done:(AccountResult)->Unit)=run(done){
+        require(registrationReady)
+        val p=requireNotNull(purchase);val ticket=requireNotNull(permit)
+        val credential=googleCredential()
+        val result=call("completePremiumGoogleRegistration",mapOf("purchaseToken" to p.purchaseToken,"session" to session,"permit" to ticket,"idToken" to credential.idToken))
+        auth().signInWithCustomToken(result["customToken"] as String).await()
+        purchase=null;permit=null;clearLease()
     }
     private suspend fun clearProvider(){
         try{CredentialManager.create(activity).clearCredentialState(ClearCredentialStateRequest())}
         catch(e:CancellationException){throw e}
-        catch(e:Exception){/* Firebase session is already cleared; next sign-in stays explicit. */}
+        catch(e:Exception){/* Firebase session is already cleared. */}
     }
     fun signOut(done:(AccountResult)->Unit)=run(done){
-        auth().signOut();DeveloperPremium.reset();clearProvider()
+        auth().signOut();DeveloperPremium.reset();clearLease();clearProvider()
     }
     fun delete(done:(AccountResult)->Unit)=run(done){
         val auth=auth()
         requireNotNull(auth.currentUser).delete().await()
-        auth.signOut();DeveloperPremium.reset();clearProvider()
+        auth.signOut();DeveloperPremium.reset();clearLease();clearProvider()
     }
-    fun close(){scope.cancel()}
+    fun close(){closed=true;scope.cancel();billing?.close()}
 }
