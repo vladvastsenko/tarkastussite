@@ -213,7 +213,7 @@ class MainActivity : Activity() {
         selectedEstimateId=state?.getString("selectedEstimateId")
         changeEstimateId=state?.getString("changeEstimateId")
         financeProjectId=state?.getString("financeProjectId")
-        financeCurrency=state?.getString("financeCurrency") ?: "EUR"
+        financeCurrency=EstimateMath.defaultCurrency(state?.getString("financeCurrency") ?: defaultCurrency())
         financeEstimateId=state?.getString("financeEstimateId")
         pendingReceiptId=state?.getString("pendingReceiptId")
         pendingScanProjectId=state?.getString("pendingScanProjectId")
@@ -367,7 +367,7 @@ class MainActivity : Activity() {
             5->{taskProjectId=project;taskStatus=null}
             6->{estimateProjectId=project;selectedEstimateId=null}
             7->{estimateProjectId=project;changeEstimateId=null}
-            8->{financeProjectId=project;financeEstimateId=null}
+            8->{financeProjectId=project;financeEstimateId=null;financeCurrency=defaultCurrency()}
             9->{safetyProjectId=project;selectedSafetyId=null}
             10->{purchaseProjectId=project;selectedPurchaseId=null}
             11->{handoverProjectId=project;selectedHandoverId=null}
@@ -1575,7 +1575,7 @@ class MainActivity : Activity() {
         if(projects.isEmpty()) { Toast.makeText(this,t(16),Toast.LENGTH_LONG).show(); return }
         val f=form(); val p=spinner(f,1,projects.map { it.name+" · "+it.street },projects.indexOfFirst { it.id==(old?.projectId ?: estimateProjectId) })
         val name=field(f,7,old?.title.orEmpty())
-        val currency=spinner(f,106,EstimateMath.currencies,EstimateMath.currencies.indexOf(old?.currency ?: "EUR"))
+        val currency=spinner(f,106,EstimateMath.currencies,EstimateMath.currencies.indexOf(old?.currency ?: defaultCurrency()))
         if(old!=null && (estimateLines.any{it.estimateId==old.id} || changes.any{it.estimateId==old.id})) currency.isEnabled=false
         if(old!=null && changes.any{it.estimateId==old.id}) p.isEnabled=false
         val date=dateField(f,12,old?.date ?: LocalDate.now().toString())
@@ -2124,7 +2124,7 @@ class MainActivity : Activity() {
         val s=spinner(f,191,suppliers.map{it.name},suppliers.indexOfFirst{it.id==old?.supplierId})
         val desc=field(f,7,old?.description.orEmpty());val qty=field(f,94,old?.quantity ?: "1");val unit=field(f,95,old?.unit.orEmpty())
         val cost=field(f,96,old?.unitCost.orEmpty());val vat=field(f,98,old?.vatPercent.orEmpty())
-        val cur=spinner(f,106,EstimateMath.currencies,EstimateMath.currencies.indexOf(old?.currency ?: "EUR"))
+        val cur=spinner(f,106,EstimateMath.currencies,EstimateMath.currencies.indexOf(old?.currency ?: defaultCurrency()))
         val date=dateField(f,12,old?.date ?: LocalDate.now().toString());val expected=dateField(f,202,old?.expectedDate.orEmpty(),optional=true)
         val ref=field(f,203,old?.reference.orEmpty());val notes=field(f,20,old?.notes.orEmpty(),true)
         val state=spinner(f,65,allowed.map{when(it){"planned"->t(66);"ordered"->t(195);else->t(196)}},allowed.indexOf(old?.status ?: "planned"))
@@ -2132,7 +2132,7 @@ class MainActivity : Activity() {
         dialog(192,f) {
             val q=EstimateMath.decimal(qty.text.toString())?.toPlainString();val c=EstimateMath.decimal(cost.text.toString())?.toPlainString();val tax=EstimateMath.decimal(vat.text.toString())?.toPlainString()
             if(q==null || c==null || tax==null) invalid() else {
-                val v=(old ?: PurchaseItem(projectId="",supplierId="",description="",quantity=q,unit="",unitCost=c,vatPercent=tax,currency="EUR",date="",expectedDate=null)).copy(
+                val v=(old ?: PurchaseItem(projectId="",supplierId="",description="",quantity=q,unit="",unitCost=c,vatPercent=tax,currency=defaultCurrency(),date="",expectedDate=null)).copy(
                     projectId=projects[p.selectedItemPosition].id,supplierId=suppliers[s.selectedItemPosition].id,description=desc.text.toString().trim(),quantity=q,unit=unit.text.toString().trim(),
                     unitCost=c,vatPercent=tax,currency=EstimateMath.currencies[cur.selectedItemPosition],date=date.text.toString().trim(),expectedDate=expected.text.toString().trim().ifBlank{null},
                     status=allowed[state.selectedItemPosition],reference=ref.text.toString().trim(),notes=notes.text.toString().trim(),modifiedAt=Instant.now().toString())
@@ -2459,6 +2459,22 @@ class MainActivity : Activity() {
             }
         }
     }
+    private fun defaultCurrency()=EstimateMath.defaultCurrency(prefs.getString("default_currency",null))
+    private fun currencyLabel(code:String):String {
+        val locale=java.util.Locale.forLanguageTag(language)
+        val name=runCatching{java.util.Currency.getInstance(code).getDisplayName(locale)}.getOrDefault(code)
+        return if(name==code)code else "$code · $name"
+    }
+    private fun chooseDefaultCurrency(){
+        val codes=EstimateMath.currencies
+        AlertDialog.Builder(this).setTitle(t(106))
+            .setSingleChoiceItems(codes.map(::currencyLabel).toTypedArray(),codes.indexOf(defaultCurrency())){d,index->
+                val selected=codes[index]
+                if(prefs.edit().putString("default_currency",selected).commit()){
+                    financeCurrency=selected;financeEstimateId=null;d.dismiss();render()
+                }else Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
+            }.setNegativeButton(t(14),null).show()
+    }
     private fun defaultDocumentLanguage()=SiteProfile.documentLanguage(prefs.getString("document_language",null),language)
     private fun chooseDocumentLanguage(format:String,generate:(String)->Unit){
         if(busy)return
@@ -2559,6 +2575,8 @@ class MainActivity : Activity() {
         panel.addView(editEntryButton(t(322)+": "+last.ifBlank{"—"}){editPersonalSettings()})
         profileVisibility(panel,"last_name",322)
         languageSettings(panel)
+        panel.addView(fieldLabel(t(106)))
+        panel.addView(editEntryButton(currencyLabel(defaultCurrency())){chooseDefaultCurrency()})
         pdfProfileSettings(panel)
         body.addView(panel,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
     }
