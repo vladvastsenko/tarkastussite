@@ -24,4 +24,12 @@ class ReceiptParserTest {
         assertNull(ReceiptParser.parse("SUBTOTAL 50.00 EUR").gross)
         assertNull(ReceiptParser.parse("TOTAL 100.00\nVAT 120.00").net)
     }
+    @Test fun rubleReceipts(){
+        for(token in listOf("RUB","₽")){
+            val a=ReceiptParser.parse("ИТОГО 120,00 "+token+"\nНДС 20,00 "+token)
+            assertEquals("RUB",a.currency)
+            assertEquals("100.00",a.net)
+        }
+        assertNull(ReceiptParser.parse("TOTAL 120.00 EUR\nНДС 20.00 ₽").currency)
+    }
 }
