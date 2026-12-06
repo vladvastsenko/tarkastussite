@@ -29,3 +29,9 @@ First instrumentation attempt 47518040953 failed at KVM setup on both APIs befor
 - Verify a conflicting event UUID rejects restore before inserting database records; an identical event is deduplicated and a delivered reminder is not reset. Existing unrelated events remain intact.
 - Verify reminder scheduling after restore and reboot on API 26 and 36. Calendar preferences and Room are separate stores; a settings write/scheduling failure after database restore must be surfaced, not reported as full success.
 - Archives containing calendar.json require the updated reader. No schema migration or subscription changes.
+
+## Personal profile backup
+- Verify optional checksummed profile.json in local and personal SAF backups, including first/last name, position, header/footer, logo, signature, placement and PDF visibility flags. Older backups without it leave the current profile intact.
+- Reject unknown preference keys, invalid types, oversized/invalid PNG data and conflicting existing values before importing Room records. Never archive authentication data, account IDs, device identifiers or SAF URIs.
+- Profile is merged into existing preferences without overwriting conflicting explicit settings; check restored PDF appearance. Preferences and Room are separate stores; report partial settings failure.
+- Current ZIPs are not encrypted; keep them private, especially when they include signatures. Password-based backup encryption remains a release gate. New optional archive entries require an updated reader.

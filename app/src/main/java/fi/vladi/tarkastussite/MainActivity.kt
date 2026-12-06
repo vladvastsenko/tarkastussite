@@ -2897,7 +2897,7 @@ class MainActivity : Activity() {
                     val allowed={sharedWorkspaceAllowed() && folder==privateBackupFolder()}
                     val result=runCatching{
                         check(allowed())
-                        SiteBackup.write(file,SiteDatabase.get(this),filesDir,settings.copy(calendar=SiteCalendar.snapshot(this)))
+                        SiteBackup.write(file,SiteDatabase.get(this),filesDir,settings.copy(calendar=SiteCalendar.snapshot(this),profile=BackupProfile.snapshot(prefs)))
                         PrivateDriveBackup.publish(SafWorkspace(contentResolver,Uri.parse(folder)),file,cacheDir,allowed)
                     }
                     file.delete()
@@ -2950,7 +2950,7 @@ class MainActivity : Activity() {
             val settings=SiteBackup.Settings(language,defaultDocumentLanguage(),prefs.getBoolean("onboarding_complete",false),prefs.getString("tep_workspace",null),defaultCurrency())
             val file=File(cacheDir,"backup-"+java.util.UUID.randomUUID()+".zip")
             busy=true;worker.execute{
-                val result=runCatching{SiteBackup.write(file,SiteDatabase.get(this),filesDir,settings.copy(calendar=SiteCalendar.snapshot(this)))}
+                val result=runCatching{SiteBackup.write(file,SiteDatabase.get(this),filesDir,settings.copy(calendar=SiteCalendar.snapshot(this),profile=BackupProfile.snapshot(prefs)))}
                 runOnUiThread{
                     busy=false;if(isDestroyed || isFinishing){file.delete();return@runOnUiThread}
                     if(result.isSuccess)reopenExport(file) else {file.delete();Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
@@ -2961,12 +2961,16 @@ class MainActivity : Activity() {
     private fun restoreSiteBackupData(input:java.io.InputStream):Pair<SiteBackup.Settings,Boolean>{
         val restored=SiteBackup.restore(input,SiteDatabase.get(this),filesDir,cacheDir){settings->
             settings.calendar?.let{SiteCalendar.validateRestore(this,it)}
+            settings.profile?.let{BackupProfile.validateRestore(prefs,it)}
         }
         val old=prefs.getString("tep_tree",null)
         val edit=prefs.edit().putString("ui_language",restored.ui).putString("document_language",restored.document).putString("default_currency",restored.currency).putBoolean("skip_welcome",true).putBoolean("onboarding_complete",true)
             .remove("tep_tree").remove("tep_device")
         if(restored.workspace==null)edit.remove("tep_workspace") else edit.putString("tep_workspace",restored.workspace)
-        val settingsSaved=edit.commit()
+        val settingsSaved=runCatching{
+            restored.profile?.let{BackupProfile.apply(prefs,edit,it)}
+            edit.commit()
+        }.getOrDefault(false)
         if(old!=null && old!=prefs.getString("private_backup_tree",null))runCatching{contentResolver.releasePersistableUriPermission(Uri.parse(old),Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)}
         val calendarSaved=runCatching{restored.calendar?.let{SiteCalendar.restore(this,it)}}.isSuccess
         return restored to (settingsSaved && calendarSaved)
