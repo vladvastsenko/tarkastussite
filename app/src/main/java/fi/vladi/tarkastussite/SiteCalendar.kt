@@ -45,8 +45,10 @@ internal object SiteCalendar {
     private fun prefs(c:Context)=c.getSharedPreferences(STORAGE,Context.MODE_PRIVATE)
     private fun language(c:Context)=c.getSharedPreferences("site_settings",Context.MODE_PRIVATE).getString("ui_language","en") ?: "en"
 
-    @Synchronized fun read(c:Context):List<CalendarEvent>{
-        val raw=prefs(c).getString(EVENTS,null) ?: return emptyList()
+    @Synchronized fun read(c:Context):List<CalendarEvent> =
+        prefs(c).getString(EVENTS,null)?.let(::decode) ?: emptyList()
+
+    internal fun decode(raw:String):List<CalendarEvent>{
         val a=JSONArray(raw)
         require(a.length()<=1000)
         return List(a.length()){i->
@@ -57,13 +59,36 @@ internal object SiteCalendar {
         }.also{require(it.all(CalendarEvent::valid) && it.map{v->v.id}.distinct().size==it.size)}
             .sortedWith(compareBy<CalendarEvent>{it.date}.thenBy{it.time}.thenBy{it.id})
     }
-    private fun write(c:Context,events:List<CalendarEvent>){
-        require(events.size<=1000 && events.all(CalendarEvent::valid))
+    internal fun encode(events:List<CalendarEvent>):String{
+        require(events.size<=1000 && events.all(CalendarEvent::valid) && events.map{it.id}.distinct().size==events.size)
         val a=JSONArray()
         for(v in events)a.put(JSONObject().put("id",v.id).put("title",v.title).put("date",v.date.toString())
             .put("time",v.time.toString()).put("notes",v.notes).put("reminder",v.reminderMinutes ?: JSONObject.NULL)
             .put("delivered",v.delivered))
-        check(prefs(c).edit().putString(EVENTS,a.toString()).commit())
+        return a.toString()
+    }
+    private fun write(c:Context,events:List<CalendarEvent>){
+        check(prefs(c).edit().putString(EVENTS,encode(events)).commit())
+    }
+    @Synchronized fun snapshot(c:Context):String=encode(read(c))
+
+    // Existing events are never silently overwritten; delivered reminders stay delivered.
+    internal fun merge(current:List<CalendarEvent>,incoming:List<CalendarEvent>):List<CalendarEvent>{
+        val result=current.associateBy{it.id}.toMutableMap()
+        require(result.size==current.size && incoming.map{it.id}.distinct().size==incoming.size)
+        for(v in incoming){
+            val old=result[v.id]
+            require(old==null || old.copy(delivered=false)==v.copy(delivered=false)){"Calendar event conflict"}
+            result[v.id]=v.copy(delivered=v.delivered || old?.delivered==true)
+        }
+        return result.values.toList().also{require(it.size<=1000 && it.all(CalendarEvent::valid))}
+    }
+    @Synchronized fun validateRestore(c:Context,raw:String){
+        merge(read(c),decode(raw))
+    }
+    @Synchronized fun restore(c:Context,raw:String){
+        write(c,merge(read(c),decode(raw)))
+        reschedule(c)
     }
     @Synchronized fun save(c:Context,event:CalendarEvent){
         require(event.valid())

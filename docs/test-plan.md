@@ -22,3 +22,10 @@ Use synthetic project/client data only; preserve existing user data and do not c
 No stable release signing/build pipeline, no wrapper checked in, no device tests yet. Same-day closure history ambiguity in finalized acceptance decisions requires a snapshot fix. Cross-schema backup compatibility and persistent conflict inbox/merge are future work. No automatic Drive sync, direct API authorization, monetization, or server. Check Google Play policies before publication.
 
 First instrumentation attempt 47518040953 failed at KVM setup on both APIs before tests. Software-emulation fallback added; it may still be unsupported or time out. Do not mark Android tests passed based on runner setup. Manual signed ARM64 test workflow requires repository signing configuration and explicit dispatch after CI review.
+
+
+## Calendar in private logical backups
+- Verify a local and private SAF ZIP round trip with events, notes, reminder lead times and delivered flags. The optional checksummed calendar.json entry is bounded; older archives without it leave the current calendar unchanged.
+- Verify a conflicting event UUID rejects restore before inserting database records; an identical event is deduplicated and a delivered reminder is not reset. Existing unrelated events remain intact.
+- Verify reminder scheduling after restore and reboot on API 26 and 36. Calendar preferences and Room are separate stores; a settings write/scheduling failure after database restore must be surfaced, not reported as full success.
+- Archives containing calendar.json require the updated reader. No schema migration or subscription changes.

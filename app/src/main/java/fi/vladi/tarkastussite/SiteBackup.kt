@@ -23,9 +23,10 @@ internal object SiteBackup {
     private const val DATA=256L*1024*1024
     private const val CELL=1024*1024
     private const val MAX_ROWS=1_000_000
-    private const val MAX_ENTRIES=2002
+    private const val MAX_ENTRIES=2003
+    private const val CALENDAR_LIMIT=16L*1024*1024
     private val pdfName=Regex("[0-9a-f]{64}[.]pdf")
-    data class Settings(val ui:String,val document:String,val skip:Boolean,val workspace:String?,val currency:String="EUR") {
+    data class Settings(val ui:String,val document:String,val skip:Boolean,val workspace:String?,val currency:String="EUR",val calendar:String?=null) {
         fun validate(){require(ui in Labels.names && document in Labels.names && currency in EstimateMath.currencies && (workspace==null || SiteTep.validId(workspace)))}
     }
     private data class Column(val name:String,val type:String)
@@ -94,6 +95,13 @@ internal object SiteBackup {
             })
             require(data.length() in 1..DATA)
             val payload=linkedMapOf("data.bin" to data)
+            settings.calendar?.let{raw->
+                SiteCalendar.decode(raw)
+                val f=File(stage,"calendar.json")
+                f.writeText(raw,Charsets.UTF_8)
+                require(f.length() in 1..CALENDAR_LIMIT)
+                payload["calendar.json"]=f
+            }
             for((hash,n) in docs){
                 val f=File(File(root,"workspace-pdfs"),hash+".pdf")
                 require(f.isFile && f.length()==n.toLong() && digest(f)==hash)
@@ -120,10 +128,10 @@ internal object SiteBackup {
             while(true){
                 val e=zip.nextEntry ?: break
                 val name=e.name
-                require(!e.isDirectory && (name=="data.bin" || name=="manifest.json" || (name.startsWith("pdf/") && pdfName.matches(name.removePrefix("pdf/")))))
+                require(!e.isDirectory && (name=="data.bin" || name=="manifest.json" || name=="calendar.json" || (name.startsWith("pdf/") && pdfName.matches(name.removePrefix("pdf/")))))
                 require(name !in files && files.size<MAX_ENTRIES)
                 val f=File(dir,name.replace('/','_'));files[name]=f
-                val limit=when(name){"data.bin"->DATA;"manifest.json"->CELL.toLong();else->WorkspaceDocuments.LIMIT.toLong()}
+                val limit=when(name){"data.bin"->DATA;"manifest.json"->CELL.toLong();"calendar.json"->CALENDAR_LIMIT;else->WorkspaceDocuments.LIMIT.toLong()}
                 f.outputStream().use{out->
                     val b=ByteArray(8192);var nBytes=0L
                     while(true){val n=zip.read(b);if(n<0)break;nBytes+=n;total+=n;require(nBytes<=limit && total<=TOTAL+CELL);out.write(b,0,n)}
@@ -133,7 +141,7 @@ internal object SiteBackup {
         }
         return files
     }
-    fun restore(input:InputStream,room:SiteDatabase,root:File,cache:File):Settings {
+    fun restore(input:InputStream,room:SiteDatabase,root:File,cache:File,validateSettings:(Settings)->Unit={}):Settings {
         val dir=kotlin.io.path.createTempDirectory(cache.toPath(),"site-restore-").toFile()
         try {
             val db=room.openHelper.writableDatabase
@@ -147,8 +155,10 @@ internal object SiteBackup {
             require(entries.map{it.str("name")}.distinct().size==entries.size && entries.map{it.str("name")}.toSet()==files.keys-"manifest.json")
             for(e in entries){val f=files.getValue(e.str("name"));require(f.length()==e.getValue("bytes").jsonPrimitive.long && digest(f)==e.str("sha256"))}
             val s=m.getValue("settings").jsonObject
-            val settings=Settings(s.str("ui"),s.str("document"),s.getValue("skip").jsonPrimitive.boolean,s["workspace"]?.jsonPrimitive?.contentOrNull,s["currency"]?.jsonPrimitive?.contentOrNull ?: "EUR")
+            val settings=Settings(s.str("ui"),s.str("document"),s.getValue("skip").jsonPrimitive.boolean,s["workspace"]?.jsonPrimitive?.contentOrNull,s["currency"]?.jsonPrimitive?.contentOrNull ?: "EUR",files["calendar.json"]?.readText(Charsets.UTF_8))
             settings.validate()
+            settings.calendar?.let{SiteCalendar.decode(it)}
+            validateSettings(settings)
             val pdfs=files.filterKeys{it.startsWith("pdf/")}
             for((name,f) in pdfs){require(digest(f)==name.removePrefix("pdf/").removeSuffix(".pdf"));WorkspaceLocalPdf.validate(f)}
             room.runInTransaction(Runnable{
