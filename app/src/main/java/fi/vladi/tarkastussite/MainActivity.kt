@@ -1144,7 +1144,7 @@ class MainActivity : Activity() {
         if(requestCode==102) {
             val name=pendingPdf; pendingPdf=null
             val uri=data?.data
-            if(name!=null && name.matches(Regex("(diary|time|estimate|offer|change|finance|safety|purchase|handover|warranty|shared)-[a-f0-9-]+[.](pdf|xlsx)|(bundle|tep|backup)-[a-f0-9-]+[.]zip"))) {
+            if(name!=null && name.matches(Regex("(diary|time|estimate|offer|change|finance|safety|purchase|handover|warranty|shared)-[a-f0-9-]+[.](pdf|xlsx)|(bundle|tep|backup)-[a-f0-9-]+[.]zip|backup-[a-f0-9-]+[.]tsbackup"))) {
                 val file=File(cacheDir,name)
                 if(resultCode==RESULT_OK && uri!=null) {
                     busy=true
@@ -1159,7 +1159,7 @@ class MainActivity : Activity() {
                         runOnUiThread {
                             busy=false
                             if(!isDestroyed && !isFinishing) {
-                                if(result.isSuccess) Toast.makeText(this,t(when(file.extension){"xlsx"->61;"zip"->234;else->41}),Toast.LENGTH_SHORT).show()
+                                if(result.isSuccess) Toast.makeText(this,if(file.extension=="tsbackup")BackupLabels.text(language,3) else t(when(file.extension){"xlsx"->61;"zip"->234;else->41}),Toast.LENGTH_SHORT).show()
                                 else { Toast.makeText(this,t(18),Toast.LENGTH_LONG).show(); if(file.isFile) reopenExport(file) }
                             }
                         }
@@ -1318,16 +1318,17 @@ class MainActivity : Activity() {
     private fun reopenExport(file: File) {
         if(file.extension=="pdf") { previewPdf(file); return }
         val zip=file.extension=="zip"
-        val key=if(zip)233 else 60
+        val encrypted=file.extension=="tsbackup"
+        val key=if(zip)233 else if(encrypted)13 else 60
         var keep=false
         val dialog=AlertDialog.Builder(this).setTitle(t(key)).setMessage(file.name)
             .setNegativeButton(t(14),null).setPositiveButton(t(key)) { _,_ ->
                 pendingPdf=file.name
                 try {
                     startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                        type=if(zip)"application/zip" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                        type=if(zip)"application/zip" else if(encrypted)"application/octet-stream" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                         addCategory(Intent.CATEGORY_OPENABLE)
-                        putExtra(Intent.EXTRA_TITLE,"Tarkastus_Site_"+(if(zip)file.name.substringBefore('-')+"_" else "time_")+LocalDate.now()+"_"+file.name.substringAfter('-').take(8)+"."+file.extension)
+                        putExtra(Intent.EXTRA_TITLE,"Tarkastus_Site_"+(if(zip || encrypted)file.name.substringBefore('-')+"_" else "time_")+LocalDate.now()+"_"+file.name.substringAfter('-').take(8)+"."+file.extension)
                     },102)
                     keep=true
                 } catch(e:Exception) { pendingPdf=null; Toast.makeText(this,t(18),Toast.LENGTH_LONG).show() }
@@ -2498,8 +2499,8 @@ class MainActivity : Activity() {
             if(ads.privacyRequired())body.addView(button(t(364)){ads.privacy{render()}})
         }
         body.addView(label(t(262),20f))
-        body.addView(label(t(265),14f))
-        body.addView(button(t(263)){createSiteBackup()})
+        body.addView(label(BackupLabels.text(language,1),14f))
+        body.addView(button(BackupLabels.text(language,0)){createSiteBackup()})
         body.addView(button(t(264)){
             AlertDialog.Builder(this).setTitle(t(264)).setMessage(t(266)).setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
                 try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="*/*";addCategory(Intent.CATEGORY_OPENABLE)},110)}
@@ -2945,18 +2946,61 @@ class MainActivity : Activity() {
             runOnUiThread{completeSiteRestore(result)}
         }
     }
+    private fun backupPassword(create:Boolean,onCancel:()->Unit={},action:(CharArray)->Unit){
+        val f=form()
+        if(create)f.addView(label(BackupLabels.text(language,1),14f))
+        val first=field(f,358)
+        val second=if(create)EditText(this).apply{
+            hint=BackupLabels.text(language,2);f.addView(this)
+        }else null
+        listOfNotNull(first,second).forEach{
+            it.inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            it.filters=arrayOf(android.text.InputFilter.LengthFilter(1024))
+            it.setSingleLine(true);it.isSaveEnabled=false
+            it.importantForAutofill=View.IMPORTANT_FOR_AUTOFILL_NO
+        }
+        var accepted=false
+        val dlg=AlertDialog.Builder(this).setTitle(if(create)BackupLabels.text(language,0) else t(264))
+            .setView(f).setNegativeButton(t(14),null).setPositiveButton(t(13),null).create()
+        dlg.setOnDismissListener{
+            first.text.clear();second?.text?.clear()
+            if(!accepted)onCancel()
+        }
+        dlg.setOnShowListener{
+            dlg.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+            dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+                val pass=CharArray(first.text.length){first.text[it]}
+                val matches=second==null || (second.text.length==pass.size && pass.indices.all{second.text[it]==pass[it]})
+                if(pass.size !in (if(create)12 else 1)..1024 || !matches){
+                    pass.fill(' ');invalid();return@setOnClickListener
+                }
+                accepted=true;dlg.dismiss();action(pass)
+            }
+        }
+        dlg.show()
+    }
+
     private fun createSiteBackup() {
-        AlertDialog.Builder(this).setTitle(t(263)).setMessage(t(265)).setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
+        if(busy)return
+        backupPassword(true){password->
             val settings=SiteBackup.Settings(language,defaultDocumentLanguage(),prefs.getBoolean("onboarding_complete",false),prefs.getString("tep_workspace",null),defaultCurrency())
-            val file=File(cacheDir,"backup-"+java.util.UUID.randomUUID()+".zip")
+            val file=File(cacheDir,"backup-"+java.util.UUID.randomUUID()+".tsbackup")
             busy=true;worker.execute{
-                val result=runCatching{SiteBackup.write(file,SiteDatabase.get(this),filesDir,settings.copy(calendar=SiteCalendar.snapshot(this),profile=BackupProfile.snapshot(prefs)))}
+                val result=runCatching{
+                    val stage=kotlin.io.path.createTempDirectory(cacheDir.toPath(),"site-local-backup-").toFile()
+                    try{
+                        val zip=File(stage,"data.zip")
+                        SiteBackup.write(zip,SiteDatabase.get(this),filesDir,settings.copy(calendar=SiteCalendar.snapshot(this),profile=BackupProfile.snapshot(prefs)))
+                        BackupEncryption.encrypt(zip,file,password)
+                    }finally{stage.deleteRecursively()}
+                }
+                password.fill(' ')
                 runOnUiThread{
                     busy=false;if(isDestroyed || isFinishing){file.delete();return@runOnUiThread}
                     if(result.isSuccess)reopenExport(file) else {file.delete();Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
                 }
             }
-        }.show()
+        }
     }
     private fun restoreSiteBackupData(input:java.io.InputStream):Pair<SiteBackup.Settings,Boolean>{
         val restored=SiteBackup.restore(input,SiteDatabase.get(this),filesDir,cacheDir){settings->
@@ -2985,11 +3029,55 @@ class MainActivity : Activity() {
         }.onFailure{Toast.makeText(this,t(269),Toast.LENGTH_LONG).show()}
     }
     private fun restoreSiteBackup(uri:Uri) {
+        if(busy)return
+        busy=true
+        worker.execute{
+            // Sniff the stream, not the extension: legacy ZIPs are still accepted.
+            val result=runCatching<Pair<Pair<SiteBackup.Settings,Boolean>?,File?>>{
+                requireNotNull(contentResolver.openInputStream(uri)).buffered().use{input->
+                    input.mark(8)
+                    val header=ByteArray(8)
+                    java.io.DataInputStream(input).readFully(header)
+                    input.reset()
+                    if(!header.contentEquals("TSITEENC".toByteArray(Charsets.US_ASCII))){
+                        return@use Pair(restoreSiteBackupData(input),null as File?)
+                    }
+                    val file=File.createTempFile("site-encrypted-import-",".tmp",cacheDir)
+                    try{
+                        file.outputStream().use{out->
+                            val buffer=ByteArray(65536);var count=0L
+                            while(true){
+                                val n=input.read(buffer);if(n<0)break
+                                count+=n;require(count<=541L*1024*1024)
+                                out.write(buffer,0,n)
+                            }
+                        }
+                        Pair(null,file)
+                    }catch(e:Throwable){file.delete();throw e}
+                }
+            }
+            runOnUiThread{
+                busy=false
+                if(isDestroyed || isFinishing){result.getOrNull()?.second?.delete();return@runOnUiThread}
+                result.onSuccess{(restored,file)->
+                    if(file==null)completeSiteRestore(Result.success(requireNotNull(restored)))
+                    else backupPassword(false,{file.delete()}){password->restoreEncryptedLocal(file,password)}
+                }.onFailure{completeSiteRestore(Result.failure(it))}
+            }
+        }
+    }
+    private fun restoreEncryptedLocal(file:File,password:CharArray){
         busy=true
         worker.execute{
             val result=runCatching{
-                requireNotNull(contentResolver.openInputStream(uri)).use{restoreSiteBackupData(it)}
+                val stage=kotlin.io.path.createTempDirectory(cacheDir.toPath(),"site-local-restore-").toFile()
+                try{
+                    val zip=File(stage,"data.zip")
+                    BackupEncryption.decrypt(file,zip,password)
+                    zip.inputStream().use{restoreSiteBackupData(it)}
+                }finally{stage.deleteRecursively()}
             }
+            password.fill(' ');file.delete()
             runOnUiThread{completeSiteRestore(result)}
         }
     }

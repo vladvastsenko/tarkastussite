@@ -40,3 +40,8 @@ First instrumentation attempt 47518040953 failed at KVM setup on both APIs befor
 - Envelope v1: AES-256-GCM in 1 MiB records, PBKDF2-HMAC-SHA256 with 600,000 iterations, random salt and nonce prefix per archive. Header and record index are authenticated; reject wrong passwords, modification, truncation and trailing bytes.
 - JVM round-trip and corruption tests. Before integration, run physical/device API 26 and 36 tests, including non-ASCII passwords and large archives. No existing destination may be overwritten.
 - Integrate password prompts in all 25 languages, legacy ZIP detection, private app cache cleanup after interrupted operations and encrypted provider metadata/size limits before enabling this in release. The current backup UI still writes unencrypted ZIPs. Never store passwords or write plaintext to the shared workspace.
+
+## Local encrypted backup UI
+- New local backup exports require a confirmed password of at least 12 characters and use .tsbackup (application/octet-stream). Passwords are not stored in preferences or saved instance state. Legacy ZIP restore is detected by content and remains available.
+- Wrong password/corrupt encrypted data must fail before Room restore; check cancellation of both password and document dialogs, retry via reselecting file, and no plaintext export. Android tests cover non-ASCII passwords and multi-record encryption on API 26 and 36. Check all 25 actual Site locales.
+- Plaintext staging is app-private and removed after normal completion/failure. Crash cleanup and encrypted personal Drive integration remain outstanding; existing private Drive backups still use unencrypted ZIP.
