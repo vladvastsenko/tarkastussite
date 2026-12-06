@@ -30,6 +30,8 @@ class MainActivity : Activity() {
     private lateinit var body: LinearLayout
     private var screen = SiteNavigation.HOME
     private var personalSettingsOpen=false
+    private var calendarDay=LocalDate.now()
+    private var calendarNotificationsAllowed:Boolean?=null
     private var homeProjectId:String?=null
     private var estimateProjectId:String?=null
     private var welcomeVisible = false
@@ -179,6 +181,10 @@ class MainActivity : Activity() {
         screen = state?.getInt("screen") ?: SiteNavigation.HOME
         if(screen !in SiteNavigation.screens) screen=SiteNavigation.HOME
         personalSettingsOpen=screen==3 && state?.getBoolean("personalSettingsOpen")==true
+        calendarDay=runCatching{LocalDate.parse(state?.getString("calendarDay") ?: LocalDate.now().toString())}.getOrDefault(LocalDate.now())
+        intent.getStringExtra("calendar_day")?.let{value->
+            runCatching{LocalDate.parse(value)}.getOrNull()?.let{calendarDay=it;screen=SiteNavigation.HOME;personalSettingsOpen=false}
+        }
         homeProjectId=state?.getString("homeProjectId") ?: prefs.getString("home_project",null)
         estimateProjectId=state?.getString("estimateProjectId")
         val completed=SiteProfile.onboarded(prefs.getBoolean("onboarding_complete",false),prefs.contains("skip_welcome"))
@@ -243,11 +249,47 @@ class MainActivity : Activity() {
         if(welcomeVisible && !firstWelcome)welcomeHandler.postDelayed(finishGreeting,(welcomeDeadline-android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0))
         refresh()
     }
-    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putBoolean("personalSettingsOpen",personalSettingsOpen); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("firstWelcome",firstWelcome); outState.putLong("welcomeDeadline",welcomeDeadline); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); outState.putString("selectedHandoverId",selectedHandoverId); outState.putString("handoverProjectId",handoverProjectId); outState.putString("selectedWarrantyId",selectedWarrantyId); outState.putString("warrantyProjectId",warrantyProjectId); outState.putString("pendingWarrantyEvent",pendingWarrantyEvent); outState.putString("pendingWarrantyPhase",pendingWarrantyPhase); outState.putString("bundleProjectId",bundleProjectId);outState.putBoolean("bundleInternal",bundleInternal);outState.putStringArrayList("bundleSelection",ArrayList(bundleSelection)); outState.putString("pendingWorkspaceProject",pendingWorkspaceProject);outState.putString("pendingWorkspaceKind",pendingWorkspaceKind);outState.putString("pendingWorkspaceTitle",pendingWorkspaceTitle); outState.putString("homeProjectId",homeProjectId);outState.putString("estimateProjectId",estimateProjectId); outState.putString("pendingCameraName",pendingCameraName);outState.putInt("pendingCameraTarget",pendingCameraTarget);outState.putString("pendingHandoverDefect",pendingHandoverDefect);outState.putString("pendingHandoverPhase",pendingHandoverPhase);markupView?.let{view->
+    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putBoolean("personalSettingsOpen",personalSettingsOpen); outState.putString("calendarDay",calendarDay.toString()); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("firstWelcome",firstWelcome); outState.putLong("welcomeDeadline",welcomeDeadline); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); outState.putString("selectedHandoverId",selectedHandoverId); outState.putString("handoverProjectId",handoverProjectId); outState.putString("selectedWarrantyId",selectedWarrantyId); outState.putString("warrantyProjectId",warrantyProjectId); outState.putString("pendingWarrantyEvent",pendingWarrantyEvent); outState.putString("pendingWarrantyPhase",pendingWarrantyPhase); outState.putString("bundleProjectId",bundleProjectId);outState.putBoolean("bundleInternal",bundleInternal);outState.putStringArrayList("bundleSelection",ArrayList(bundleSelection)); outState.putString("pendingWorkspaceProject",pendingWorkspaceProject);outState.putString("pendingWorkspaceKind",pendingWorkspaceKind);outState.putString("pendingWorkspaceTitle",pendingWorkspaceTitle); outState.putString("homeProjectId",homeProjectId);outState.putString("estimateProjectId",estimateProjectId); outState.putString("pendingCameraName",pendingCameraName);outState.putInt("pendingCameraTarget",pendingCameraTarget);outState.putString("pendingHandoverDefect",pendingHandoverDefect);outState.putString("pendingHandoverPhase",pendingHandoverPhase);markupView?.let{view->
             val name=markupDraftName ?: PhotoDraft.newName().also{markupDraftName=it}
             if(runCatching{PhotoDraft.write(cacheDir,name,view.values())}.isFailure)Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
         }
         outState.putString("markupDraftName",markupDraftName);outState.putString("markupKind",markupKind);outState.putString("markupId",markupId);super.onSaveInstanceState(outState) }
+    override fun onResume(){
+        super.onResume()
+        runCatching{
+            SiteCalendar.channel(this)
+            val allowed=SiteCalendar.notificationsAllowed(this)
+            if(calendarNotificationsAllowed!=allowed){
+                calendarNotificationsAllowed=allowed
+                SiteCalendar.reschedule(this)
+                if(::root.isInitialized && screen==SiteNavigation.HOME && !welcomeVisible)render()
+            }
+        }
+    }
+    override fun onNewIntent(intent:Intent){
+        super.onNewIntent(intent);setIntent(intent)
+        val day=intent.getStringExtra("calendar_day")?.let{runCatching{LocalDate.parse(it)}.getOrNull()} ?: return
+        calendarDay=day
+        if(!busy && !firstWelcome){welcomeVisible=false;welcomeHandler.removeCallbacks(finishGreeting);navigate(SiteNavigation.HOME)}
+    }
+    private fun calendarNotificationSettings(request:Boolean){
+        SiteCalendar.channel(this)
+        if(request && android.os.Build.VERSION.SDK_INT>=33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),1920)
+        }else{
+            try{startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,packageName))}
+            catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+        }
+    }
+    override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray){
+        super.onRequestPermissionsResult(requestCode,permissions,grantResults)
+        if(requestCode==1920){
+            calendarNotificationsAllowed=SiteCalendar.notificationsAllowed(this)
+            if(calendarNotificationsAllowed==true)runCatching{SiteCalendar.reschedule(this)}
+            if(!isFinishing && !isDestroyed && screen==SiteNavigation.HOME)render()
+        }
+    }
     override fun onDestroy() { welcomeHandler.removeCallbacks(finishGreeting);if(accountDelegate.isInitialized())account.close();worker.shutdown(); super.onDestroy() }
     private fun refresh(write: (() -> Unit)? = null) {
         if (busy) return
@@ -408,6 +450,7 @@ class MainActivity : Activity() {
     }
     private fun homeScreen() {
         body.addView(label(t(270),24f).apply{setTypeface(null,Typeface.BOLD)})
+        calendarPanel()
         val project=projects.find{it.id==homeProjectId}
         body.addView(button(t(272)+": "+(project?.name ?: t(31))){
             AlertDialog.Builder(this).setTitle(t(272)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()){_,i->
@@ -440,6 +483,133 @@ class MainActivity : Activity() {
         }
         metrics.chunked(columns).forEach{group->rowOf(group.map{metric(it.first,it.second,it.third)})}
         for(group in SiteNavigation.homeGroups) addModuleGroup(group)
+    }
+    private fun calendarPanel(){
+        val panel=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL;background=background(Color.WHITE)
+            setPadding(dp(8),dp(8),dp(8),dp(8))
+        }
+        body.addView(panel,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
+        panel.addView(label(t(345),20f).apply{setTypeface(null,Typeface.BOLD)})
+        val events=runCatching{SiteCalendar.read(this)}.getOrElse{
+            panel.addView(label(t(18)));return
+        }
+        val locale=java.util.Locale.forLanguageTag(language)
+        val month=java.time.YearMonth.from(calendarDay)
+        val navigation=LinearLayout(this).apply{gravity=android.view.Gravity.CENTER_VERTICAL}
+        navigation.addView(button("‹"){
+            calendarDay=calendarDay.minusMonths(1).withDayOfMonth(1);render()
+        }.apply{isEnabled=month.year>1900 || month.monthValue>1},LinearLayout.LayoutParams(dp(48),-2))
+        navigation.addView(label(month.format(java.time.format.DateTimeFormatter.ofPattern("LLLL yyyy",locale)),16f).apply{
+            gravity=android.view.Gravity.CENTER;setTypeface(null,Typeface.BOLD)
+        },LinearLayout.LayoutParams(0,-2,1f))
+        navigation.addView(button("›"){
+            calendarDay=calendarDay.plusMonths(1).withDayOfMonth(1);render()
+        }.apply{isEnabled=month.year<2100 || month.monthValue<12},LinearLayout.LayoutParams(dp(48),-2))
+        panel.addView(navigation)
+        val firstDay=java.time.temporal.WeekFields.of(locale).firstDayOfWeek
+        val names=LinearLayout(this)
+        for(i in 0..6)names.addView(label(firstDay.plus(i.toLong()).getDisplayName(java.time.format.TextStyle.SHORT,locale),12f).apply{
+            gravity=android.view.Gravity.CENTER;setPadding(0,dp(4),0,dp(4))
+        },LinearLayout.LayoutParams(0,-2,1f))
+        panel.addView(names)
+        val offset=(month.atDay(1).dayOfWeek.value-firstDay.value+7)%7
+        val counts=events.filter{java.time.YearMonth.from(it.date)==month}.groupingBy{it.date}.eachCount()
+        val today=LocalDate.now()
+        repeat((offset+month.lengthOfMonth()+6)/7){week->
+            val row=LinearLayout(this)
+            repeat(7){column->
+                val n=week*7+column-offset+1
+                if(n !in 1..month.lengthOfMonth())row.addView(View(this),LinearLayout.LayoutParams(0,dp(44),1f))
+                else{
+                    val day=month.atDay(n)
+                    val selected=day==calendarDay
+                    val count=counts[day] ?: 0
+                    val cell=TextView(this).apply{
+                        gravity=android.view.Gravity.CENTER;textSize=14f
+                        text=n.toString()+if(count>0)"\n•"+count else ""
+                        setTextColor(if(selected)Color.WHITE else Color.rgb(28,48,44))
+                        if(selected || day==today)setTypeface(null,Typeface.BOLD)
+                        background=background(if(selected)Color.rgb(35,101,93) else if(day==today)Color.rgb(210,233,222) else Color.rgb(241,245,243),6)
+                        isClickable=true;isFocusable=true
+                        contentDescription=day.toString()+if(count>0)" · "+t(347)+" "+count else ""
+                        setOnClickListener{if(!busy){calendarDay=day;render()}}
+                    }
+                    row.addView(cell,LinearLayout.LayoutParams(0,dp(44),1f).apply{setMargins(dp(1),dp(1),dp(1),dp(1))})
+                }
+            }
+            panel.addView(row)
+        }
+        panel.addView(button(t(56)){calendarDay=LocalDate.now();render()})
+        panel.addView(label(calendarDay.format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.FULL).withLocale(locale)),16f).apply{setTypeface(null,Typeface.BOLD)})
+        panel.addView(addEntryButton(t(346)){calendarEventDialog(null)})
+        val dayEvents=events.filter{it.date==calendarDay}
+        if(dayEvents.isEmpty())panel.addView(label(t(15),14f))
+        for(event in dayEvents){
+            val summary=event.time.toString()+" · "+event.title+(if(event.reminderMinutes!=null)"  ◷" else "")
+            panel.addView(editEntryButton(summary){calendarEventDialog(event)})
+        }
+        if(!SiteCalendar.notificationsAllowed(this)){
+            panel.addView(label(t(350),14f))
+            panel.addView(button(t(351)){calendarNotificationSettings(false)})
+        }
+    }
+    private fun calendarEventDialog(old:CalendarEvent?){
+        val f=form()
+        val title=field(f,7,old?.title.orEmpty()).apply{filters=arrayOf(android.text.InputFilter.LengthFilter(200))}
+        val date=dateField(f,12,(old?.date ?: calendarDay).toString())
+        var time=old?.time ?: java.time.LocalTime.of(9,0)
+        f.addView(fieldLabel(t(352)))
+        val timeButton=Button(this).apply{
+            text=time.toString();isAllCaps=false
+            setOnClickListener{
+                android.app.TimePickerDialog(this@MainActivity,{_,h,m->
+                    time=java.time.LocalTime.of(h,m);text=time.toString()
+                },time.hour,time.minute,true).show()
+            }
+        }
+        f.addView(timeButton)
+        val notes=field(f,20,old?.notes.orEmpty(),true).apply{filters=arrayOf(android.text.InputFilter.LengthFilter(2000))}
+        val enabled=CheckBox(this).apply{text=t(348);isChecked=old?.reminderMinutes!=null}
+        f.addView(enabled)
+        val minutes=field(f,349,(old?.reminderMinutes ?: 30).toString()).apply{
+            inputType=android.text.InputType.TYPE_CLASS_NUMBER
+            filters=arrayOf(android.text.InputFilter.LengthFilter(5));isEnabled=enabled.isChecked
+        }
+        val presets=LinearLayout(this)
+        val mf=android.icu.text.MeasureFormat.getInstance(java.util.Locale.forLanguageTag(language),android.icu.text.MeasureFormat.FormatWidth.SHORT)
+        val choices=listOf(15 to android.icu.util.Measure(15,android.icu.util.MeasureUnit.MINUTE),
+            60 to android.icu.util.Measure(1,android.icu.util.MeasureUnit.HOUR),
+            1440 to android.icu.util.Measure(1,android.icu.util.MeasureUnit.DAY))
+        for((value,measure) in choices)presets.addView(button(mf.format(measure)){
+            enabled.isChecked=true;minutes.setText(value.toString())
+        },LinearLayout.LayoutParams(0,-2,1f))
+        f.addView(presets)
+        enabled.setOnCheckedChangeListener{_,checked->minutes.isEnabled=checked}
+        val builder=AlertDialog.Builder(this).setTitle(t(if(old==null)346 else 347))
+            .setView(ScrollView(this).apply{addView(f)}).setNegativeButton(t(14),null).setPositiveButton(t(13),null)
+        if(old!=null)builder.setNeutralButton(t(34),null)
+        val dlg=builder.create()
+        dlg.setOnShowListener{
+            dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+                val day=runCatching{LocalDate.parse(date.text.toString())}.getOrNull()
+                val lead=if(enabled.isChecked)minutes.text.toString().toIntOrNull() else null
+                if(day==null || (enabled.isChecked && (lead==null || lead !in 0..43200))){invalid();return@setOnClickListener}
+                val event=CalendarEvent(id=old?.id ?: java.util.UUID.randomUUID().toString(),title=title.text.toString().trim(),
+                    date=day,time=time,notes=notes.text.toString().trim(),reminderMinutes=lead)
+                if(!event.valid()){invalid();return@setOnClickListener}
+                if(runCatching{SiteCalendar.save(this,event)}.isFailure){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return@setOnClickListener}
+                calendarDay=day;dlg.dismiss();render()
+                if(lead!=null && !SiteCalendar.notificationsAllowed(this))calendarNotificationSettings(true)
+            }
+            if(old!=null)dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener{
+                AlertDialog.Builder(this).setTitle(t(34)).setMessage(old.title).setNegativeButton(t(14),null).setPositiveButton(t(34)){_,_->
+                    if(runCatching{SiteCalendar.delete(this,old.id)}.isSuccess){dlg.dismiss();render()}
+                    else Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
+                }.show()
+            }
+        }
+        dlg.show()
     }
     private fun addModuleGroup(group:SiteNavigation.Group){
         body.addView(label(t(group.label),19f).apply{setTypeface(null,Typeface.BOLD);setPadding(dp(4),dp(16),dp(4),dp(4))})
