@@ -406,8 +406,6 @@ class MainActivity : Activity() {
         root.removeAllViews()
         if(welcomeVisible) { renderWelcome(); return }
         val header=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER_VERTICAL}
-        val logo=ImageView(this).apply{setImageResource(R.drawable.siteicon);scaleType=ImageView.ScaleType.FIT_CENTER;contentDescription="Tarkastus Site"}
-        header.addView(logo,LinearLayout.LayoutParams(dp(42),dp(42)))
         header.addView(label("Tarkastus Site",23f).apply{setTypeface(null,Typeface.BOLD)},LinearLayout.LayoutParams(0,-2,1f))
         if(screen!=SiteNavigation.HOME)header.addView(button(t(270)){navigate(SiteNavigation.HOME)})
         header.addView(LinearLayout(this).apply{
