@@ -34,6 +34,7 @@ class MainActivity : Activity() {
     private var screen = SiteNavigation.HOME
     private var personalSettingsOpen=false
     private var calendarDay=LocalDate.now()
+    private var calendarStart=java.time.YearMonth.from(calendarDay)
     private var calendarNotificationsAllowed:Boolean?=null
     private var homeProjectId:String?=null
     private var estimateProjectId:String?=null
@@ -186,8 +187,9 @@ class MainActivity : Activity() {
         personalSettingsOpen=screen==3 && state?.getBoolean("personalSettingsOpen")==true
         accountPageOpen=screen==3 && state?.getBoolean("accountPageOpen")==true
         calendarDay=runCatching{LocalDate.parse(state?.getString("calendarDay") ?: LocalDate.now().toString())}.getOrDefault(LocalDate.now())
+        calendarStart=runCatching{java.time.YearMonth.parse(state?.getString("calendarStart") ?: java.time.YearMonth.from(calendarDay).toString())}.getOrDefault(java.time.YearMonth.from(calendarDay))
         intent.getStringExtra("calendar_day")?.let{value->
-            runCatching{LocalDate.parse(value)}.getOrNull()?.let{calendarDay=it;screen=SiteNavigation.HOME;personalSettingsOpen=false}
+            runCatching{LocalDate.parse(value)}.getOrNull()?.let{calendarDay=it;calendarStart=java.time.YearMonth.from(it);screen=SiteNavigation.HOME;personalSettingsOpen=false}
         }
         homeProjectId=state?.getString("homeProjectId") ?: prefs.getString("home_project",null)
         estimateProjectId=state?.getString("estimateProjectId")
@@ -253,7 +255,7 @@ class MainActivity : Activity() {
         if(welcomeVisible && !firstWelcome)welcomeHandler.postDelayed(finishGreeting,(welcomeDeadline-android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0))
         refresh()
     }
-    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putBoolean("personalSettingsOpen",personalSettingsOpen);outState.putBoolean("accountPageOpen",accountPageOpen); outState.putString("calendarDay",calendarDay.toString()); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("firstWelcome",firstWelcome); outState.putLong("welcomeDeadline",welcomeDeadline); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); outState.putString("selectedHandoverId",selectedHandoverId); outState.putString("handoverProjectId",handoverProjectId); outState.putString("selectedWarrantyId",selectedWarrantyId); outState.putString("warrantyProjectId",warrantyProjectId); outState.putString("pendingWarrantyEvent",pendingWarrantyEvent); outState.putString("pendingWarrantyPhase",pendingWarrantyPhase); outState.putString("bundleProjectId",bundleProjectId);outState.putBoolean("bundleInternal",bundleInternal);outState.putStringArrayList("bundleSelection",ArrayList(bundleSelection)); outState.putString("pendingWorkspaceProject",pendingWorkspaceProject);outState.putString("pendingWorkspaceKind",pendingWorkspaceKind);outState.putString("pendingWorkspaceTitle",pendingWorkspaceTitle); outState.putString("homeProjectId",homeProjectId);outState.putString("estimateProjectId",estimateProjectId); outState.putString("pendingCameraName",pendingCameraName);outState.putInt("pendingCameraTarget",pendingCameraTarget);outState.putString("pendingHandoverDefect",pendingHandoverDefect);outState.putString("pendingHandoverPhase",pendingHandoverPhase);markupView?.let{view->
+    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("screen", screen); outState.putBoolean("personalSettingsOpen",personalSettingsOpen);outState.putBoolean("accountPageOpen",accountPageOpen); outState.putString("calendarDay",calendarDay.toString());outState.putString("calendarStart",calendarStart.toString()); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("firstWelcome",firstWelcome); outState.putLong("welcomeDeadline",welcomeDeadline); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); outState.putString("selectedHandoverId",selectedHandoverId); outState.putString("handoverProjectId",handoverProjectId); outState.putString("selectedWarrantyId",selectedWarrantyId); outState.putString("warrantyProjectId",warrantyProjectId); outState.putString("pendingWarrantyEvent",pendingWarrantyEvent); outState.putString("pendingWarrantyPhase",pendingWarrantyPhase); outState.putString("bundleProjectId",bundleProjectId);outState.putBoolean("bundleInternal",bundleInternal);outState.putStringArrayList("bundleSelection",ArrayList(bundleSelection)); outState.putString("pendingWorkspaceProject",pendingWorkspaceProject);outState.putString("pendingWorkspaceKind",pendingWorkspaceKind);outState.putString("pendingWorkspaceTitle",pendingWorkspaceTitle); outState.putString("homeProjectId",homeProjectId);outState.putString("estimateProjectId",estimateProjectId); outState.putString("pendingCameraName",pendingCameraName);outState.putInt("pendingCameraTarget",pendingCameraTarget);outState.putString("pendingHandoverDefect",pendingHandoverDefect);outState.putString("pendingHandoverPhase",pendingHandoverPhase);markupView?.let{view->
             val name=markupDraftName ?: PhotoDraft.newName().also{markupDraftName=it}
             if(runCatching{PhotoDraft.write(cacheDir,name,view.values())}.isFailure)Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
         }
@@ -274,7 +276,7 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent:Intent){
         super.onNewIntent(intent);setIntent(intent)
         val day=intent.getStringExtra("calendar_day")?.let{runCatching{LocalDate.parse(it)}.getOrNull()} ?: return
-        calendarDay=day
+        calendarDay=day;calendarStart=java.time.YearMonth.from(day)
         if(!busy && !firstWelcome){welcomeVisible=false;welcomeHandler.removeCallbacks(finishGreeting);navigate(SiteNavigation.HOME)}
     }
     private fun calendarNotificationSettings(request:Boolean){
@@ -502,52 +504,66 @@ class MainActivity : Activity() {
             panel.addView(label(t(18)));return
         }
         val locale=java.util.Locale.forLanguageTag(language)
-        val month=java.time.YearMonth.from(calendarDay)
+        val start=calendarStart.coerceIn(java.time.YearMonth.of(1900,1),java.time.YearMonth.of(2100,10))
+        calendarStart=start
+        val last=start.plusMonths(2)
+        val format=java.time.format.DateTimeFormatter.ofPattern("LLLL yyyy",locale)
         val navigation=LinearLayout(this).apply{gravity=android.view.Gravity.CENTER_VERTICAL}
         navigation.addView(button("‹"){
-            calendarDay=calendarDay.minusMonths(1).withDayOfMonth(1);render()
-        }.apply{isEnabled=month.year>1900 || month.monthValue>1},LinearLayout.LayoutParams(dp(48),-2))
-        navigation.addView(label(month.format(java.time.format.DateTimeFormatter.ofPattern("LLLL yyyy",locale)),16f).apply{
+            calendarStart=start.minusMonths(3).coerceAtLeast(java.time.YearMonth.of(1900,1))
+            calendarDay=calendarStart.atDay(1);render()
+        }.apply{isEnabled=start>java.time.YearMonth.of(1900,1)},LinearLayout.LayoutParams(dp(48),-2))
+        navigation.addView(label(start.format(format)+" — "+last.format(format),15f).apply{
             gravity=android.view.Gravity.CENTER;setTypeface(null,Typeface.BOLD)
         },LinearLayout.LayoutParams(0,-2,1f))
         navigation.addView(button("›"){
-            calendarDay=calendarDay.plusMonths(1).withDayOfMonth(1);render()
-        }.apply{isEnabled=month.year<2100 || month.monthValue<12},LinearLayout.LayoutParams(dp(48),-2))
+            calendarStart=start.plusMonths(3).coerceAtMost(java.time.YearMonth.of(2100,10))
+            calendarDay=calendarStart.atDay(1);render()
+        }.apply{isEnabled=start<java.time.YearMonth.of(2100,10)},LinearLayout.LayoutParams(dp(48),-2))
         panel.addView(navigation)
+        panel.addView(button(t(56)){calendarDay=LocalDate.now();calendarStart=java.time.YearMonth.from(calendarDay);render()})
         val firstDay=java.time.temporal.WeekFields.of(locale).firstDayOfWeek
-        val names=LinearLayout(this)
-        for(i in 0..6)names.addView(label(firstDay.plus(i.toLong()).getDisplayName(java.time.format.TextStyle.SHORT,locale),12f).apply{
-            gravity=android.view.Gravity.CENTER;setPadding(0,dp(4),0,dp(4))
-        },LinearLayout.LayoutParams(0,-2,1f))
-        panel.addView(names)
-        val offset=(month.atDay(1).dayOfWeek.value-firstDay.value+7)%7
-        val counts=events.filter{java.time.YearMonth.from(it.date)==month}.groupingBy{it.date}.eachCount()
+        val counts=events.groupingBy{it.date}.eachCount()
         val today=LocalDate.now()
-        repeat((offset+month.lengthOfMonth()+6)/7){week->
-            val row=LinearLayout(this)
-            repeat(7){column->
-                val n=week*7+column-offset+1
-                if(n !in 1..month.lengthOfMonth())row.addView(View(this),LinearLayout.LayoutParams(0,dp(44),1f))
-                else{
-                    val day=month.atDay(n)
-                    val selected=day==calendarDay
-                    val count=counts[day] ?: 0
-                    val cell=TextView(this).apply{
-                        gravity=android.view.Gravity.CENTER;textSize=14f
-                        text=n.toString()+if(count>0)"\n•"+count else ""
-                        setTextColor(if(selected)Color.WHITE else Color.rgb(28,48,44))
-                        if(selected || day==today)setTypeface(null,Typeface.BOLD)
-                        background=background(if(selected)Color.rgb(35,101,93) else if(day==today)Color.rgb(210,233,222) else Color.rgb(241,245,243),6)
-                        isClickable=true;isFocusable=true
-                        contentDescription=day.toString()+if(count>0)" · "+t(347)+" "+count else ""
-                        setOnClickListener{if(!busy){calendarDay=day;render()}}
+        val horizontal=resources.configuration.screenWidthDp>=1100
+        val months=LinearLayout(this).apply{orientation=if(horizontal)LinearLayout.HORIZONTAL else LinearLayout.VERTICAL}
+        for(i in 0..2){
+            val month=start.plusMonths(i.toLong())
+            val monthPanel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(2),dp(2),dp(2),dp(6))}
+            monthPanel.addView(label(month.format(format),16f).apply{gravity=android.view.Gravity.CENTER;setTypeface(null,Typeface.BOLD)})
+            val names=LinearLayout(this)
+            for(j in 0..6)names.addView(label(firstDay.plus(j.toLong()).getDisplayName(java.time.format.TextStyle.SHORT,locale),12f).apply{
+                gravity=android.view.Gravity.CENTER;setPadding(0,dp(2),0,dp(2))
+            },LinearLayout.LayoutParams(0,-2,1f))
+            monthPanel.addView(names)
+            val offset=(month.atDay(1).dayOfWeek.value-firstDay.value+7)%7
+            repeat((offset+month.lengthOfMonth()+6)/7){week->
+                val row=LinearLayout(this)
+                repeat(7){column->
+                    val n=week*7+column-offset+1
+                    if(n !in 1..month.lengthOfMonth())row.addView(View(this),LinearLayout.LayoutParams(0,dp(36),1f))
+                    else{
+                        val day=month.atDay(n)
+                        val selected=day==calendarDay
+                        val count=counts[day] ?: 0
+                        val cell=TextView(this).apply{
+                            gravity=android.view.Gravity.CENTER;textSize=13f
+                            text=n.toString()+if(count>0)"\n•"+count else ""
+                            setTextColor(if(selected)Color.WHITE else Color.rgb(28,48,44))
+                            if(selected || day==today)setTypeface(null,Typeface.BOLD)
+                            background=background(if(selected)Color.rgb(35,101,93) else if(day==today)Color.rgb(210,233,222) else Color.rgb(241,245,243),6)
+                            isClickable=true;isFocusable=true
+                            contentDescription=day.toString()+if(count>0)" · "+t(347)+" "+count else ""
+                            setOnClickListener{if(!busy){calendarDay=day;render()}}
+                        }
+                        row.addView(cell,LinearLayout.LayoutParams(0,dp(36),1f).apply{setMargins(dp(1),dp(1),dp(1),dp(1))})
                     }
-                    row.addView(cell,LinearLayout.LayoutParams(0,dp(44),1f).apply{setMargins(dp(1),dp(1),dp(1),dp(1))})
                 }
+                monthPanel.addView(row)
             }
-            panel.addView(row)
+            months.addView(monthPanel,if(horizontal)LinearLayout.LayoutParams(0,-2,1f) else LinearLayout.LayoutParams(-1,-2))
         }
-        panel.addView(button(t(56)){calendarDay=LocalDate.now();render()})
+        panel.addView(months)
         panel.addView(label(calendarDay.format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.FULL).withLocale(locale)),16f).apply{setTypeface(null,Typeface.BOLD)})
         panel.addView(addEntryButton(t(346)){calendarEventDialog(null)})
         val dayEvents=events.filter{it.date==calendarDay}
@@ -606,7 +622,10 @@ class MainActivity : Activity() {
                     date=day,time=time,notes=notes.text.toString().trim(),reminderMinutes=lead)
                 if(!event.valid()){invalid();return@setOnClickListener}
                 if(runCatching{SiteCalendar.save(this,event)}.isFailure){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return@setOnClickListener}
-                calendarDay=day;dlg.dismiss();render()
+                calendarDay=day
+                val eventMonth=java.time.YearMonth.from(day)
+                if(eventMonth<calendarStart || eventMonth>calendarStart.plusMonths(2))calendarStart=eventMonth
+                dlg.dismiss();render()
                 if(lead!=null && !SiteCalendar.notificationsAllowed(this))calendarNotificationSettings(true)
             }
             if(old!=null)dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener{
