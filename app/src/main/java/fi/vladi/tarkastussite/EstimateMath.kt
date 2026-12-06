@@ -6,7 +6,8 @@ import java.math.RoundingMode
 import java.time.LocalDate
 
 internal object EstimateMath {
-    val currencies=listOf("EUR","GBP","SEK","NOK","DKK","PLN","CZK","RON","HUF","CHF","BGN","ISK","UAH")
+    val currencies=listOf("EUR","GBP","SEK","NOK","DKK","PLN","CZK","RON","HUF","CHF","BGN","ISK","UAH","RUB")
+    fun defaultCurrency(saved:String?):String=saved?.takeIf{it in currencies} ?: "EUR"
     val categories=listOf("labor","material","equipment","subcontract","other")
     private val zero=BigDecimal.ZERO
     private val hundred=BigDecimal("100")
