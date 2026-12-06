@@ -786,9 +786,10 @@ class MainActivity : Activity() {
             addState(intArrayOf(),shape(Color.WHITE,Color.rgb(199,212,205)))
         }
     }
-    private fun field(container: LinearLayout, key: Int, value: String = "", multiline: Boolean = false): EditText {
+    private fun field(container:LinearLayout,key:Int,value:String="",multiline:Boolean=false):EditText=field(container,t(key),value,multiline)
+    private fun field(container: LinearLayout, caption: String, value: String = "", multiline: Boolean = false): EditText {
         val id=View.generateViewId()
-        container.addView(fieldLabel(t(key)).apply{labelFor=id})
+        container.addView(fieldLabel(caption).apply{labelFor=id})
         return EditText(this).apply {
             this.id=id;setText(value);setSingleLine(!multiline)
             if(multiline){minLines=3;gravity=android.view.Gravity.TOP or android.view.Gravity.START}
@@ -2659,6 +2660,10 @@ class MainActivity : Activity() {
         profileVisibility(panel,"first_name",321)
         panel.addView(editEntryButton(t(322)+": "+last.ifBlank{"—"}){editPersonalSettings()})
         profileVisibility(panel,"last_name",322)
+        panel.addView(editEntryButton(ContactLabels.phone(language)+": "+prefs.getString("profile_phone","").orEmpty().ifBlank{"—"}){editPersonalSettings()})
+        profileVisibility(panel,"phone",ContactLabels.phone(language))
+        panel.addView(editEntryButton(ContactLabels.email(language)+": "+prefs.getString("profile_email","").orEmpty().ifBlank{"—"}){editPersonalSettings()})
+        profileVisibility(panel,"email",ContactLabels.email(language))
         languageSettings(panel)
         panel.addView(fieldLabel(t(106)))
         panel.addView(editEntryButton(currencyLabel(defaultCurrency())){chooseDefaultCurrency()})
@@ -2705,9 +2710,10 @@ class MainActivity : Activity() {
         }
         panel.addView(label(t(341),14f))
     }
-    private fun profileVisibility(panel:LinearLayout,key:String,labelKey:Int){
+    private fun profileVisibility(panel:LinearLayout,key:String,labelKey:Int)=profileVisibility(panel,key,t(labelKey))
+    private fun profileVisibility(panel:LinearLayout,key:String,caption:String){
         panel.addView(CheckBox(this).apply{
-            text=t(338)+" · "+t(labelKey)
+            text=t(338)+" · "+caption
             isChecked=PdfProfile.enabled(prefs,key)
             setOnCheckedChangeListener{_,checked->
                 if(!prefs.edit().putBoolean(PdfProfile.PREFIX+"show_"+key,checked).commit()){
@@ -2769,13 +2775,22 @@ class MainActivity : Activity() {
         val last=field(f,322,prefs.getString("profile_last_name","").orEmpty())
         listOf(first,last).forEach{it.inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS or android.text.InputType.TYPE_TEXT_VARIATION_PERSON_NAME
             it.filters=arrayOf(android.text.InputFilter.LengthFilter(100));it.setSingleLine(true)}
-        val d=AlertDialog.Builder(this).setTitle(t(320)).setView(f)
+        val phone=field(f,ContactLabels.phone(language),prefs.getString("profile_phone","").orEmpty()).apply{
+            inputType=android.text.InputType.TYPE_CLASS_PHONE;filters=arrayOf(android.text.InputFilter.LengthFilter(64));setSingleLine(true)
+        }
+        val email=field(f,357,prefs.getString("profile_email","").orEmpty()).apply{
+            inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+            filters=arrayOf(android.text.InputFilter.LengthFilter(254));setSingleLine(true)
+        }
+        val d=AlertDialog.Builder(this).setTitle(t(320)).setView(ScrollView(this).apply{addView(f)})
             .setNegativeButton(t(14),null).setPositiveButton(t(13),null).create()
         d.setOnShowListener{
             d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
                 val a=first.text.toString().trim();val b=last.text.toString().trim()
-                if(!SiteProfile.validName(a)||!SiteProfile.validName(b)){invalid();return@setOnClickListener}
-                if(!prefs.edit().putString("profile_first_name",a).putString("profile_last_name",b).commit()){
+                val tel=phone.text.toString().trim();val mail=email.text.toString().trim()
+                if(!SiteProfile.validName(a)||!SiteProfile.validName(b)||!SiteProfile.validPhone(tel)||!SiteProfile.validEmail(mail)){invalid();return@setOnClickListener}
+                if(!prefs.edit().putString("profile_first_name",a).putString("profile_last_name",b)
+                    .putString("profile_phone",tel).putString("profile_email",mail).commit()){
                     Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return@setOnClickListener
                 }
                 d.dismiss();render()

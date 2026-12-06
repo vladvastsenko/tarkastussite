@@ -11,7 +11,8 @@ import android.util.Base64
 /** Local, opt-in snapshot; never modifies an imported PDF. */
 internal data class PdfProfile(
     val name:String="", val position:String="", val header:String="", val footer:String="",
-    val logo:String="", val signature:String="", val language:String="en", val logoLeft:Boolean=false
+    val logo:String="", val signature:String="", val language:String="en", val logoLeft:Boolean=false,
+    val phone:String="", val email:String=""
 ) {
     companion object {
         const val PREFIX="pdf_profile_"
@@ -24,7 +25,8 @@ internal data class PdfProfile(
         fun read(prefs:SharedPreferences,language:String):PdfProfile {
             fun value(key:String,raw:String=prefs.getString(PREFIX+key,"").orEmpty())=select(raw,enabled(prefs,key))
             val fullName=listOf("first_name","last_name").map{value(it,prefs.getString("profile_"+it,"").orEmpty())}.filter{it.isNotBlank()}.joinToString(" ")
-            return PdfProfile(fullName,value("position"),value("header"),value("footer"),value("logo"),value("signature"),language,prefs.getString(PREFIX+"logo_side","right")=="left")
+            return PdfProfile(fullName,value("position"),value("header"),value("footer"),value("logo"),value("signature"),language,prefs.getString(PREFIX+"logo_side","right")=="left",
+                value("phone",prefs.getString("profile_phone","").orEmpty()),value("email",prefs.getString("profile_email","").orEmpty()))
         }
     }
     private val logoBitmap by lazy { decode(logo) }
@@ -61,6 +63,8 @@ internal data class PdfProfile(
         var y=24f
         val detailsX=if(hasLogo && logoLeft)186f else 36f
         y=layout(canvas,listOf(name,position).filter{it.isNotBlank()}.joinToString("\n"),detailsX,y,if(hasLogo)373 else 523,11f,3)
+        if(phone.isNotBlank())y=layout(canvas,ContactLabels.phone(language)+": "+phone,detailsX,y,if(hasLogo)373 else 523,10f,4)
+        if(email.isNotBlank())y=layout(canvas,ContactLabels.email(language)+": "+email,detailsX,y,if(hasLogo)373 else 523,10f,10)
         if(hasLogo)y=maxOf(y,76f)
         y=layout(canvas,header,36f,y,523,10f,4)
         layout(canvas,footer,100f,792f,459,9f,3)

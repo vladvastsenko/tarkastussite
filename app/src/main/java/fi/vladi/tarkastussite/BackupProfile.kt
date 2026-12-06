@@ -9,9 +9,9 @@ import kotlinx.serialization.json.*
 internal object BackupProfile {
     private const val P=PdfProfile.PREFIX
     private val texts=mapOf("profile_first_name" to 100,"profile_last_name" to 100,
-        P+"position" to 100,P+"header" to 240,P+"footer" to 240)
+        "profile_phone" to 64,"profile_email" to 254,P+"position" to 100,P+"header" to 240,P+"footer" to 240)
     private val images=setOf(P+"logo",P+"signature")
-    private val flags=listOf("first_name","last_name","position","header","footer","logo","signature","name").map{P+"show_"+it}.toSet()
+    private val flags=listOf("first_name","last_name","phone","email","position","header","footer","logo","signature","name").map{P+"show_"+it}.toSet()
     private val keys=texts.keys+images+flags+(P+"logo_side")
     private fun validate(key:String,value:JsonPrimitive){
         require(key in keys)
@@ -19,6 +19,8 @@ internal object BackupProfile {
             in flags->require(!value.isString && value.booleanOrNull!=null)
             in texts.keys->{
                 require(value.isString && value.content.length<=texts.getValue(key))
+                if(key=="profile_phone")require(SiteProfile.validPhone(value.content))
+                if(key=="profile_email")require(SiteProfile.validEmail(value.content))
                 require(value.content.none{it.isISOControl() && !(key in setOf(P+"header",P+"footer",P+"position") && it=='\n')})
             }
             in images->{

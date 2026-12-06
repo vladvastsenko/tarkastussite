@@ -6,6 +6,9 @@ internal object SiteProfile {
     fun documentLanguage(saved:String?,ui:String):String =
         saved?.takeIf{it in Labels.names} ?: ui.takeIf{it in Labels.names} ?: "en"
     fun validName(value:String)=value.length<=100 && value.none{it.isISOControl()}
+    fun validPhone(value:String)=value.length<=64 && value.none{it.isISOControl()} && (value.isBlank() || value.any{it.isDigit()})
+    fun validEmail(value:String)=value.length<=254 && value.none{it.isWhitespace() || it.isISOControl()} &&
+        (value.isEmpty() || (value.count{it=='@'}==1 && value.substringBefore('@').isNotEmpty() && value.substringAfter('@').isNotEmpty()))
     fun greeting(language:String,hour:Int,firstName:String):String{
         require(hour in 0..23)
         val key=when(hour){in 5..11->324;in 12..17->325;else->326}
