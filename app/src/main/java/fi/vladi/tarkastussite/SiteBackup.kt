@@ -17,13 +17,14 @@ internal object SiteBackup {
     private val tables=listOf("clients","projects","diary","diary_photos","workers","work_shifts","site_tasks","task_dependencies",
         "estimates","estimate_lines","change_orders","financial_entries","receipt_images","safety_rounds","safety_counts","safety_findings",
         "safety_photos","suppliers","purchase_items","purchase_deliveries","handovers","handover_defects","warranties","warranty_events",
-        "warranty_photos","tep_roots","tep_revisions","workspace_documents","workspace_log","handover_photos","photo_markup")
-    private const val VERSION=19
+        "warranty_photos","tep_roots","tep_revisions","workspace_documents","workspace_log","handover_photos","photo_markup","checklist_templates","checklist_runs")
+    private const val VERSION=20
     // Historical logical ZIP formats: 55e7a4c (v17), 5646598 (v18).
     // Migrations 17->18 and 18->19 only add tables. Existing entity columns are unchanged.
     private fun archiveTables(version:Int)=when(version){
-        17->tables.dropLast(2)
-        18->tables.dropLast(1)
+        17->tables.dropLast(4)
+        18->tables.dropLast(3)
+        19->tables.dropLast(2)
         VERSION->tables
         else->error("Unsupported backup schema")
     }
@@ -173,7 +174,7 @@ internal object SiteBackup {
             // Legacy identity hashes are not exported in this repository. Require a well-formed
             // identity plus the exact historical table sequence and full column/type sets below.
             require(sourceIdentity.matches(Regex("[0-9a-f]{32}")))
-            if(archiveVersion<VERSION)require("calendar.json" !in files && "profile.json" !in files)
+            if(archiveVersion<19)require("calendar.json" !in files && "profile.json" !in files)
             val entries=m.getValue("entries").jsonArray.map{it.jsonObject}
             require(entries.map{it.str("name")}.distinct().size==entries.size && entries.map{it.str("name")}.toSet()==files.keys-"manifest.json")
             for(e in entries){val f=files.getValue(e.str("name"));require(f.length()==e.getValue("bytes").jsonPrimitive.long && digest(f)==e.str("sha256"))}
@@ -231,6 +232,12 @@ internal object SiteBackup {
                         db.query("SELECT 1 FROM "+table+" WHERE id=?",arrayOf<Any?>(id)).use{require(it.moveToFirst())}
                         PhotoMarks.decode(c.getString(2))
                     }
+                }
+                db.query("SELECT title,items FROM checklist_templates").use{c->
+                    while(c.moveToNext())require(ChecklistRules.validTemplate(c.getString(0),c.getString(1)))
+                }
+                db.query("SELECT title,items,checks,date,notes FROM checklist_runs").use{c->
+                    while(c.moveToNext())require(ChecklistRules.validRun(c.getString(0),c.getString(1),c.getString(2),c.getString(3),c.getString(4)))
                 }
                 db.query("PRAGMA foreign_key_check").use{require(!it.moveToFirst())}
                 db.query("PRAGMA integrity_check").use{require(it.moveToFirst() && it.getString(0)=="ok" && !it.moveToNext())}

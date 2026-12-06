@@ -82,6 +82,9 @@ class MainActivity : Activity() {
     private var timeFrom: LocalDate? = null
     private var timeTo: LocalDate? = null
     private var tasks = emptyList<SiteTask>()
+    private var checklistTemplates=emptyList<ChecklistTemplate>()
+    private var checklistRuns=emptyList<ChecklistRun>()
+    private var checklistProjectId:String?=null
     private var taskDependencies = emptyList<TaskDependency>()
     private var taskProjectId: String? = null
     private var taskStatus: String? = null
@@ -345,6 +348,7 @@ class MainActivity : Activity() {
                     workers=snapshot.workers
                     shifts=snapshot.shifts
                     tasks=snapshot.tasks
+                    checklistTemplates=snapshot.checklistTemplates;checklistRuns=snapshot.checklistRuns
                     taskDependencies=snapshot.taskDependencies
                     estimates=snapshot.estimates
                     estimateLines=snapshot.estimateLines
@@ -403,6 +407,7 @@ class MainActivity : Activity() {
             11->{handoverProjectId=project;selectedHandoverId=null}
             12->{warrantyProjectId=project;selectedWarrantyId=null}
             13->{bundleProjectId=project;bundleSelection.clear()}
+            15->checklistProjectId=project
         }
         screen=id;render()
     }
@@ -484,6 +489,7 @@ class MainActivity : Activity() {
             11 -> handoverScreen()
             12 -> warrantyScreen()
             13 -> bundleScreen()
+            15 -> checklistScreen()
         }
     }
     private fun homeScreen() {
@@ -1295,7 +1301,7 @@ class MainActivity : Activity() {
         if(requestCode==102) {
             val name=pendingPdf; pendingPdf=null
             val uri=data?.data
-            if(name!=null && name.matches(Regex("(diary|time|estimate|offer|change|finance|safety|purchase|handover|warranty|shared)-[a-f0-9-]+[.](pdf|xlsx)|(bundle|tep|backup)-[a-f0-9-]+[.]zip|backup-[a-f0-9-]+[.]tsbackup"))) {
+            if(name!=null && name.matches(Regex("(diary|time|estimate|offer|change|finance|safety|purchase|handover|warranty|shared|checklist)-[a-f0-9-]+[.](pdf|xlsx)|(bundle|tep|backup)-[a-f0-9-]+[.]zip|backup-[a-f0-9-]+[.]tsbackup"))) {
                 val file=File(cacheDir,name)
                 if(resultCode==RESULT_OK && uri!=null) {
                     busy=true
@@ -1446,6 +1452,80 @@ class MainActivity : Activity() {
             }catch(e:Exception){pendingPdf=null;Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
         }
         controls();go(0)
+    }
+    private fun checklistScreen(){
+        body.addView(label(t(375),22f))
+        body.addView(button(projects.find{it.id==checklistProjectId}?.name ?: t(31)){
+            AlertDialog.Builder(this).setTitle(t(1)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()){_,i->
+                checklistProjectId=projects.getOrNull(i-1)?.id;render()
+            }.show()
+        })
+        body.addView(addEntryButton(t(379)){newChecklist()})
+        body.addView(button(t(376)){checklistTemplateList()})
+        val rows=checklistRuns.filter{checklistProjectId==null || it.projectId==checklistProjectId}
+        if(rows.isEmpty())body.addView(label(t(15)))
+        for(v in rows){
+            card(v.title,listOf(v.date,projects.find{it.id==v.projectId}?.name.orEmpty(),
+                t(69)+": "+v.checks.count{it=='1'}+"/"+v.checks.length).joinToString(" · "),editable=true){checklistRunDialog(v,true)}
+            body.addView(pdfAction(){exportChecklist(v)})
+        }
+    }
+    private fun checklistTemplateList(){
+        val rows=checklistTemplates.toList()
+        AlertDialog.Builder(this).setTitle(t(376)).setItems(rows.map{it.title}.toTypedArray()){_,i->checklistTemplateDialog(rows[i])}
+            .setPositiveButton(t(377)){_,_->checklistTemplateDialog(null)}.setNegativeButton(t(14),null).show()
+    }
+    private fun checklistTemplateDialog(old:ChecklistTemplate?){
+        val f=form();val title=field(f,7,old?.title.orEmpty())
+        val items=field(f,378,old?.items.orEmpty(),true)
+        dialog(377,f){
+            val value=(old ?: ChecklistTemplate(title="",items="")).copy(title=title.text.toString().trim(),
+                items=ChecklistRules.normalize(items.text.toString()),modifiedAt=Instant.now().toString())
+            if(!ChecklistRules.valid(value))invalid() else{refresh{dao.saveChecklistTemplate(value,old!=null)};true}
+        }
+    }
+    private fun newChecklist(){
+        if(projects.isEmpty()){Toast.makeText(this,t(16),Toast.LENGTH_LONG).show();return}
+        if(checklistTemplates.isEmpty()){checklistTemplateDialog(null);return}
+        val f=form()
+        val p=spinner(f,1,projects.map{it.name+" · "+it.street},projects.indexOfFirst{it.id==checklistProjectId})
+        val template=spinner(f,376,checklistTemplates.map{it.title},0)
+        val date=dateField(f,12,LocalDate.now().toString())
+        dialog(379,f){
+            val day=runCatching{LocalDate.parse(date.text.toString())}.getOrNull()
+            if(day==null)invalid() else{
+                val v=ChecklistRules.create(checklistTemplates[template.selectedItemPosition],projects[p.selectedItemPosition].id,day)
+                checklistRunDialog(v,false);true
+            }
+        }
+    }
+    private fun checklistRunDialog(value:ChecklistRun,existing:Boolean){
+        val f=form()
+        f.addView(label(value.title,20f));f.addView(label(value.date+" · "+projects.find{it.id==value.projectId}?.name.orEmpty()))
+        val boxes=ChecklistRules.items(value.items).mapIndexed{i,item->
+            CheckBox(this).apply{text=item;isChecked=value.checks.getOrNull(i)=='1';f.addView(this)}
+        }
+        val notes=field(f,20,value.notes,true)
+        dialog(375,f){
+            val v=value.copy(checks=boxes.joinToString(""){if(it.isChecked)"1" else "0"},notes=notes.text.toString().trim(),modifiedAt=Instant.now().toString())
+            if(!ChecklistRules.valid(v))invalid() else{refresh{dao.saveChecklistRun(v,existing)};true}
+        }
+    }
+    private fun exportChecklist(v:ChecklistRun){
+        chooseDocumentLanguage("PDF"){lang->
+            val p=projects.find{it.id==v.projectId} ?: return@chooseDocumentLanguage
+            val c=clients.find{it.id==p.clientId}
+            val file=File(cacheDir,"checklist-"+java.util.UUID.randomUUID()+".pdf")
+            busy=true
+            worker.execute{
+                val result=runCatching{EstimatePdf.write(file,ChecklistRules.document(v,p,c,lang),profile=PdfProfile.read(prefs,lang))}
+                runOnUiThread{
+                    busy=false
+                    if(isDestroyed || isFinishing){file.delete();return@runOnUiThread}
+                    if(result.isSuccess)previewPdf(file) else{file.delete();Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+                }
+            }
+        }
     }
     private fun timeScreen() {
         body.addView(label(t(42),22f))

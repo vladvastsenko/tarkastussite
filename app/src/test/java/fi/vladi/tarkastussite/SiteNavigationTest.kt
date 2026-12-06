@@ -4,19 +4,19 @@ import org.junit.Test
 
 class SiteNavigationTest {
     @Test fun homeContainsAllOperationalModulesWithoutSettings(){
-        assertEquals(setOf(0,1,2,4,5),SiteNavigation.homeGroups.first{it.label==274}.modules.map{it.id}.toSet())
+        assertEquals(setOf(0,1,2,4,5,15),SiteNavigation.homeGroups.first{it.label==274}.modules.map{it.id}.toSet())
         assertTrue(SiteNavigation.homeGroups.none{it.label==278})
         val ids=SiteNavigation.homeGroups.flatMap{it.modules}.map{it.id}
-        assertEquals(13,ids.size)
-        assertEquals((0..13).toSet()-3,ids.toSet())
+        assertEquals(14,ids.size)
+        assertEquals(((0..13).toSet()-3)+15,ids.toSet())
         assertFalse(SiteNavigation.showModuleSidebar(1000,3))
         assertTrue(SiteNavigation.showModuleSidebar(1000,SiteNavigation.HOME))
         assertFalse(SiteNavigation.showModuleSidebar(400,SiteNavigation.HOME))
     }
     @Test fun allModulesReachable(){
         val ids=SiteNavigation.groups.flatMap{it.modules}.map{it.id}
-        assertEquals(14,ids.size);assertEquals((0..13).toSet(),ids.toSet())
-        assertEquals((0..14).toSet(),SiteNavigation.screens)
+        assertEquals(15,ids.size);assertEquals((0..13).toSet()+15,ids.toSet())
+        assertEquals((0..15).toSet(),SiteNavigation.screens)
         assertFalse(SiteNavigation.wide(839));assertTrue(SiteNavigation.wide(840))
         for(lang in Labels.names.keys)for(group in SiteNavigation.groups){
             assertTrue(Labels.text(lang,group.label).isNotBlank())

@@ -163,8 +163,33 @@ data class HandoverPhotoInfo(val id:String,val defectId:String,val phase:String,
 @Entity(tableName="photo_markup",primaryKeys=["kind","photoId"])
 data class PhotoMarkup(val kind:String,val photoId:String,val marks:String,val modifiedAt:String=now())
 
+@Entity(tableName="checklist_templates")
+data class ChecklistTemplate(@PrimaryKey val id:String=newId(),val title:String,val items:String,val createdAt:String=now(),val modifiedAt:String=createdAt)
+
+@Entity(tableName="checklist_runs",foreignKeys=[ForeignKey(entity=Project::class,parentColumns=["id"],childColumns=["projectId"],onDelete=ForeignKey.RESTRICT)],indices=[Index("projectId")])
+data class ChecklistRun(@PrimaryKey val id:String=newId(),val projectId:String,val title:String,val date:String,
+    val items:String,val checks:String,val notes:String="",val createdAt:String=now(),val modifiedAt:String=createdAt)
+
 @Dao
 interface SiteDao {
+    @Query("SELECT * FROM checklist_templates ORDER BY title,id") fun checklistTemplates():List<ChecklistTemplate>
+    @Query("SELECT * FROM checklist_runs ORDER BY date DESC,createdAt DESC,id") fun checklistRuns():List<ChecklistRun>
+    @Insert(onConflict=OnConflictStrategy.ABORT) fun insertChecklistTemplate(value:ChecklistTemplate)
+    @Update fun updateChecklistTemplate(value:ChecklistTemplate):Int
+    @Insert(onConflict=OnConflictStrategy.ABORT) fun insertChecklistRun(value:ChecklistRun)
+    @Update fun updateChecklistRun(value:ChecklistRun):Int
+    @Transaction fun saveChecklistTemplate(value:ChecklistTemplate,existing:Boolean){
+        require(fi.vladi.tarkastussite.ChecklistRules.valid(value))
+        if(existing)check(updateChecklistTemplate(value)==1) else insertChecklistTemplate(value)
+    }
+    @Transaction fun saveChecklistRun(value:ChecklistRun,existing:Boolean){
+        require(fi.vladi.tarkastussite.ChecklistRules.valid(value))
+        if(existing){
+            val old=requireNotNull(checklistRuns().find{it.id==value.id})
+            require(old.projectId==value.projectId && old.items==value.items && old.title==value.title && old.createdAt==value.createdAt)
+            check(updateChecklistRun(value)==1)
+        }else insertChecklistRun(value)
+    }
     @Query("SELECT * FROM workspace_documents WHERE projectId=:projectId AND workspaceId=:workspaceId ORDER BY createdAt DESC,id") fun workspaceDocuments(projectId:String,workspaceId:String):List<WorkspaceDocument>
     @Query("SELECT * FROM workspace_documents WHERE id=:id") fun workspaceDocument(id:String):WorkspaceDocument?
     @Query("SELECT DISTINCT workspaceId FROM workspace_documents") fun documentWorkspaces():List<String>
@@ -461,7 +486,7 @@ interface SiteDao {
     @Update fun updateProject(value: Project): Int
     @Update fun updateDiary(value: DiaryEntry): Int
 }
-@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class, Worker::class, WorkShift::class, SiteTask::class, TaskDependency::class, Estimate::class, EstimateLine::class, ChangeOrder::class, FinancialEntry::class, ReceiptImage::class, SafetyRound::class, SafetyCount::class, SafetyFinding::class, SafetyPhoto::class, Supplier::class, PurchaseItem::class, PurchaseDelivery::class, Handover::class, HandoverDefect::class, Warranty::class, WarrantyEvent::class, WarrantyPhoto::class, TepRoot::class, TepRevision::class, WorkspaceDocument::class, WorkspaceLog::class, HandoverPhoto::class, PhotoMarkup::class], version = 19, exportSchema = true)
+@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class, Worker::class, WorkShift::class, SiteTask::class, TaskDependency::class, Estimate::class, EstimateLine::class, ChangeOrder::class, FinancialEntry::class, ReceiptImage::class, SafetyRound::class, SafetyCount::class, SafetyFinding::class, SafetyPhoto::class, Supplier::class, PurchaseItem::class, PurchaseDelivery::class, Handover::class, HandoverDefect::class, Warranty::class, WarrantyEvent::class, WarrantyPhoto::class, TepRoot::class, TepRevision::class, WorkspaceDocument::class, WorkspaceLog::class, HandoverPhoto::class, PhotoMarkup::class, ChecklistTemplate::class, ChecklistRun::class], version = 20, exportSchema = true)
 abstract class SiteDatabase : RoomDatabase() {
     abstract fun dao(): SiteDao
     companion object {
@@ -602,7 +627,14 @@ abstract class SiteDatabase : RoomDatabase() {
                 db.execSQL("CREATE TABLE IF NOT EXISTS photo_markup (kind TEXT NOT NULL, photoId TEXT NOT NULL, marks TEXT NOT NULL, modifiedAt TEXT NOT NULL, PRIMARY KEY(kind,photoId))")
             }
         }
-        internal val ALL_MIGRATIONS: Array<Migration> get()=arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19)
+        internal val MIGRATION_19_20=object:Migration(19,20){
+            override fun migrate(db:SupportSQLiteDatabase){
+                db.execSQL("CREATE TABLE IF NOT EXISTS checklist_templates (id TEXT NOT NULL PRIMARY KEY,title TEXT NOT NULL,items TEXT NOT NULL,createdAt TEXT NOT NULL,modifiedAt TEXT NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS checklist_runs (id TEXT NOT NULL PRIMARY KEY,projectId TEXT NOT NULL,title TEXT NOT NULL,date TEXT NOT NULL,items TEXT NOT NULL,checks TEXT NOT NULL,notes TEXT NOT NULL,createdAt TEXT NOT NULL,modifiedAt TEXT NOT NULL,FOREIGN KEY(projectId) REFERENCES projects(id) ON UPDATE NO ACTION ON DELETE RESTRICT)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_checklist_runs_projectId ON checklist_runs(projectId)")
+            }
+        }
+        internal val ALL_MIGRATIONS: Array<Migration> get()=arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20)
         @Volatile private var instance: SiteDatabase? = null
         fun get(context: Context): SiteDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, SiteDatabase::class.java, "site.db").addMigrations(*ALL_MIGRATIONS).build().also { instance = it }
