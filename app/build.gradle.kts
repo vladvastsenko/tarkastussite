@@ -4,6 +4,9 @@ plugins {
     kotlin("kapt")
 }
 val siteFirebase = providers.gradleProperty("siteFirebase").orNull == "true"
+val siteCheckout = siteFirebase && providers.gradleProperty("sitePremiumCheckout").orNull == "true"
+val siteAdsAppId = providers.gradleProperty("siteAdMobAppId").orNull ?: "ca-app-pub-3940256099942544~3347511713"
+val siteBannerId = providers.gradleProperty("siteBannerId").orNull ?: "ca-app-pub-3940256099942544/6300978111"
 if (siteFirebase) {
     require(file("google-services.json").isFile) { "Firebase configuration required for siteFirebase" }
     apply(plugin = "com.google.gms.google-services")
@@ -20,11 +23,14 @@ android {
         create("developer") {
             initWith(getByName("release"))
             matchingFallbacks += listOf("release")
-            buildConfigField("boolean","SITE_DEVELOPER_TEST",siteFirebase.toString())
+            buildConfigField("boolean","SITE_DEVELOPER_TEST",(siteFirebase && !siteCheckout).toString())
         }
     }
     defaultConfig {
         buildConfigField("boolean","SITE_DEVELOPER_TEST","false")
+        buildConfigField("boolean","SITE_CHECKOUT",siteCheckout.toString())
+        buildConfigField("String","SITE_BANNER_ID","\"$siteBannerId\"")
+        manifestPlaceholders["siteAdMobAppId"] = siteAdsAppId
         applicationId = "fi.vladi.tarkastussite"
         minSdk = 26
         targetSdk = 36
@@ -43,6 +49,10 @@ dependencies {
     if (siteFirebase) {
         implementation(platform("com.google.firebase:firebase-bom:33.15.0"))
         implementation("com.google.firebase:firebase-auth")
+        implementation("com.google.firebase:firebase-functions")
+        implementation("com.android.billingclient:billing:8.1.0")
+        implementation("com.google.android.gms:play-services-ads:24.7.0")
+        implementation("com.google.android.ump:user-messaging-platform:3.2.0")
         implementation("androidx.credentials:credentials:1.3.0")
         implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
         implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
