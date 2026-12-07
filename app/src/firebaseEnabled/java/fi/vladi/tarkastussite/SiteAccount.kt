@@ -30,6 +30,10 @@ internal class SiteAccount(private val activity:Activity) {
     private var purchase:Purchase?=null
     private var permit:String?=null
     @Volatile private var lease:PremiumLease?=null
+    @Volatile private var trialLease:PremiumLease?=null
+    private var trialRefreshing=false
+    private var trialGeneration=0L
+    private val trialStore by lazy { SiteOfflinePremiumStore(activity.applicationContext,trial=true) }
     private var generation=0L
     private var refreshing=false
     private var queuedRefresh:(()->Unit)?=null
@@ -60,7 +64,7 @@ internal class SiteAccount(private val activity:Activity) {
         require(app.options.projectId=="tarkastus-site")
         return FirebaseAuth.getInstance(app)
     }
-    private suspend fun call(name:String,values:Map<String,String>):Map<*,*> {
+    private suspend fun call(name:String,values:Map<String,Any>):Map<*,*> {
         require(checkoutEnabled)
         auth()
         return FirebaseFunctions.getInstance("europe-west1").getHttpsCallable(name).call(values).await().data as Map<*,*>
@@ -73,14 +77,74 @@ internal class SiteAccount(private val activity:Activity) {
     fun premium():Boolean {
         val s=status()
         if(DeveloperPremium.premium(BuildConfig.SITE_DEVELOPER_TEST,s))return true
-        val current=lease ?: return false
-        return checkoutEnabled && current.active(s,System.currentTimeMillis(),SystemClock.elapsedRealtime())
+        val now=System.currentTimeMillis()
+        val elapsed=SystemClock.elapsedRealtime()
+        return checkoutEnabled && (lease?.active(s,now,elapsed)==true || trialLease?.active(s,now,elapsed)==true)
+    }
+    fun verifiedTrial():Boolean {
+        val s=status()
+        return checkoutEnabled &&
+            (trialLease?.active(s,System.currentTimeMillis(),SystemClock.elapsedRealtime())==true || trialStore.active(s))
+    }
+    private fun clearTrial(){
+        trialGeneration++;trialLease=null;trialStore.clear()
+    }
+    private suspend fun verifyTrial(action:String,uid:String,localTrialEndsAt:Long?=null){
+        val s=status()
+        require(s.uid==uid && s.verified && checkoutEnabled)
+        val fields=mutableMapOf<String,Any>("trialAction" to action)
+        if(localTrialEndsAt!=null)fields["localTrialEndsAt"]=localTrialEndsAt
+        val request=++trialGeneration
+        val response=call("verifyPremium",fields)
+        val current=status()
+        if(closed || request!=trialGeneration || current.uid!=uid || !current.verified)return
+        val proof=VerifiedSiteTrial.parse(response,uid,localTrialEndsAt)
+        if(proof==null){clearTrial();return}
+        val clock=maxOf(System.currentTimeMillis(),proof.serverNow)
+        trialLease=if(proof.cloudUntil>clock)PremiumLease.issue(uid,proof.cloudUntil,clock,SystemClock.elapsedRealtime())else null
+        trialStore.verified(uid,proof.offlineUntil,proof.serverNow)
+    }
+    private fun refreshTrial(done:()->Unit){
+        val s=status()
+        val uid=s.uid ?: return
+        if(!checkoutEnabled || !s.verified || trialRefreshing)return
+        trialRefreshing=true
+        scope.launch{
+            try{verifyTrial("status",uid)}
+            catch(e:CancellationException){throw e}
+            catch(e:Exception){/* Preserve valid verified evidence through service failure. */}
+            finally{
+                trialRefreshing=false
+                if(!closed && !activity.isFinishing && !activity.isDestroyed)done()
+            }
+        }
+    }
+    fun startAccountTrial(localTrialEndsAt:Long?,done:(AccountResult)->Unit)=run(done){
+        require(checkoutEnabled)
+        if(!status().signedIn){
+            val credential=googleCredential()
+            val fields=mutableMapOf<String,Any>("idToken" to credential.idToken,"trialAction" to "start")
+            if(localTrialEndsAt!=null)fields["localTrialEndsAt"]=localTrialEndsAt
+            val result=call("signInExistingGoogle",fields)
+            val token=result["customToken"] as? String ?: error("Site trial sign-in unavailable")
+            auth().signInWithCustomToken(token).await()
+            DeveloperPremium.reset();clearLease();offlineStore.clear();clearTrial()
+        }
+        val s=status()
+        verifyTrial("start",requireNotNull(s.uid),localTrialEndsAt)
+        require(verifiedTrial())
+    }
+    private val offlineStore by lazy { SiteOfflinePremiumStore(activity.applicationContext) }
+    fun offlinePremium():Boolean {
+        val s=status()
+        return DeveloperPremium.premium(BuildConfig.SITE_DEVELOPER_TEST,s) ||
+            checkoutEnabled && (premium() || offlineStore.active(s) || trialStore.active(s))
     }
     fun adsAllowed():Boolean {
         val s=status()
         if(DeveloperPremium.eligible(BuildConfig.SITE_DEVELOPER_TEST,s))return !premium()
         if(!checkoutEnabled)return BuildConfig.SITE_DEVELOPER_TEST && !s.signedIn
-        return freeKnown && !premium() && !registrationReady && !pending
+        return freeKnown && !offlinePremium() && !registrationReady && !pending
     }
     private fun clearLease(){lease=null;freeKnown=false}
     private fun run(done:(AccountResult)->Unit,action:suspend ()->Unit){
@@ -119,12 +183,12 @@ internal class SiteAccount(private val activity:Activity) {
             val token=result["customToken"] as? String ?: error("Premium registration required")
             auth.signInWithCustomToken(token).await()
         }
-        DeveloperPremium.reset();clearLease()
+        DeveloperPremium.reset();clearLease();offlineStore.clear();clearTrial()
     }
     fun signInEmail(email:String,password:String,done:(AccountResult)->Unit)=run(done){
         require(email.isNotBlank() && password.length>=6)
         auth().signInWithEmailAndPassword(email,password).await()
-        DeveloperPremium.reset();clearLease()
+        DeveloperPremium.reset();clearLease();offlineStore.clear();clearTrial()
     }
     fun resetPassword(email:String,done:(AccountResult)->Unit)=run(done){
         require(email.isNotBlank())
@@ -136,6 +200,7 @@ internal class SiteAccount(private val activity:Activity) {
     fun refresh(done:()->Unit){
         if(!checkoutEnabled || closed){done();return}
         if(refreshing || running){queuedRefresh=done;return}
+        refreshTrial(done)
         refreshing=true
         val request=++generation
         val initialUid=status().uid
@@ -155,7 +220,7 @@ internal class SiteAccount(private val activity:Activity) {
         }
         b.connect{result->
             if(!current()){offerFinished=true;purchasesFinished=true;finish();return@connect}
-            if(result.responseCode!=BillingClient.BillingResponseCode.OK){clearLease();offerFinished=true;purchasesFinished=true;finish();return@connect}
+            if(result.responseCode!=BillingClient.BillingResponseCode.OK){offerFinished=true;purchasesFinished=true;finish();return@connect}
             b.queryOffer{result,d,o->
                 if(current() && result.responseCode==BillingClient.BillingResponseCode.OK){details=d;offer=o;price=o?.pricingPhases?.pricingPhaseList?.lastOrNull()?.formattedPrice}
                 offerFinished=true;finish()
@@ -164,7 +229,7 @@ internal class SiteAccount(private val activity:Activity) {
                 scope.launch{
                     try{
                         if(!current())return@launch
-                        if(result.responseCode!=BillingClient.BillingResponseCode.OK){clearLease();return@launch}
+                        if(result.responseCode!=BillingClient.BillingResponseCode.OK)return@launch
                         val user=auth().currentUser
                         if(user!=null)user.reload().await()
                         if(!current())return@launch
@@ -182,21 +247,33 @@ internal class SiteAccount(private val activity:Activity) {
                             }
                             freeKnown=rows.isEmpty()
                         }else{
-                            purchase=null;permit=null;clearLease()
+                            purchase=null;permit=null
                             val p=usable.firstOrNull{it.accountIdentifiers?.obfuscatedAccountId==hash(uid)} ?: usable.singleOrNull()
                             if(p!=null){
                                 val response=call("verifyPremium",mapOf("purchaseToken" to p.purchaseToken))
                                 if(!current())return@launch
                                 require(response["uid"]==uid && auth().currentUser?.uid==uid)
+                                if(response["eligible"]==false){
+                                    clearLease();offlineStore.clear();freeKnown=true;return@launch
+                                }
                                 val expiry=(response["expiresAt"] as Number).toLong()
                                 val state=response["state"] as String
                                 if(response["eligible"]==true && state in setOf("ACTIVE","CANCELLED","GRACE_PERIOD") && expiry>System.currentTimeMillis()){
-                                    lease=PremiumLease.issue(uid,expiry,System.currentTimeMillis(),SystemClock.elapsedRealtime())
-                                }else freeKnown=response["eligible"]==false
-                            }else freeKnown=rows.isEmpty()
+                                    val driveLease=PremiumLease.issue(uid,expiry,System.currentTimeMillis(),SystemClock.elapsedRealtime())
+                                    lease=driveLease
+                                    // Legacy verification still authorizes the existing in-memory lease,
+                                    // but only an authenticated server time/period pair survives a restart.
+                                    val offlineExpiry=(response["offlineExpiresAt"] as? Number)?.toLong()
+                                    val serverTime=(response["verifiedAt"] as? Number)?.toLong()?.takeIf{it>0}
+                                    if(offlineExpiry!=null && serverTime!=null && offlineExpiry>serverTime)
+                                        offlineStore.verified(uid,offlineExpiry,serverTime)
+                                }else if(expiry<=System.currentTimeMillis()){
+                                    clearLease();offlineStore.clear()
+                                }
+                            }else {clearLease();freeKnown=rows.isEmpty()}
                         }
                     }catch(e:CancellationException){throw e}
-                    catch(e:Exception){if(current()){clearLease();purchase=null;permit=null;pending=false}}
+                    catch(e:Exception){if(current()){purchase=null;permit=null;pending=false}}
                     finally{purchasesFinished=true;finish()}
                 }
             }
@@ -235,12 +312,12 @@ internal class SiteAccount(private val activity:Activity) {
         catch(e:Exception){/* Firebase session is already cleared. */}
     }
     fun signOut(done:(AccountResult)->Unit)=run(done){
-        auth().signOut();DeveloperPremium.reset();clearLease();purchase=null;permit=null;clearProvider()
+        auth().signOut();DeveloperPremium.reset();clearLease();offlineStore.clear();clearTrial();purchase=null;permit=null;clearProvider()
     }
     fun delete(done:(AccountResult)->Unit)=run(done){
         val auth=auth()
         requireNotNull(auth.currentUser).delete().await()
-        auth.signOut();DeveloperPremium.reset();clearLease();purchase=null;permit=null;pending=false;clearProvider()
+        auth.signOut();DeveloperPremium.reset();clearLease();offlineStore.clear();clearTrial();purchase=null;permit=null;pending=false;clearProvider()
     }
     fun close(){closed=true;queuedRefresh=null;scope.cancel();billing?.close()}
 }

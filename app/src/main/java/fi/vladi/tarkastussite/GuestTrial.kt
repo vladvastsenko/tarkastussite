@@ -1,6 +1,6 @@
 package fi.vladi.tarkastussite
 
-/** An ad-free preview, never a paid lease or permission to register or access account-bound Drive. */
+/** Device-local offline and ad-free trial. Drive always needs its own server-verified trial lease. */
 internal object GuestTrial {
     const val DURATION = 7L * 24 * 60 * 60 * 1000
 
@@ -24,8 +24,9 @@ internal object GuestTrial {
     fun offered(accountsEnabled: Boolean, checkoutEnabled: Boolean, developerBuild: Boolean) =
         accountsEnabled && (checkoutEnabled || developerBuild)
 
-    fun adsAllowed(baselineAllowsAds: Boolean, record: Record?) =
-        baselineAllowsAds && (record?.remaining ?: 0L) <= 0L
+    fun active(record: Record?) = (record?.remaining ?: 0L) > 0L
+
+    fun adsAllowed(baselineAllowsAds: Boolean, record: Record?) = baselineAllowsAds && !active(record)
 
     fun start(previous: Record?, now: Time): Record? =
         if (previous == null && now.wall > 0 && now.elapsed >= 0) Record(DURATION, now) else null

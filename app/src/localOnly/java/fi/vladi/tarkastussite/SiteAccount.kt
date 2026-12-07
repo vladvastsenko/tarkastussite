@@ -11,6 +11,9 @@ internal class SiteAccount(activity:Activity) {
     val price:String?=null
     val pending=false
     fun premium()=false
+    fun offlinePremium()=false
+    fun verifiedTrial()=false
+    fun startAccountTrial(localTrialEndsAt:Long?,done:(AccountResult)->Unit)=done(AccountResult.FAILED)
     fun adsAllowed()=false
     fun refresh(done:()->Unit)=done()
     fun buy(done:(AccountResult)->Unit)=done(AccountResult.FAILED)
