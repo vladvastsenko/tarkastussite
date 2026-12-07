@@ -43,16 +43,25 @@ internal class WorkspaceChildIndex {
 internal class SafWorkspace(private val resolver:ContentResolver,private val tree:Uri):PrivateBackupTransport {
     override val root=DocumentsContract.getTreeDocumentId(tree)
     private fun uri(id:String)=DocumentsContract.buildDocumentUriUsingTree(tree,id)
-    private fun children(folder:String):List<WorkspaceChild> {
+    private fun children(folder:String,preview:Boolean=false):List<WorkspaceChild> {
         val fields=arrayOf(Document.COLUMN_DOCUMENT_ID,Document.COLUMN_DISPLAY_NAME,Document.COLUMN_MIME_TYPE)
         val rows=mutableListOf<WorkspaceChild>()
         requireNotNull(resolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree,folder),fields,null,null,null)).use{c->
             while(c.moveToNext()){
                 require(rows.size<10000)
-                rows.add(WorkspaceChild(c.getString(0),c.getString(1),c.getString(2)))
+                val id=c.getString(0).orEmpty()
+                val name=c.getString(1).orEmpty()
+                val mime=c.getString(2).orEmpty()
+                if(!preview)require(id.isNotBlank() && name.isNotBlank()){"Incomplete provider entry"}
+                rows.add(WorkspaceChild(id,name,mime))
             }
         }
         return rows
+    }
+    private fun previewChildren(folder:String):List<WorkspaceChild> {
+        val listed=children(folder,preview=true)
+        require(listed.none{it.name==WorkspaceProtocol.PRIVATE_MARKER}){"Private backup folder"}
+        return listed.filter{it.id.isNotBlank() && it.name.isNotBlank()}
     }
     /** Read-only browser; identities come from live child listings, not file names or paths. */
     data class PdfItem(val id:String,val name:String,val folder:Boolean)
@@ -62,7 +71,7 @@ internal class SafWorkspace(private val resolver:ContentResolver,private val tre
         val seen=mutableSetOf(root)
         for(item in trail) {
             require(item.folder && seen.add(item.id))
-            folder=children(folder).single{it.id==item.id && it.mime==Document.MIME_TYPE_DIR}.id
+            folder=previewChildren(folder).single{it.id==item.id && it.mime==Document.MIME_TYPE_DIR}.id
         }
         return folder
     }
@@ -70,7 +79,7 @@ internal class SafWorkspace(private val resolver:ContentResolver,private val tre
         val dir=child.mime==Document.MIME_TYPE_DIR
         return if(dir || DrivePdfPreview.isPdf(child.name,child.mime)) PdfItem(child.id,child.name,dir) else null
     }
-    fun pdfItems(trail:List<PdfItem>):List<PdfItem> = children(pdfDirectory(trail)).mapNotNull(::pdfItem)
+    fun pdfItems(trail:List<PdfItem>):List<PdfItem> = previewChildren(pdfDirectory(trail)).mapNotNull(::pdfItem)
         .filter { it.id!=root && trail.none{parent->parent.id==it.id} }
         .sortedWith(compareBy<PdfItem>{!it.folder}.thenBy{it.name.lowercase(java.util.Locale.ROOT)}.thenBy{it.id})
     fun openPdf(trail:List<PdfItem>,item:PdfItem):InputStream {

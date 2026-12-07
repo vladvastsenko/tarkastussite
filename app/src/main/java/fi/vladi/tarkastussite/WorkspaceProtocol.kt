@@ -8,7 +8,7 @@ import java.time.Instant
 /** Manual publication over a non-transactional document provider. */
 internal object WorkspaceProtocol {
     private const val MARKER="workspace.json"
-    private const val PRIVATE_MARKER="site-private-backups.json"
+    internal const val PRIVATE_MARKER="site-private-backups.json"
     private const val SITE_FOLDER="TarkastusSite_Workspace"
     data class Connection(val id:String,val scoped:Boolean)
     private fun scopeAt(t:WorkspaceTransport,rootId:String):WorkspaceTransport=object:WorkspaceTransport by t{

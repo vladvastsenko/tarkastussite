@@ -1570,7 +1570,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             return
         }
         if(requestCode==107 && resultCode==RESULT_OK) data?.data?.let{readTep(it)}
-        if(requestCode==108 && resultCode==RESULT_OK) data?.data?.let{connectWorkspace(it,data.flags)}
+        if(requestCode==108 && resultCode==RESULT_OK) data?.data?.let{connectWorkspace(it)}
         if(requestCode==109) {
             val project=pendingWorkspaceProject;val kind=pendingWorkspaceKind;val title=pendingWorkspaceTitle
             pendingWorkspaceProject=null;pendingWorkspaceKind=null;pendingWorkspaceTitle=null
@@ -3935,7 +3935,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val transport=SafWorkspace(contentResolver,Uri.parse(connected))
         busy=true
         worker.execute{
-            val result=runCatching{check(allowed());transport.pdfItems(trail)}
+            val result=runCatching{
+                check(allowed())
+                check(!WorkspaceAccess.providerOverlap(contentResolver,connected,prefs.getString("private_backup_tree",null)))
+                transport.pdfItems(trail)
+            }
             runOnUiThread{
                 busy=false
                 if(isDestroyed || isFinishing || !allowed())return@runOnUiThread
@@ -4130,23 +4134,23 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             }
         }
     }
-    private fun connectWorkspace(uri:Uri,flags:Int) {
+    private fun connectWorkspace(uri:Uri) {
         if(!sharedWorkspaceAllowed() || busy){Toast.makeText(this,t(365),Toast.LENGTH_LONG).show();return}
         val uid=account.status().uid ?: return
         val grant=WorkspaceAccess.GRANT
         val previous=prefs.getString("tep_tree",null)
         val privateTree=prefs.getString("private_backup_tree",null)
-        if((flags and grant)!=grant || WorkspaceAccess.overlap(uri.toString(),privateTree)){
+        if(WorkspaceAccess.overlap(uri.toString(),privateTree)){
             Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return
         }
         busy=true
         worker.execute{
             val result=runCatching{
-                contentResolver.takePersistableUriPermission(uri,grant)
                 try{
-                    check(sharedWorkspaceAllowed() && account.status().uid==uid && WorkspaceAccess.persisted(contentResolver,uri))
-                    check(!WorkspaceAccess.providerOverlap(contentResolver,uri.toString(),privateTree))
-                    WorkspaceProtocol.validateSelection(SafWorkspace(contentResolver,uri))
+                    check(sharedWorkspaceAllowed() && account.status().uid==uid)
+                    WorkspaceAccess.keepSharedTree(uri,privateTree,contentResolver::takePersistableUriPermission){
+                        WorkspaceAccess.persisted(contentResolver,it)
+                    }
                     check(sharedWorkspaceAllowed() && account.status().uid==uid)
                     check(prefs.edit().putString("tep_tree",uri.toString()).putString("tep_tree_uid",uid)
                         .remove("tep_tree_scoped").commit())
