@@ -14,7 +14,7 @@
       "body": [
         "Settings is under the gear at the top right. Open Personal details, edit and save your name, phone and email. Use the interface-language setting to change the app language.",
         "In the PDF settings you can add a job title, signature, logo, header and footer. Use the relevant inclusion controls, choose the logo position and check the preview. A drawn signature is an image, not a digital signature.",
-        "Choose the language in the export dialog. This changes document labels but does not translate the notes you entered or modify a PDF you already saved."
+        "Set the PDF language in Settings → Personal details. This changes document labels, not your notes or previously saved PDFs."
       ],
       "heading": "Personal details and language"
     },
@@ -79,7 +79,7 @@
     {
       "id": "pdf",
       "body": [
-        "Open a saved record or select the project and date range in the appropriate module. Choose its PDF action, then select the document language before generating.",
+        "Open a saved record or select the project and period. The PDF action uses the saved PDF language automatically.",
         "Inspect the preview. Check the project, dates, attachments, names, logo and signature. Use Save or Share deliberately to keep or send the finished file.",
         "For Handover documentation, review the document index and select only the files intended for the recipient. The customer package and internal archive have different purposes.",
         "A PDF or handover ZIP is a finished export, not a backup of editable Site records. Review names, photos and other confidential material before sharing."

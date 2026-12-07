@@ -14,7 +14,7 @@
       "body": [
         "A beállításokat a jobb felső sarokban lévő fogaskerékkel nyithatja meg. A személyes adatoknál adja meg vagy módosítsa nevét, telefonszámát és e-mail-címét, majd mentse a változásokat. Az alkalmazás nyelvét a felület nyelvi beállítása határozza meg.",
         "A PDF-beállításoknál beosztást, aláírást, logót, fejlécet és láblécet adhat meg. Jelölje ki, mely elemek jelenjenek meg, állítsa be a logó helyét, és ellenőrizze az előnézetet. A rajzolt aláírás képként kerül a dokumentumba, nem digitális aláírásként.",
-        "Az exportálási párbeszédablakban válasszon nyelvet. Ez a dokumentum feliratait módosítja, de nem fordítja le a beírt megjegyzéseket, és a már mentett PDF-et sem változtatja meg."
+        "A PDF nyelvét a Beállítások → Személyes adatok menüben adhatja meg. Csak a mezőnevek változnak, a jegyzetek és a mentett PDF-ek nem."
       ],
       "heading": "Személyes adatok és nyelv"
     },
@@ -79,7 +79,7 @@
     {
       "id": "pdf",
       "body": [
-        "Nyisson meg egy mentett bejegyzést, vagy válassza ki a projektet és az időszakot a megfelelő modulban. Válassza a PDF-műveletet, majd a létrehozás előtt állítsa be a dokumentum nyelvét.",
+        "Nyisson meg egy bejegyzést, vagy válassza ki a projektet és az időszakot. A PDF automatikusan a mentett nyelvet használja.",
         "Ellenőrizze az előnézetben a projektet, a dátumokat, a mellékleteket, a neveket, a logót és az aláírást. A kész fájl megtartásához vagy továbbításához tudatosan válassza a mentést vagy megosztást.",
         "Az átadási dokumentációnál tekintse át a dokumentumjegyzéket, és csak a címzettnek szánt fájlokat válassza ki. A megrendelői csomag és a belső archívum külön célt szolgál.",
         "A PDF vagy az átadási ZIP kész export, nem a szerkeszthető Site-adatok biztonsági mentése. Megosztás előtt ellenőrizze a neveket, fényképeket és más bizalmas anyagokat."

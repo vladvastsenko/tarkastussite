@@ -14,7 +14,7 @@
       "body": [
         "Apri le impostazioni dall’ingranaggio in alto a destra. In «Dati personali», modifica nome, telefono e indirizzo e-mail, poi salva. Per cambiare la lingua dell’app, usa l’impostazione della lingua dell’interfaccia.",
         "Nelle impostazioni PDF puoi aggiungere qualifica, firma, logo, intestazione e piè di pagina. Seleziona gli elementi da includere, scegli la posizione del logo e controlla l’anteprima. Una firma disegnata è un’immagine, non una firma digitale.",
-        "Scegli la lingua nella finestra di esportazione. Cambiano le etichette del documento, non le note inserite né i PDF già salvati."
+        "Scegli la lingua dei PDF in Impostazioni → Dati personali. Cambiano le etichette, non gli appunti o i PDF già salvati."
       ],
       "heading": "Dati personali e lingua"
     },
@@ -79,7 +79,7 @@
     {
       "id": "pdf",
       "body": [
-        "Apri una registrazione salvata o seleziona progetto e intervallo di date nel modulo opportuno. Scegli l’azione PDF e la lingua del documento prima di generarlo.",
+        "Apri una voce o seleziona il cantiere e il periodo. Il PDF usa automaticamente la lingua salvata.",
         "Controlla in anteprima progetto, date, allegati, nomi, logo e firma. Scegli «Salva» per conservare il file definitivo o «Condividi» per inviarlo.",
         "Per i documenti di consegna, controlla l’indice e seleziona solo i file destinati al destinatario. Il fascicolo per il cliente e l’archivio interno hanno finalità diverse.",
         "Un PDF o uno ZIP di consegna è un’esportazione definitiva, non una copia di sicurezza delle registrazioni modificabili in Site. Prima di condividere controlla nomi, foto e altri elementi riservati."

@@ -14,7 +14,7 @@
       "body": [
         "Seaded leiad ülevalt paremalt hammasratta ikooni alt. Ava Isikuandmed, muuda nime, telefoninumbrit ja e-posti aadressi ning salvesta. Rakenduse keele saad valida kasutajaliidese keele seadmest.",
         "PDF-i seadetes saad lisada ametinimetuse, allkirja, logo, päise ja jaluse. Vali, mida soovid dokumendis kuvada ja kuhu logo paigutada. Kontrolli tulemust eelvaates. Joonistatud allkiri on pilt, mitte digitaalallkiri.",
-        "Vali dokumendi keel eksportimise dialoogis. See muudab dokumendi väljade nimetusi, kuid ei tõlgi sisestatud märkmeid ega muuda juba salvestatud PDF-i."
+        "Vali PDF-i keel jaotises Seaded → Isikuandmed. Valik muudab väljade nimetusi, mitte sinu märkmeid ega varem salvestatud PDF-e."
       ],
       "heading": "Isikuandmed ja keel"
     },
@@ -79,7 +79,7 @@
     {
       "id": "pdf",
       "body": [
-        "Ava salvestatud kirje või vali sobivas moodulis projekt ja ajavahemik. Vali PDF-i toiming ja seejärel dokumendi keel, enne kui faili lood.",
+        "Ava kirje või vali objekt ja ajavahemik. PDF kasutab automaatselt seadetes valitud keelt.",
         "Kontrolli eelvaates projekti, kuupäevi, manuseid, nimesid, logo ja allkirja. Vali Salvesta või Jaga vastavalt sellele, kas soovid faili alles hoida või saata.",
         "Vaata jaotises Üleandmisdokumentatsioon üle dokumentide loend ja vali ainult adressaadile ette nähtud failid. Tellijale mõeldud pakett ja sisearhiiv teenivad eri eesmärke.",
         "Üleandmiseks mõeldud PDF või ZIP on valmis ekspordifail, mitte Site’i muudetavate kirjete varukoopia. Enne jagamist kontrolli nimesid, fotosid ja muud konfidentsiaalset sisu."

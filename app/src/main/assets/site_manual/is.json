@@ -14,7 +14,7 @@
       "body": [
         "Opnaðu stillingar með tannhjólinu efst til hægri. Opnaðu „Persónuupplýsingar“, breyttu nafni, símanúmeri og netfangi og vistaðu. Veldu tungumál viðmótsins til að breyta tungumáli forritsins.",
         "Í PDF-stillingunum má bæta við starfsheiti, undirskrift, merki, haus og fæti. Merktu við þau atriði sem eiga að fylgja skjalinu, veldu staðsetningu merkisins og athugaðu forskoðunina. Teiknuð undirskrift er mynd en ekki stafræn undirskrift.",
-        "Veldu tungumál í útflutningsglugganum. Það breytir heitum reita í skjalinu, en þýðir hvorki athugasemdirnar þínar né breytir PDF-skjölum sem þú hefur þegar vistað."
+        "Veldu tungumál PDF-skjala í Stillingar → Persónuupplýsingar. Það breytir heitum reita en ekki athugasemdum eða vistuðum PDF-skjölum."
       ],
       "heading": "Persónuupplýsingar og tungumál"
     },
@@ -79,7 +79,7 @@
     {
       "id": "pdf",
       "body": [
-        "Opnaðu vistaða færslu eða veldu verkefni og tímabil í viðeigandi hluta forritsins. Veldu PDF-aðgerðina þar og síðan tungumál skjalsins áður en það er búið til.",
+        "Opnaðu færslu eða veldu verk og tímabil. PDF-skjalið notar vistaða tungumálið sjálfkrafa.",
         "Skoðaðu forskoðunina. Athugaðu verkefni, dagsetningar, viðhengi, nöfn, merki og undirskrift. Veldu „Vista“ til að geyma lokaskrána eða „Deila“ til að senda hana.",
         "Í „Afhendingargögn“ skaltu fara yfir skjalaskrána og velja aðeins þær skrár sem viðtakandinn á að fá. Skjalapakki viðskiptavinar og innra skjalasafn þjóna ólíkum tilgangi.",
         "PDF-skjal eða ZIP-afhendingarpakki er tilbúinn útflutningur, ekki öryggisafrit af færslum sem hægt er að breyta í Site. Farðu yfir nöfn, myndir og önnur trúnaðargögn áður en þú deilir."

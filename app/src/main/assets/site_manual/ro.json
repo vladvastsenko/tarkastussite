@@ -14,7 +14,7 @@
       "body": [
         "Deschideți setările din pictograma roată dințată din colțul dreapta sus. În secțiunea „Date personale”, editați și salvați numele, telefonul și adresa de e-mail. Modificați limba aplicației din setarea limbii interfeței.",
         "În setările PDF puteți adăuga funcția, semnătura, sigla, antetul și subsolul. Alegeți elementele de inclus și poziția siglei, apoi verificați previzualizarea. Semnătura desenată este o imagine, nu o semnătură digitală.",
-        "Alegeți limba în fereastra de export. Se schimbă etichetele documentului, dar notele introduse nu sunt traduse și PDF-urile deja salvate nu sunt modificate."
+        "Alegeți limba PDF din Setări → Date personale. Se schimbă etichetele câmpurilor, nu notițele sau fișierele PDF deja salvate."
       ],
       "heading": "Date personale și limbă"
     },
@@ -79,7 +79,7 @@
     {
       "id": "pdf",
       "body": [
-        "Deschideți o înregistrare salvată sau selectați proiectul și intervalul de date în modulul potrivit. Alegeți acțiunea PDF și selectați limba documentului înainte de generare.",
+        "Deschideți o înregistrare ori alegeți șantierul și perioada. Fișierul PDF folosește automat limba salvată.",
         "Verificați previzualizarea: proiectul, datele, atașamentele, numele, sigla și semnătura. Folosiți „Salvează” sau „Partajează” în funcție de scop, pentru a păstra sau trimite fișierul final.",
         "Pentru documentația de predare, verificați indexul și selectați numai fișierele destinate destinatarului. Pachetul pentru beneficiar și arhiva internă au scopuri diferite.",
         "Un PDF sau un ZIP de predare este un export final, nu o copie de rezervă a înregistrărilor editabile din Site. Verificați numele, fotografiile și celelalte materiale confidențiale înainte de partajare."

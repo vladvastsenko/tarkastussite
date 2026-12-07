@@ -14,7 +14,7 @@
       "body": [
         "Asetukset avautuvat oikean yläkulman rataskuvakkeesta. Avaa henkilötiedot, lisää tai muokkaa nimeä, puhelinnumeroa ja sähköpostiosoitetta ja tallenna muutokset. Voit vaihtaa käyttöliittymän kielen asetuksista.",
         "PDF-asetuksissa voit lisätä tehtävänimikkeen, allekirjoituksen, logon sekä ylä- ja alatunnisteen. Valitse, mitä tietoja asiakirjaan tulostetaan, valitse logon sijainti ja tarkista esikatselu. Piirretty allekirjoitus on kuva, ei digitaalinen allekirjoitus.",
-        "Valitse asiakirjan kieli viennin yhteydessä. Valinta muuttaa asiakirjan otsikoita ja kenttien nimiä. Se ei käännä kirjoittamiasi muistiinpanoja eikä muuta aiemmin tallennettua PDF-tiedostoa."
+        "Valitse PDF-kieli kohdasta Asetukset → Omat tiedot. Valinta muuttaa asiakirjan kenttien nimet, ei muistiinpanoja eikä tallennettuja PDF-tiedostoja."
       ],
       "heading": "Omat tiedot ja kieli"
     },
@@ -79,7 +79,7 @@
     {
       "id": "pdf",
       "body": [
-        "Avaa tallennettu merkintä tai valitse kyseisessä osiossa työmaa ja ajanjakso. Valitse PDF-toiminto ja asiakirjan kieli ennen luontia.",
+        "Avaa merkintä tai valitse työmaa ja ajanjakso. PDF-toiminto käyttää automaattisesti asetuksissa valittua kieltä.",
         "Tarkasta esikatselussa työmaa, päivämäärät, liitteet, nimet, logo ja allekirjoitus. Käytä Tallenna- tai Jaa-toimintoa sen mukaan, haluatko säilyttää tiedoston vai lähettää sen.",
         "Tarkista luovutusaineiston asiakirjaluettelo ja valitse vain vastaanottajalle tarkoitetut tiedostot. Asiakkaan luovutuspaketti ja sisäinen arkisto palvelevat eri tarkoituksia.",
         "PDF tai luovutuspaketin ZIP on valmis vientitiedosto, ei muokattavien Site-tietojen varmuuskopio. Tarkista nimet, valokuvat ja muut luottamukselliset tiedot ennen jakamista."

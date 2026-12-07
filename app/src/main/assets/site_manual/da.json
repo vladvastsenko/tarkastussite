@@ -14,7 +14,7 @@
       "body": [
         "Indstillinger findes under tandhjulet øverst til højre. Åbn Personlige oplysninger, ret navn, telefonnummer og e-mailadresse, og gem. Brug indstillingen for grænsefladesprog til at ændre appens sprog.",
         "I PDF-indstillingerne kan du tilføje stillingsbetegnelse, underskrift, logo, sidehoved og sidefod. Vælg, hvilke oplysninger der skal vises, og hvor logoet skal stå. Kontrollér forhåndsvisningen. En tegnet underskrift er et billede, ikke en digital signatur.",
-        "Vælg sproget i eksportdialogen. Det ændrer felternes betegnelser i dokumentet, men oversætter ikke dine egne noter og ændrer ikke en PDF, du allerede har gemt."
+        "Vælg PDF-sprog i Indstillinger → Personlige oplysninger. Det ændrer feltnavnene, men ikke dine noter eller allerede gemte PDF-filer."
       ],
       "heading": "Personlige oplysninger og sprog"
     },
@@ -79,7 +79,7 @@
     {
       "id": "pdf",
       "body": [
-        "Åbn en gemt post, eller vælg projekt og datointerval i det relevante modul. Vælg PDF-funktionen, og vælg dokumentsprog, før du opretter filen.",
+        "Åbn en gemt post, eller vælg projekt og periode. PDF-funktionen bruger automatisk det gemte sprog.",
         "Kontrollér projekt, datoer, bilag, navne, logo og underskrift i forhåndsvisningen. Vælg Gem eller Del, alt efter om du vil beholde eller sende den færdige fil.",
         "Gennemgå dokumentoversigten under Afleveringsdokumentation, og markér kun de filer, modtageren skal have. Kundepakken og det interne arkiv har forskellige formål.",
         "En PDF- eller ZIP-fil til aflevering er en færdig eksport, ikke en sikkerhedskopi af redigerbare Site-poster. Gennemgå navne, billeder og andre fortrolige oplysninger, før du deler."

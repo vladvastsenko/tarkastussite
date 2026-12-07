@@ -14,7 +14,7 @@
       "body": [
         "Nastavitve odprete z zobnikom zgoraj desno. Odprite »Osebni podatki«, uredite in shranite ime, telefonsko številko in e-poštni naslov. Jezik aplikacije spremenite z nastavitvijo jezika vmesnika.",
         "V nastavitvah PDF-ja lahko dodate naziv delovnega mesta, podpis, logotip, glavo in nogo. Z ustreznimi možnostmi izberite, kaj želite vključiti, določite položaj logotipa in preverite predogled. Narisani podpis je slika, ne elektronski podpis.",
-        "Jezik izberite v pogovornem oknu za izvoz. S tem spremenite oznake v dokumentu, ne pa jezika vnesenih zapiskov ali že shranjenega PDF-ja."
+        "Jezik PDF nastavite v razdelku Nastavitve → Osebni podatki. Spremenijo se poimenovanja polj, ne pa zapiski ali že shranjeni PDF-ji."
       ],
       "heading": "Osebni podatki in jezik"
     },
@@ -79,7 +79,7 @@
     {
       "id": "pdf",
       "body": [
-        "Odprite shranjeni zapis ali v ustreznem modulu izberite projekt in datumsko obdobje. Izberite dejanje za PDF ter pred izdelavo nastavite jezik dokumenta.",
+        "Odprite zapis ali izberite objekt in obdobje. PDF samodejno uporabi shranjeni jezik.",
         "V predogledu preverite projekt, datume, priloge, imena, logotip in podpis. Izberite »Shrani« ali »Deli«, odvisno od tega, ali želite končno datoteko obdržati ali poslati.",
         "V »Dokumentacija predaje« preglejte kazalo dokumentov in izberite le datoteke, namenjene prejemniku. Paket za stranko in notranji arhiv sta namenjena različni uporabi.",
         "PDF ali ZIP za predajo je končni izvoženi dokument, ne varnostna kopija zapisov, ki jih lahko v aplikaciji Site urejate. Pred deljenjem preglejte imena, fotografije in drugo zaupno gradivo."

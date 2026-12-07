@@ -1655,7 +1655,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             .setNegativeButton(t(14),null).setPositiveButton(t(151)){_,_->
                 val selected=choices.filterValues{it.isChecked}.keys.toSet()
                 val includeNames=names.isChecked
-                chooseDocumentLanguage("PDF"){chosen->generatePdf(records,chosen,selected,includeNames)}
+                withPdfLanguage{chosen->generatePdf(records,chosen,selected,includeNames)}
             }.show()
     }
     private fun generatePdf(records: List<DiaryEntry>,language:String,selected:Set<DiaryLinkReport.Group>,includeNames:Boolean) {
@@ -1856,8 +1856,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
     }
     private fun exportChecklist(v:ChecklistRun){
-        chooseDocumentLanguage("PDF"){lang->
-            val p=projects.find{it.id==v.projectId} ?: return@chooseDocumentLanguage
+        withPdfLanguage{lang->
+            val p=projects.find{it.id==v.projectId} ?: return@withPdfLanguage
             val c=clients.find{it.id==p.clientId}
             val file=File(cacheDir,"checklist-"+java.util.UUID.randomUUID()+".pdf")
             busy=true
@@ -1901,7 +1901,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
     }
     private fun exportTime(records: List<WorkShift>, xlsx: Boolean) {
-        chooseDocumentLanguage(if(xlsx)"XLSX" else "PDF"){chosen->exportTime(records,xlsx,chosen)}
+        if(xlsx)chooseSpreadsheetLanguage{chosen->exportTime(records,true,chosen)}
+        else withPdfLanguage{chosen->exportTime(records,false,chosen)}
     }
     private fun exportTime(records: List<WorkShift>, xlsx: Boolean,documentLanguage:String) {
         val snapshot=TimeReport.create(records,workers,projects,documentLanguage,timeFrom,timeTo)
@@ -2168,7 +2169,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val workerNames=workers.associate{it.id to it.name}
         val titles=tasks.associate{it.id to it.title}
         val deps=taskDependencies.toList()
-        chooseDocumentLanguage("PDF"){lang->
+        withPdfLanguage{lang->
             val file=File(cacheDir,"tasks-"+java.util.UUID.randomUUID()+".pdf")
             busy=true
             worker.execute{
@@ -2308,7 +2309,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }.setNegativeButton(t(14),null).show()
     }
     private fun exportEstimate(estimate:Estimate,lines:List<EstimateLine>,offer:Boolean) {
-        chooseDocumentLanguage("PDF"){chosen->exportEstimate(estimate,lines,offer,chosen)}
+        withPdfLanguage{chosen->exportEstimate(estimate,lines,offer,chosen)}
     }
     private fun exportEstimate(estimate:Estimate,lines:List<EstimateLine>,offer:Boolean,lang:String) {
         val project=projects.find { it.id==estimate.projectId } ?: return
@@ -2398,7 +2399,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
     }
     private fun exportChange(estimate:Estimate,value:ChangeOrder) {
-        chooseDocumentLanguage("PDF"){chosen->exportChange(estimate,value,chosen)}
+        withPdfLanguage{chosen->exportChange(estimate,value,chosen)}
     }
     private fun exportChange(estimate:Estimate,value:ChangeOrder,lang:String) {
         val project=projects.find { it.id==estimate.projectId } ?: return
@@ -2531,7 +2532,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
     }
     private fun exportFinance(project:Project,selected:List<FinancialEntry>,estimate:Estimate?) {
-        chooseDocumentLanguage("PDF"){chosen->exportFinance(project,selected,estimate,chosen)}
+        withPdfLanguage{chosen->exportFinance(project,selected,estimate,chosen)}
     }
     private fun exportFinance(project:Project,selected:List<FinancialEntry>,estimate:Estimate?,lang:String) {
         val currency=financeCurrency
@@ -2715,7 +2716,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
     }
     private fun exportSafety(round:SafetyRound,counts:List<SafetyCount>,findings:List<SafetyFinding>) {
-        chooseDocumentLanguage("PDF"){chosen->exportSafety(round,counts,findings,chosen)}
+        withPdfLanguage{chosen->exportSafety(round,counts,findings,chosen)}
     }
     private fun exportSafety(round:SafetyRound,counts:List<SafetyCount>,findings:List<SafetyFinding>,lang:String) {
         val project=projects.find{it.id==round.projectId} ?: return
@@ -2832,7 +2833,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
     }
     private fun exportPurchase(v:PurchaseItem,rows:List<PurchaseDelivery>) {
-        chooseDocumentLanguage("PDF"){chosen->exportPurchase(v,rows,chosen)}
+        withPdfLanguage{chosen->exportPurchase(v,rows,chosen)}
     }
     private fun exportPurchase(v:PurchaseItem,rows:List<PurchaseDelivery>,lang:String) {
         val project=projects.find{it.id==v.projectId} ?: return
@@ -2954,7 +2955,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
     }
     private fun exportHandover(h:Handover,rows:List<HandoverDefect>) {
-        chooseDocumentLanguage("PDF"){chosen->exportHandover(h,rows,chosen)}
+        withPdfLanguage{chosen->exportHandover(h,rows,chosen)}
     }
     private fun exportHandover(h:Handover,rows:List<HandoverDefect>,lang:String) {
         val project=projects.find{it.id==h.projectId} ?: return
@@ -3064,7 +3065,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
     }
     private fun exportWarranty(w:Warranty,rows:List<WarrantyEvent>) {
-        chooseDocumentLanguage("PDF"){chosen->exportWarranty(w,rows,chosen)}
+        withPdfLanguage{chosen->exportWarranty(w,rows,chosen)}
     }
     private fun exportWarranty(w:Warranty,rows:List<WarrantyEvent>,lang:String) {
         val project=projects.find{it.id==w.projectId} ?: return
@@ -3119,7 +3120,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         })
     }
     private fun exportBundle(projectId:String,internal:Boolean,selected:Set<String>) {
-        chooseDocumentLanguage("ZIP"){chosen->exportBundle(projectId,internal,selected,chosen)}
+        withPdfLanguage{chosen->exportBundle(projectId,internal,selected,chosen)}
     }
     private fun exportBundle(projectId:String,internal:Boolean,selected:Set<String>,lang:String) {
         val file=File(cacheDir,"bundle-"+java.util.UUID.randomUUID()+".zip")
@@ -3154,14 +3155,18 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             }.setNegativeButton(t(14),null).show()
     }
     private fun defaultDocumentLanguage()=SiteProfile.documentLanguage(prefs.getString("document_language",null),language)
-    private fun chooseDocumentLanguage(format:String,generate:(String)->Unit){
+    /** Capture the profile PDF locale once at export acceptance, not while the worker is writing. */
+    private inline fun withPdfLanguage(generate:(String)->Unit){
+        if(!busy && !isDestroyed && !isFinishing)generate(defaultDocumentLanguage())
+    }
+    private fun chooseSpreadsheetLanguage(generate:(String)->Unit){
         if(busy)return
         val codes=Labels.names.keys.toList()
         var selected=codes.indexOf(defaultDocumentLanguage()).coerceAtLeast(0)
-        AlertDialog.Builder(this).setTitle(t(331)+" · "+format)
+        AlertDialog.Builder(this).setTitle(t(331)+" · XLSX")
             .setSingleChoiceItems(codes.map{Labels.names.getValue(it)}.toTypedArray(),selected){_,i->selected=i}
             .setNegativeButton(t(14),null)
-            .setPositiveButton(t(if(format=="PDF")36 else 151)){_,_->if(!busy && !isDestroyed && !isFinishing)generate(codes[selected])}
+            .setPositiveButton(t(151)){_,_->if(!busy && !isDestroyed && !isFinishing)generate(codes[selected])}
             .show()
     }
     private fun settings() {
@@ -3273,11 +3278,12 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
         })
     }
+    private fun pdfLanguageTitle()=t(22)+" (PDF)"
     private fun languageSettings(panel:LinearLayout){
-        panel.addView(fieldLabel(t(21)))
-        panel.addView(editEntryButton(Labels.names[language] ?: "English"){chooseLanguage("ui_language",21)})
-        panel.addView(fieldLabel(t(22)))
-        panel.addView(editEntryButton(Labels.names[defaultDocumentLanguage()] ?: "English"){chooseLanguage("document_language",22)})
+        panel.addView(editEntryButton(t(21)+" · "+Labels.names.getValue(language)){chooseLanguage("ui_language",21)})
+        panel.addView(editEntryButton(pdfLanguageTitle()+" · "+Labels.names.getValue(defaultDocumentLanguage())){
+            chooseLanguage("document_language",22)
+        })
     }
     private fun personalSettings(){
         val panel=LinearLayout(this).apply{
@@ -3285,6 +3291,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             setPadding(dp(12),dp(10),dp(12),dp(10))
         }
         panel.addView(label(t(320),20f).apply{setTypeface(null,Typeface.BOLD)})
+        languageSettings(panel)
         panel.addView(editEntryButton(t(323)){personalSettingsOpen=true;render()})
         body.addView(panel,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
     }
@@ -3305,7 +3312,6 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         profileVisibility(panel,"phone",ContactLabels.phone(language))
         panel.addView(editEntryButton(ContactLabels.email(language)+": "+prefs.getString("profile_email","").orEmpty().ifBlank{"—"}){editPersonalSettings()})
         profileVisibility(panel,"email",ContactLabels.email(language))
-        languageSettings(panel)
         panel.addView(fieldLabel(t(106)))
         panel.addView(editEntryButton(currencyLabel(defaultCurrency())){chooseDefaultCurrency()})
         pdfProfileSettings(panel)
@@ -4349,7 +4355,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun chooseLanguage(key: String, title: Int) {
         val codes=Labels.names.keys.toList()
         val current=if(key=="document_language")defaultDocumentLanguage() else language
-        AlertDialog.Builder(this).setTitle(t(title)).setSingleChoiceItems(Labels.names.values.toTypedArray(),codes.indexOf(current).coerceAtLeast(0)) { d,index ->
+        AlertDialog.Builder(this).setTitle(if(key=="document_language")pdfLanguageTitle() else t(title)).setSingleChoiceItems(Labels.names.values.toTypedArray(),codes.indexOf(current).coerceAtLeast(0)) { d,index ->
             if(!prefs.edit().putString(key,codes[index]).commit()){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return@setSingleChoiceItems}
             if(key=="ui_language") language=codes[index]; d.dismiss(); render()
         }.setNegativeButton(t(14),null).show()

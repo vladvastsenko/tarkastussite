@@ -14,7 +14,7 @@
       "body": [
         "Postavke se otvaraju preko ikone zupčanika gore desno. Otvorite „Osobni podaci”, uredite i spremite ime, broj telefona i adresu e-pošte. Jezik aplikacije promijenite u postavci jezika sučelja.",
         "U postavkama PDF-a možete dodati naziv radnog mjesta, potpis, logotip, zaglavlje i podnožje. Označite što želite uvrstiti, odaberite položaj logotipa i provjerite pretpregled. Nacrtani potpis je slika, a ne digitalni potpis.",
-        "Jezik odaberite u dijaloškom okviru za izvoz. Time se mijenjaju oznake u dokumentu, ali se ne prevode vaše bilješke niti se mijenja već spremljeni PDF."
+        "Odaberite jezik PDF-a u odjeljku Postavke → Osobni podaci. Mijenjaju se nazivi polja, ali ne bilješke ni prethodno spremljeni PDF-ovi."
       ],
       "heading": "Osobni podaci i jezik"
     },
@@ -79,7 +79,7 @@
     {
       "id": "pdf",
       "body": [
-        "Otvorite spremljeni zapis ili u odgovarajućem modulu odaberite projekt i razdoblje. Odaberite radnju za PDF pa prije izrade odaberite jezik dokumenta.",
+        "Otvorite zapis ili odaberite projekt i razdoblje. PDF automatski koristi spremljeni jezik.",
         "Otvorite pretpregled. Provjerite projekt, datume, privitke, imena, logotip i potpis. Odaberite „Spremi” ili „Podijeli” ovisno o tome želite li zadržati ili poslati dovršenu datoteku.",
         "U modulu „Dokumentacija primopredaje” pregledajte kazalo dokumenata i odaberite samo datoteke namijenjene primatelju. Paket za klijenta i interni arhiv nemaju istu namjenu.",
         "PDF ili ZIP za primopredaju dovršeni je izvoz, a ne sigurnosna kopija zapisa koji se mogu uređivati u aplikaciji Site. Prije dijeljenja pregledajte imena, fotografije i drugi povjerljivi sadržaj."

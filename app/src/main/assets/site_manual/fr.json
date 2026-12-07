@@ -14,7 +14,7 @@
       "body": [
         "Les paramètres s’ouvrent avec l’icône d’engrenage en haut à droite. Ouvrez vos informations personnelles, modifiez votre nom, votre téléphone et votre adresse e-mail, puis enregistrez. Pour changer la langue de l’application, utilisez le réglage de la langue de l’interface.",
         "Dans les paramètres PDF, vous pouvez définir une fonction, une signature, un logo, un en-tête et un pied de page. Choisissez les éléments à afficher et la position du logo, puis vérifiez l’aperçu. Une signature tracée à l’écran est une image, pas une signature numérique.",
-        "Choisissez la langue dans la boîte de dialogue d’exportation. Ce réglage change les libellés du document sans traduire vos notes ni modifier les PDF déjà enregistrés."
+        "Choisissez la langue des PDF dans Paramètres → Informations personnelles. Elle change les libellés, mais pas vos notes ni les PDF enregistrés."
       ],
       "heading": "Coordonnées et langue"
     },
@@ -79,7 +79,7 @@
     {
       "id": "pdf",
       "body": [
-        "Ouvrez une fiche enregistrée ou sélectionnez un projet et une plage de dates dans le module approprié. Choisissez l’action PDF, puis la langue du document, avant la génération.",
+        "Ouvrez une fiche ou sélectionnez le chantier et la période. Le PDF utilise automatiquement la langue enregistrée.",
         "Dans l’aperçu, vérifiez le projet, les dates, les pièces jointes, les noms, le logo et la signature. Choisissez « Enregistrer » pour conserver le fichier final ou « Partager » pour l’envoyer.",
         "Pour le dossier de remise, consultez la liste des documents et sélectionnez uniquement les fichiers destinés au destinataire. Le dossier client et les archives internes n’ont pas le même usage.",
         "Un PDF ou un ZIP de remise est un export finalisé, pas une sauvegarde des données modifiables de Site. Vérifiez les noms, les photos et les autres éléments confidentiels avant le partage."
