@@ -1322,24 +1322,38 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     private fun choosePhotoSource(target:Int) {
         require(target in PhotoCapture.targets)
-        AlertDialog.Builder(this).setTitle(t(33)).setItems(arrayOf(t(284),t(285))){_,index->
+        AlertDialog.Builder(this).setTitle(t(33)).setItems(SitePhotoSources.labels(language)){_,index->
             if(busy){clearPhotoTarget(target);return@setItems}
-            if(index==0){
-                var file:File?=null
-                try{
-                    file=PhotoCapture.newFile(this)
-                    pendingCameraName=file.name;pendingCameraTarget=target
-                    startActivityForResult(PhotoCapture.intent(PhotoCapture.uri(this,file)),PhotoCapture.REQUEST)
-                }catch(e:Exception){
-                    file?.let{PhotoCapture.cleanup(this,it)}
-                    pendingCameraName=null;pendingCameraTarget=0;clearPhotoTarget(target)
-                    Toast.makeText(this,t(286),Toast.LENGTH_LONG).show()
+            when(SitePhotoSource.entries[index]){
+                SitePhotoSource.CAMERA -> {
+                    var file:File?=null
+                    try{
+                        file=PhotoCapture.newFile(this)
+                        pendingCameraName=file.name;pendingCameraTarget=target
+                        startActivityForResult(PhotoCapture.intent(PhotoCapture.uri(this,file)),PhotoCapture.REQUEST)
+                    }catch(e:Exception){
+                        file?.let{PhotoCapture.cleanup(this,it)}
+                        pendingCameraName=null;pendingCameraTarget=0;clearPhotoTarget(target)
+                        Toast.makeText(this,t(286),Toast.LENGTH_LONG).show()
+                    }
                 }
-            }else{
-                try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="image/*";addCategory(Intent.CATEGORY_OPENABLE)},target)}
-                catch(e:Exception){clearPhotoTarget(target);Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+                SitePhotoSource.GALLERY -> pickGallery(target)
+                SitePhotoSource.FILES -> pickImageFiles(target)
             }
         }.setNegativeButton(t(14)){_,_->clearPhotoTarget(target)}.setOnCancelListener{clearPhotoTarget(target)}.show()
+    }
+    private fun pickGallery(request:Int) {
+        for(intent in SitePhotoSources.galleryIntents()){
+            try{startActivityForResult(intent,request);return}
+            catch(e:android.content.ActivityNotFoundException){continue}
+            catch(e:Exception){break}
+        }
+        clearPhotoTarget(request)
+        Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
+    }
+    private fun pickImageFiles(request:Int) {
+        try{startActivityForResult(SitePhotoSources.filesIntent(),request)}
+        catch(e:Exception){clearPhotoTarget(request);Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
     }
     private fun handlePhotoResult(target:Int,uri:Uri?,cameraFile:File?) {
         val id=when(target){101->pendingDiaryId;103->pendingReceiptId;104->pendingScanProjectId;105->pendingSafetyFinding;106->pendingWarrantyEvent;112->pendingHandoverDefect;else->null}
@@ -3311,11 +3325,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             ProfileImages.preview(saved(key))?.let{bitmap->
                 panel.addView(ImageView(this).apply{setImageBitmap(bitmap);scaleType=ImageView.ScaleType.FIT_CENTER;contentDescription=t(k)},LinearLayout.LayoutParams(-1,dp(100)))
             }
-            panel.addView(button(t(285)){pickProfileGallery(request)})
-            panel.addView(button(t(339)){
-                try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="image/*";addCategory(Intent.CATEGORY_OPENABLE)},request)}
-                catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
-            })
+            panel.addView(button(t(285)){pickGallery(request)})
+            panel.addView(button(t(339)){pickImageFiles(request)})
             if(key=="logo"){
                 panel.addView(fieldLabel(t(342)))
                 val side=prefs.getString(PdfProfile.PREFIX+"logo_side","right")
@@ -3349,14 +3360,6 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 }
             }
         })
-    }
-    private fun pickProfileGallery(request:Int){
-        try{
-            startActivityForResult(Intent(Intent.ACTION_PICK,android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI).apply{setDataAndType(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,"image/*")},request)
-        }catch(e:android.content.ActivityNotFoundException){
-            try{startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).apply{type="image/*";addCategory(Intent.CATEGORY_OPENABLE)},request)}
-            catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
-        }catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
     }
     private fun editPdfText(){
         val f=form()
