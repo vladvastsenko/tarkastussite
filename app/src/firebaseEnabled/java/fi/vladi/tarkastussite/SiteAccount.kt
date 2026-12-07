@@ -76,11 +76,17 @@ internal class SiteAccount(private val activity:Activity) {
         val current=lease ?: return false
         return checkoutEnabled && current.active(s,System.currentTimeMillis(),SystemClock.elapsedRealtime())
     }
+    private val offlineStore by lazy { SiteOfflinePremiumStore(activity.applicationContext) }
+    fun offlinePremium():Boolean {
+        val s=status()
+        return DeveloperPremium.premium(BuildConfig.SITE_DEVELOPER_TEST,s) ||
+            checkoutEnabled && (premium() || offlineStore.active(s))
+    }
     fun adsAllowed():Boolean {
         val s=status()
         if(DeveloperPremium.eligible(BuildConfig.SITE_DEVELOPER_TEST,s))return !premium()
         if(!checkoutEnabled)return BuildConfig.SITE_DEVELOPER_TEST && !s.signedIn
-        return freeKnown && !premium() && !registrationReady && !pending
+        return freeKnown && !offlinePremium() && !registrationReady && !pending
     }
     private fun clearLease(){lease=null;freeKnown=false}
     private fun run(done:(AccountResult)->Unit,action:suspend ()->Unit){
@@ -119,12 +125,12 @@ internal class SiteAccount(private val activity:Activity) {
             val token=result["customToken"] as? String ?: error("Premium registration required")
             auth.signInWithCustomToken(token).await()
         }
-        DeveloperPremium.reset();clearLease()
+        DeveloperPremium.reset();clearLease();offlineStore.clear()
     }
     fun signInEmail(email:String,password:String,done:(AccountResult)->Unit)=run(done){
         require(email.isNotBlank() && password.length>=6)
         auth().signInWithEmailAndPassword(email,password).await()
-        DeveloperPremium.reset();clearLease()
+        DeveloperPremium.reset();clearLease();offlineStore.clear()
     }
     fun resetPassword(email:String,done:(AccountResult)->Unit)=run(done){
         require(email.isNotBlank())
@@ -155,7 +161,7 @@ internal class SiteAccount(private val activity:Activity) {
         }
         b.connect{result->
             if(!current()){offerFinished=true;purchasesFinished=true;finish();return@connect}
-            if(result.responseCode!=BillingClient.BillingResponseCode.OK){clearLease();offerFinished=true;purchasesFinished=true;finish();return@connect}
+            if(result.responseCode!=BillingClient.BillingResponseCode.OK){offerFinished=true;purchasesFinished=true;finish();return@connect}
             b.queryOffer{result,d,o->
                 if(current() && result.responseCode==BillingClient.BillingResponseCode.OK){details=d;offer=o;price=o?.pricingPhases?.pricingPhaseList?.lastOrNull()?.formattedPrice}
                 offerFinished=true;finish()
@@ -164,7 +170,7 @@ internal class SiteAccount(private val activity:Activity) {
                 scope.launch{
                     try{
                         if(!current())return@launch
-                        if(result.responseCode!=BillingClient.BillingResponseCode.OK){clearLease();return@launch}
+                        if(result.responseCode!=BillingClient.BillingResponseCode.OK)return@launch
                         val user=auth().currentUser
                         if(user!=null)user.reload().await()
                         if(!current())return@launch
@@ -182,7 +188,7 @@ internal class SiteAccount(private val activity:Activity) {
                             }
                             freeKnown=rows.isEmpty()
                         }else{
-                            purchase=null;permit=null;clearLease()
+                            purchase=null;permit=null
                             val p=usable.firstOrNull{it.accountIdentifiers?.obfuscatedAccountId==hash(uid)} ?: usable.singleOrNull()
                             if(p!=null){
                                 val response=call("verifyPremium",mapOf("purchaseToken" to p.purchaseToken))
@@ -192,11 +198,18 @@ internal class SiteAccount(private val activity:Activity) {
                                 val state=response["state"] as String
                                 if(response["eligible"]==true && state in setOf("ACTIVE","CANCELLED","GRACE_PERIOD") && expiry>System.currentTimeMillis()){
                                     lease=PremiumLease.issue(uid,expiry,System.currentTimeMillis(),SystemClock.elapsedRealtime())
-                                }else freeKnown=response["eligible"]==false
-                            }else freeKnown=rows.isEmpty()
+                                    // Deploying a paid-period field is optional. Do not extrapolate a legacy verifier's expiry.
+                                    val offlineExpiry=(response["offlineExpiresAt"] as? Number)?.toLong()
+                                    val serverTime=(response["verifiedAt"] as? Number)?.toLong()?.takeIf{it>0}
+                                    val bound=if(offlineExpiry!=null && serverTime!=null && offlineExpiry>serverTime)offlineExpiry else expiry
+                                    offlineStore.verified(uid,bound,serverTime)
+                                }else if(response["eligible"]==false || expiry<=System.currentTimeMillis()){
+                                    clearLease();offlineStore.clear();freeKnown=response["eligible"]==false
+                                }
+                            }else {clearLease();freeKnown=rows.isEmpty()}
                         }
                     }catch(e:CancellationException){throw e}
-                    catch(e:Exception){if(current()){clearLease();purchase=null;permit=null;pending=false}}
+                    catch(e:Exception){if(current()){purchase=null;permit=null;pending=false}}
                     finally{purchasesFinished=true;finish()}
                 }
             }
@@ -235,12 +248,12 @@ internal class SiteAccount(private val activity:Activity) {
         catch(e:Exception){/* Firebase session is already cleared. */}
     }
     fun signOut(done:(AccountResult)->Unit)=run(done){
-        auth().signOut();DeveloperPremium.reset();clearLease();purchase=null;permit=null;clearProvider()
+        auth().signOut();DeveloperPremium.reset();clearLease();offlineStore.clear();purchase=null;permit=null;clearProvider()
     }
     fun delete(done:(AccountResult)->Unit)=run(done){
         val auth=auth()
         requireNotNull(auth.currentUser).delete().await()
-        auth.signOut();DeveloperPremium.reset();clearLease();purchase=null;permit=null;pending=false;clearProvider()
+        auth.signOut();DeveloperPremium.reset();clearLease();offlineStore.clear();purchase=null;permit=null;pending=false;clearProvider()
     }
     fun close(){closed=true;queuedRefresh=null;scope.cancel();billing?.close()}
 }
