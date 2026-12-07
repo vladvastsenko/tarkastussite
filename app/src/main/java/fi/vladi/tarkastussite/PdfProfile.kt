@@ -72,6 +72,8 @@ internal data class PdfProfile(
             .setAlignment(if(item.placement.right)Layout.Alignment.ALIGN_OPPOSITE else Layout.Alignment.ALIGN_NORMAL)
             .setIncludePad(false).build()
     }
+    // Keep PDF-recorded images alive until the export is complete (two small profile images).
+    private val imageCache=mutableMapOf<String,Bitmap>()
     private fun imageHeight(item:Item)=if(item.key=="logo")48f else 42f
     private fun height(item:Item,width:Int,size:Float)=if(item.image)imageHeight(item)+6f else layout(item,width,size).height+4f
     private data class Band(val height:Float,val size:Float)
@@ -95,16 +97,16 @@ internal data class PdfProfile(
             var cursor=y
             for(item in items.filter{it.placement.bottom==bottom && it.placement.right==right && it.placement.visible(number,total)}){
                 if(item.image){
-                    val bytes=Base64.decode(item.value,Base64.DEFAULT)
-                    val bitmap=requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size))
-                    val flattened=whiteBitmap(bitmap)
-                    try{
-                        val h=imageHeight(item);val w=if(item.key=="logo")144f else 180f
-                        val scale=minOf(w/flattened.width,h/flattened.height)
-                        val left=if(right)x+250f-flattened.width*scale else x
-                        canvas.drawBitmap(flattened,null,RectF(left,cursor,left+flattened.width*scale,cursor+flattened.height*scale),
-                            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-                    }finally{flattened.recycle();bitmap.recycle()}
+                    val flattened=imageCache.getOrPut(item.key){
+                        val bytes=Base64.decode(item.value,Base64.DEFAULT)
+                        val bitmap=requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size))
+                        try{whiteBitmap(bitmap)}finally{bitmap.recycle()}
+                    }
+                    val h=imageHeight(item);val w=if(item.key=="logo")144f else 180f
+                    val scale=minOf(w/flattened.width,h/flattened.height)
+                    val left=if(right)x+250f-flattened.width*scale else x
+                    canvas.drawBitmap(flattened,null,RectF(left,cursor,left+flattened.width*scale,cursor+flattened.height*scale),
+                        Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
                 }else{
                     val layout=layout(item,250,band.size)
                     canvas.save();canvas.translate(x,cursor);layout.draw(canvas);canvas.restore()

@@ -6,7 +6,17 @@ class PdfProfileTest {
         assertEquals("",PdfProfile.select("private",false))
         assertEquals("value",PdfProfile.select(" value ",true))
         assertEquals(779f,PdfProfile().bodyBottom,0f)
-        assertEquals(700f,PdfProfile(signature="image").bodyBottom,0f)
+        assertEquals(731f,PdfProfile(signature="image").bodyBottom,0f)
+        assertTrue(PdfLayoutLabels.complete())
+        assertEquals(4,PdfLayoutOptions.count(null))
+        assertEquals(9,PdfLayoutOptions.count("9"))
+        assertEquals(4,PdfLayoutOptions.count("99"))
+        val first=PdfLayoutOptions.Placement(pages="first")
+        val last=PdfLayoutOptions.Placement(pages="last")
+        val ends=PdfLayoutOptions.Placement(pages="ends")
+        assertTrue(first.visible(1,3));assertFalse(first.visible(3,3))
+        assertTrue(last.visible(3,3));assertFalse(last.visible(1,3))
+        assertTrue(ends.visible(1,1));assertFalse(ends.visible(2,3))
         assertEquals(6,PdfProfile.keys.size)
     }
     @Test fun contactValidation(){

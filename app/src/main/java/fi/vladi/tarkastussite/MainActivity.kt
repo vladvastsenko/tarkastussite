@@ -3581,12 +3581,6 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         if(hasSelection)body.addView(button(t(251)){disconnectWorkspace()})
     }
     private fun pdfLanguageTitle()=t(22)+" (PDF)"
-    private fun languageSettings(panel:LinearLayout){
-        panel.addView(editEntryButton(t(21)+" · "+Labels.names.getValue(language)){chooseLanguage("ui_language",21)})
-        panel.addView(editEntryButton(pdfLanguageTitle()+" · "+Labels.names.getValue(defaultDocumentLanguage())){
-            chooseLanguage("document_language",22)
-        })
-    }
     private fun personalSettings(){
         val panel=LinearLayout(this).apply{
             orientation=LinearLayout.VERTICAL;background=background(Color.WHITE)
@@ -3879,7 +3873,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         account.refresh{
             showOrHideOfflineGate()
             if(!isDestroyed && !isFinishing && !busy && ::root.isInitialized && !welcomeVisible){
-                if(screen==3 && !personalSettingsOpen)render()
+                if(screen==3 && !personalSettingsOpen && !pdfLayoutOpen)render()
                 else if(screen!=3)ads.attach(root,siteAdsAllowed())
             }
         }

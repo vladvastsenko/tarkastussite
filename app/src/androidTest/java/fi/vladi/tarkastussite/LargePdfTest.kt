@@ -24,8 +24,8 @@ class LargePdfTest {
             }}
             EstimatePdf.write(file,listOf("Large report"),photos)
             assertEquals(50,generated)
-            val first=PdfPreviewPage.read(file,0);try{assertEquals(51,first.count)}finally{first.bitmap.recycle()}
-            val last=PdfPreviewPage.read(file,50);try{assertEquals(50,last.index)}finally{last.bitmap.recycle()}
+            val first=PdfPreviewPage.read(file,0);try{assertEquals(14,first.count)}finally{first.bitmap.recycle()}
+            val last=PdfPreviewPage.read(file,13);try{assertEquals(13,last.index)}finally{last.bitmap.recycle()}
             assertTrue(file.length()>0)
         }finally{file.delete()}
     }

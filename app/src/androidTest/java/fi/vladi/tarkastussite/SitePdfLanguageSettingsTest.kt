@@ -24,7 +24,7 @@ class SitePdfLanguageSettingsTest {
         for(i in 0 until group.childCount)yieldAll(group.getChildAt(i).allViews())
     }
 
-    @Test fun personalSettingsExposeBothLanguagesAndPdfUsesSavedLocaleWithoutPrompt() {
+    @Test fun separatePdfSettingsExposeDocumentLanguageAndPdfUsesSavedLocaleWithoutPrompt() {
         val instrumentation=InstrumentationRegistry.getInstrumentation()
         val context=instrumentation.targetContext
         val prefs=context.getSharedPreferences("site_settings",Context.MODE_PRIVATE)
@@ -43,15 +43,18 @@ class SitePdfLanguageSettingsTest {
             while(!opened && SystemClock.elapsedRealtime()<deadline){
                 instrumentation.runOnMainSync{
                     val views=activity.window.decorView.allViews().filter{it.isShown}.toList()
-                    opened=views.filterIsInstance<TextView>().any{it.text=="Interface language · English"}
+                    opened=views.filterIsInstance<TextView>().any{it.text==PdfLayoutLabels.get("en",0)}
                     if(!opened)views.firstOrNull{it.contentDescription=="Settings"}?.performClick()
                 }
                 if(!opened)SystemClock.sleep(100)
             }
-            assertTrue("The settings entry point must show the interface selector without opening edit details",opened)
+            assertTrue("The settings entry point must expose a separate PDF layout block",opened)
             instrumentation.runOnMainSync {
+                val views=activity.window.decorView.allViews().filterIsInstance<TextView>()
+                requireNotNull(views.firstOrNull{it.text==PdfLayoutLabels.get("en",0)}).performClick()
                 val texts=activity.window.decorView.allViews().filterIsInstance<TextView>().map{it.text.toString()}.toSet()
                 assertTrue("Document language (PDF) · Suomi" in texts)
+                assertFalse("Interface language · English" in texts)
                 val entry=MainActivity::class.java.getDeclaredMethod("exportTasks",List::class.java).apply{isAccessible=true}
                 entry.invoke(activity,listOf(SiteTask(projectId="language-test",title="PDF language fixture",
                     startDate="2026-01-01",endDate="2026-01-02")))
