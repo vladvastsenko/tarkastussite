@@ -63,6 +63,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("androidx.room:room-runtime:2.7.2")
     implementation("androidx.core:core:1.15.0")
+    implementation("androidx.activity:activity:1.10.1") // Platform Back dispatch on Android 13+
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("com.google.mlkit:text-recognition:16.0.1")
     kapt("androidx.room:room-compiler:2.7.2")

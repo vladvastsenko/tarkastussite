@@ -45,6 +45,17 @@ class SiteOfflineGateAndroidTest {
                     update.invoke(activity) // offline on first sample
                     val startup=gateField.get(activity) as AlertDialog
                     assertTrue(startup.isShowing)
+                    val copy=SiteOfflineLabels.get("en")
+                    val info=fields.getDeclaredMethod("offlinePremiumInfo",SiteOfflineLabels.Copy::class.java)
+                        .apply{isAccessible=true}.invoke(activity,copy) as AlertDialog
+                    info.show()
+                    try {
+                        fun matches(text:String)=arrayListOf<android.view.View>().also {
+                            info.window!!.decorView.findViewsWithText(it,text,android.view.View.FIND_VIEWS_WITH_TEXT)
+                        }
+                        assertTrue(matches(copy.network).isNotEmpty())
+                        assertTrue("No paid subscription route in the no-SDK build",matches(copy.subscription).isEmpty())
+                    } finally { info.dismiss() }
                     online.setBoolean(net,true)
                     update.invoke(activity)
                     assertFalse(startup.isShowing)

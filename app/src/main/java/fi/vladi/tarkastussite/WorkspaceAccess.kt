@@ -1,5 +1,6 @@
 package fi.vladi.tarkastussite
 
+import android.app.Activity
 import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
@@ -7,6 +8,7 @@ import android.os.Build
 import android.provider.DocumentsContract
 
 internal object WorkspaceAccess {
+    const val SHARED_FOLDER_REQUEST=108
     const val PRIVATE_BACKUP_REQUEST=114
     const val GRANT=Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 
@@ -14,16 +16,42 @@ internal object WorkspaceAccess {
         resolver.persistedUriPermissions.any{it.uri==uri && it.isReadPermission && it.isWritePermission}
     }.getOrDefault(false)
 
-    /** The picker is the authority for the selected tree. Do not query remote child
-     * listings (or create Site metadata) while recording the Android grant. */
-    fun keepSharedTree(
-        tree:Uri, privateTree:String?, acquire:(Uri,Int)->Unit, hasGrant:(Uri)->Boolean,
-    ) {
+    fun sharedPickerIntent():Intent=Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+
+    /** Store only the tree selected by Android. Remote checks belong to upload/browse,
+     * not to handling the picker grant. The caller captures the UID when launching. */
+    fun acceptSharedPickerResult(
+        resultCode:Int, data:Intent?, pickerUid:String?, currentUid:String?, previous:String?, privateTree:String?,
+        acquire:(Uri,Int)->Unit, hasGrant:(Uri)->Boolean, save:(String,String)->Unit, release:(Uri,Int)->Unit,
+    ):Boolean {
+        if(resultCode!=Activity.RESULT_OK)return false
+        val result=data ?: return false
+        val tree=result.data ?: return false
+        check(pickerUid!=null && pickerUid==currentUid)
+        val candidate=tree.toString()
+        validateSharedTree(tree,privateTree)
+        val alreadyGranted=hasGrant(tree)
+        try{
+            if(!alreadyGranted){
+                val flags=result.flags and GRANT
+                require(flags==GRANT)
+                acquire(tree,flags)
+                check(hasGrant(tree))
+            }
+            save(candidate,pickerUid)
+        }catch(e:Exception){
+            if(!alreadyGranted && previous!=candidate && hasGrant(tree))runCatching{release(tree,GRANT)}
+            throw e
+        }
+        if(previous!=null && previous!=candidate && !overlap(previous,privateTree))
+            runCatching{release(Uri.parse(previous),GRANT)}
+        return true
+    }
+
+    private fun validateSharedTree(tree:Uri,privateTree:String?) {
         require(tree.scheme=="content" && !tree.authority.isNullOrBlank() &&
             DocumentsContract.isTreeUri(tree) && DocumentsContract.getTreeDocumentId(tree).isNotBlank())
         require(!overlap(tree.toString(),privateTree))
-        if(!hasGrant(tree))acquire(tree,GRANT)
-        check(hasGrant(tree))
     }
 
     fun overlap(left:String?,right:String?):Boolean {

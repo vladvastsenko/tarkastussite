@@ -1,5 +1,7 @@
 package fi.vladi.tarkastussite
 
+import android.app.Activity
+import android.content.Intent
 import android.content.ContentProvider
 import android.content.ContentResolver
 import android.content.ContentValues
@@ -18,41 +20,77 @@ import org.junit.runner.RunWith
 class SharedDriveReconnectTest {
     private val tree=DocumentsContract.buildTreeDocumentUri("test.site.documents","existing-site-folder")
 
-    @Test fun acquirePermissionAgainAfterAppStateIsGone(){
-        var persisted=false
+    private val privateTree=DocumentsContract.buildTreeDocumentUri("test.site.documents","private-backups")
+    private val oldTree=DocumentsContract.buildTreeDocumentUri("test.site.documents","old-team-folder")
+
+    private inner class Selection {
+        val persisted=mutableSetOf<Uri>()
+        var saved:String?=null
         var acquireCount=0
-        fun connect()=WorkspaceAccess.keepSharedTree(tree,null,{uri,flags->
-            assertEquals(tree,uri)
-            assertEquals(WorkspaceAccess.GRANT,flags)
-            acquireCount++
-            persisted=true
-        },{persisted})
-        connect()
-        connect()
-        assertEquals(1,acquireCount)
-        persisted=false // Android grants and app preferences are removed on reinstall.
-        connect()
-        assertEquals(2,acquireCount)
+        var rejectGrant=false
+        fun result(
+            folder:Uri=tree, flags:Int=WorkspaceAccess.GRANT, resultCode:Int=Activity.RESULT_OK,
+            pickerUid:String?="account-a", currentUid:String?="account-a",
+        ):Boolean=WorkspaceAccess.acceptSharedPickerResult(
+            resultCode,Intent().setData(folder).addFlags(flags),pickerUid,currentUid,saved,privateTree.toString(),
+            {uri,grant->
+                assertEquals(WorkspaceAccess.GRANT,grant)
+                acquireCount++
+                if(rejectGrant)throw SecurityException("Provider refused new grant")
+                persisted+=uri
+            },
+            persisted::contains,
+            {uri,uid->assertEquals("account-a",uid);saved=uri},
+            {uri,_ -> persisted.remove(uri)},
+        )
+    }
+
+    @Test fun pickerResultNeedsOnlyAndroidGrantAndPersistsAgainAfterReinstall(){
+        val launch=WorkspaceAccess.sharedPickerIntent()
+        assertEquals(Intent.ACTION_OPEN_DOCUMENT_TREE,launch.action)
+        assertEquals(0,launch.flags)
+        val state=Selection()
+        // The real picker handler needs no connectivity or provider network query.
+        assertTrue(state.result())
+        assertEquals(tree.toString(),state.saved)
+        assertTrue(state.result(flags=0)) // Provider may omit flags when the grant already exists.
+        assertEquals(1,state.acquireCount)
+        state.persisted.clear() // Android grants and app preferences are removed on reinstall.
+        state.saved=null
+        assertTrue(state.result())
+        assertEquals(2,state.acquireCount)
+    }
+
+    @Test fun oldFolderAndPrivateBackupSurviveAnUnusablePickerResult(){
+        val state=Selection()
+        assertTrue(state.result(oldTree))
+        state.persisted+=privateTree
         assertThrows(IllegalArgumentException::class.java){
-            WorkspaceAccess.keepSharedTree(tree,tree.toString(),{_,_->fail("Must not acquire a private backup tree")},{true})
+            state.result(flags=Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        assertThrows(IllegalStateException::class.java){
-            WorkspaceAccess.keepSharedTree(tree,null,{_,_->Unit},{false})
-        }
+        assertThrows(IllegalArgumentException::class.java){state.result(privateTree)}
+        assertThrows(IllegalStateException::class.java){state.result(currentUid="account-b")}
+        assertFalse(state.result(resultCode=Activity.RESULT_CANCELED))
+        state.rejectGrant=true
+        assertThrows(SecurityException::class.java){state.result()}
+        assertEquals(oldTree.toString(),state.saved)
+        assertEquals(setOf(oldTree,privateTree),state.persisted)
+        state.rejectGrant=false
+        assertTrue(state.result())
+        assertEquals(setOf(tree,privateTree),state.persisted)
     }
 
     @Test @SdkSuppress(minSdkVersion=29)
     fun nonemptyFolderWithDelayedChildListingCanBeSelectedAgain(){
         val provider=FolderProvider()
         val remote=SafWorkspace(ContentResolver.wrap(provider),tree)
-        var persisted=false
-        fun connect()=WorkspaceAccess.keepSharedTree(tree,null,{_,_->persisted=true},{persisted})
-        connect()
-        persisted=false
+        val state=Selection()
+        assertTrue(state.result())
+        state.persisted.clear()
         provider.failList=true
         assertThrows(IllegalStateException::class.java){WorkspaceProtocol.validateSelection(remote)}
         val before=provider.queries
-        connect()
+        assertTrue(state.result())
         assertEquals("Selection must not ask Drive to enumerate its child files",before,provider.queries)
         provider.failList=false
         assertEquals(listOf("Existing.pdf"),remote.pdfItems(emptyList()).map{it.name})
