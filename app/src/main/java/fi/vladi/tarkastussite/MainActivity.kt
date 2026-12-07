@@ -1433,7 +1433,9 @@ class MainActivity : Activity() {
         val previous=Button(this).apply{text="‹";contentDescription="‹"}
         val next=Button(this).apply{text="›";contentDescription="›"}
         nav.addView(previous,LinearLayout.LayoutParams(0,-2,1f));nav.addView(status,LinearLayout.LayoutParams(0,-2,1f));nav.addView(next,LinearLayout.LayoutParams(0,-2,1f))
-        f.addView(nav);f.addView(image)
+        f.addView(nav)
+        f.addView(label(android.text.format.Formatter.formatFileSize(this,file.length()),14f))
+        f.addView(image)
         val dialog=AlertDialog.Builder(this).setTitle(t(36)).setView(ScrollView(this).apply{addView(f)})
             .setNegativeButton(t(14),null).apply{if(allowSave)setPositiveButton(t(40),null)}.create()
         fun controls(){
@@ -2458,7 +2460,7 @@ class MainActivity : Activity() {
                 val attached=dao.safetyPhotos().filter{it.findingId in byId}.sortedWith(compareBy<SafetyPhotoInfo>{it.findingId}.thenBy{if(it.phase=="before")0 else 1}.thenBy{it.createdAt})
                 val images=attached.map { photo ->
                     val finding=byId.getValue(photo.findingId)
-                    EstimatePdf.PhotoPage(Labels.text(lang,if(photo.phase=="before")186 else 187)+" · "+finding.zone+" · "+finding.description.take(300)+" · "+photo.createdAt.take(10)+" · "+finding.id) { PhotoMarkupRenderer.renderBitmap(dao,"safety",photo.id) }
+                    EstimatePdf.PhotoPage(Labels.text(lang,if(photo.phase=="before")186 else 187)+" · "+finding.zone+" · "+finding.description.take(300)+" · "+photo.createdAt.take(10)+" · "+finding.id,PhotoMarkupRenderer.hasMarks(dao,"safety",photo.id)) { PhotoMarkupRenderer.renderBitmap(dao,"safety",photo.id) }
                 }
                 EstimatePdf.write(file,SafetyDocument.create(project,round,counts,findings,lang),images,profile=PdfProfile.read(prefs,lang))
             }
@@ -2694,7 +2696,7 @@ class MainActivity : Activity() {
         busy=true
         worker.execute {
             val result=runCatching{
-                val images=HandoverEvidence.pages(rows,dao.handoverPhotos(),lang){PhotoMarkupRenderer.renderBitmap(dao,"handover",it)}
+                val images=HandoverEvidence.pages(rows,dao.handoverPhotos(),lang,{PhotoMarkupRenderer.hasMarks(dao,"handover",it)}){PhotoMarkupRenderer.renderBitmap(dao,"handover",it)}
                 EstimatePdf.write(file,HandoverDocument.create(project,client,h,rows,lang),images,profile=PdfProfile.read(prefs,lang))
             }
             runOnUiThread {
@@ -2805,7 +2807,7 @@ class MainActivity : Activity() {
             val result=runCatching {
                 val byId=rows.associateBy{it.id}
                 val attached=dao.warrantyPhotos().filter{it.eventId in byId}.sortedWith(compareBy<WarrantyPhotoInfo>{it.eventId}.thenBy{if(it.phase=="before")0 else 1}.thenBy{it.createdAt})
-                val images=attached.map{photo->val event=byId.getValue(photo.eventId);EstimatePdf.PhotoPage(Labels.text(lang,if(photo.phase=="before")186 else 187)+" · "+event.location+" · "+event.description.take(300)+" · "+photo.createdAt.take(10)+" · "+event.id){PhotoMarkupRenderer.renderBitmap(dao,"warranty",photo.id)}}
+                val images=attached.map{photo->val event=byId.getValue(photo.eventId);EstimatePdf.PhotoPage(Labels.text(lang,if(photo.phase=="before")186 else 187)+" · "+event.location+" · "+event.description.take(300)+" · "+photo.createdAt.take(10)+" · "+event.id,PhotoMarkupRenderer.hasMarks(dao,"warranty",photo.id)){PhotoMarkupRenderer.renderBitmap(dao,"warranty",photo.id)}}
                 EstimatePdf.write(file,WarrantyDocument.create(project,w,rows,lang),images,profile=PdfProfile.read(prefs,lang))
             }
             runOnUiThread {
@@ -2900,6 +2902,7 @@ class MainActivity : Activity() {
         if(accountPageOpen){accountPage();return}
         body.addView(label(t(3),22f))
         personalSettings()
+        pdfPhotoQualitySettings()
         val accountStatus=if(account.enabled)account.status() else null
         if(accountStatus!=null){
             body.addView(label(t(353),20f))
@@ -2918,6 +2921,18 @@ class MainActivity : Activity() {
         privateBackupSettings()
         driveWorkspaceSettings()
         if(accountStatus?.available==true && accountStatus.signedIn)accountActions()
+    }
+    private fun pdfPhotoQualitySettings() {
+        val labels=PdfQualityLabels.get(language)
+        val selected=PdfPhotoQuality.read(prefs.getString(PdfPhotoQuality.PREFERENCE,null))
+        body.addView(label(labels.title,20f))
+        body.addView(button(if(selected==PdfPhotoQuality.HIGH) labels.high else labels.ordinary) {
+            AlertDialog.Builder(this).setTitle(labels.title)
+                .setSingleChoiceItems(arrayOf(labels.ordinary,labels.high),selected.ordinal){dialog,index->
+                    prefs.edit().putString(PdfPhotoQuality.PREFERENCE,PdfPhotoQuality.entries[index].name).apply()
+                    dialog.dismiss();render()
+                }.setNegativeButton(t(14),null).show()
+        })
     }
     private fun driveWorkspaceSettings(){
         val copy=DriveWorkspaceLabels.get(language)

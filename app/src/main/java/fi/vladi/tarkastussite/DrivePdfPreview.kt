@@ -8,6 +8,7 @@ import java.io.RandomAccessFile
 /** Only a private, temporary preview copy. This does not save to a project or modify the provider. */
 internal object DrivePdfPreview {
     const val REQUEST = 113
+    const val LIMIT = 64 * 1024 * 1024
     private const val STALE_MILLIS=24L*60*60*1000
     private val cacheName=Regex("drive-preview-[0-9]+[.]pdf")
     fun pickerIntent()=Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -32,8 +33,8 @@ internal object DrivePdfPreview {
             }
     }
 
-    fun copy(cache:File,input:InputStream,limit:Int=WorkspaceDocuments.LIMIT):File {
-        require(limit in 8..WorkspaceDocuments.LIMIT)
+    fun copy(cache:File,input:InputStream,limit:Int=LIMIT):File {
+        require(limit in 8..LIMIT)
         cleanStale(cache)
         val target=File.createTempFile("drive-preview-",".pdf",cache)
         try {
@@ -60,7 +61,7 @@ internal object DrivePdfPreview {
     // Reject malformed or interrupted transfers before invoking Android 8's native PDF parser.
     internal fun checkComplete(file:File) {
         RandomAccessFile(file,"r").use { input ->
-            require(input.length() in 10..WorkspaceDocuments.LIMIT.toLong())
+            require(input.length() in 10..LIMIT.toLong())
             val header=ByteArray(5);input.readFully(header)
             require(header.contentEquals("%PDF-".toByteArray(Charsets.US_ASCII)))
             val tail=ByteArray(minOf(input.length(),1024L).toInt())
