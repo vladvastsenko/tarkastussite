@@ -1,0 +1,109 @@
+{
+  "chapters": [
+    {
+      "id": "start",
+      "body": [
+        "Au premier lancement de Site, choisissez la langue de l’application et appuyez sur « Continuer ». Les fonctions locales sont accessibles en mode invité, sans créer de compte.",
+        "Ouvrez « Clients », puis ajoutez un client et ses coordonnées. Ouvrez « Projets », créez un projet, choisissez le client et renseignez l’adresse du chantier.",
+        "Sélectionnez le projet actif depuis l’accueil. Avant d’enregistrer une nouvelle fiche, vérifiez le projet affiché, surtout si vous changez de chantier."
+      ],
+      "heading": "Créer votre premier chantier"
+    },
+    {
+      "id": "profile",
+      "body": [
+        "Les paramètres s’ouvrent avec l’icône d’engrenage en haut à droite. Ouvrez vos informations personnelles, modifiez votre nom, votre téléphone et votre adresse e-mail, puis enregistrez. Pour changer la langue de l’application, utilisez le réglage de la langue de l’interface.",
+        "Dans les paramètres PDF, vous pouvez définir une fonction, une signature, un logo, un en-tête et un pied de page. Choisissez les éléments à afficher et la position du logo, puis vérifiez l’aperçu. Une signature tracée à l’écran est une image, pas une signature numérique.",
+        "Choisissez la langue dans la boîte de dialogue d’exportation. Ce réglage change les libellés du document sans traduire vos notes ni modifier les PDF déjà enregistrés."
+      ],
+      "heading": "Coordonnées et langue"
+    },
+    {
+      "id": "calendar",
+      "body": [
+        "Le calendrier de l’accueil affiche un mois. Seuls les événements du jour apparaissent au-dessus. Utilisez les flèches pour changer de mois, puis touchez une date pour consulter ou ajouter un événement. Certaines échéances du projet peuvent aussi apparaître dans le calendrier. Ouvrez l’élément concerné pour configurer son rappel.",
+        "Pour un événement, renseignez le titre, la date et l’heure, activez le rappel et saisissez le délai en minutes. Indiquez 0 pour recevoir le rappel au début de l’événement. Enregistrez puis autorisez les notifications Android si demandé. Si vous les avez bloquées, ouvrez les réglages de notification du calendrier ou « Paramètres Android → Applications → Tarkastus Site → Notifications ».",
+        "Si votre version permet les rappels à heure exacte, autorisez-les dans les paramètres Android « Alarmes et rappels ». Sans cette option, Android peut notifier plus tard. Testez un événement prévu dans quelques minutes, écran verrouillé, avant d’utiliser les rappels sur le chantier."
+      ],
+      "heading": "Utiliser le calendrier et les rappels"
+    },
+    {
+      "id": "diary",
+      "body": [
+        "Ouvrez le journal, sélectionnez le projet et créez une entrée pour le jour voulu. Notez si nécessaire les personnes présentes, le travail effectué, les livraisons, les interruptions et les observations de sécurité.",
+        "Ajoutez des photos prises avec l’appareil ou choisies dans la galerie. Vérifiez chaque photo et ses annotations avant de partager. Les annotations sont conservées séparément de l’image d’origine.",
+        "Ouvrez les fiches liées au projet et à la date. Lors de l’export du journal, choisissez les données liées à inclure et, lorsque l’option existe, si les noms doivent apparaître."
+      ],
+      "heading": "Tenir un journal de chantier"
+    },
+    {
+      "id": "time",
+      "body": [
+        "Ajoutez d’abord un travailleur et un projet. Dans le suivi du temps, saisissez une période de travail manuellement ou lancez le chronomètre pour le travailleur et le projet sélectionnés. Mettez-le en pause pendant les interruptions, reprenez-le puis arrêtez-le. Vérifiez et enregistrez la période proposée : l’arrêt du chronomètre ne suffit pas à l’enregistrer.",
+        "Vérifiez la date, le début, la fin et la pause. Pour le travail de nuit, choisissez l’option indiquant que la période se termine le lendemain. Filtrez par travailleur, projet et date pour préparer la période à exporter. Le module propose les formats PDF et XLSX."
+      ],
+      "heading": "Suivre le temps de travail"
+    },
+    {
+      "id": "plan",
+      "body": [
+        "Créez des tâches en indiquant le projet, les dates et le statut. Désignez un responsable si nécessaire. Le diagramme de Gantt permet de visualiser les liens entre les dates et les dépendances. Une échéance affichée dans le calendrier ne remplace pas la vérification du planning.",
+        "Pour des contrôles réguliers, créez un modèle de liste de contrôle, avec un point par ligne. Utilisez ensuite ce modèle pour le projet concerné et cochez les points réalisés."
+      ],
+      "heading": "Planifier et contrôler les travaux"
+    },
+    {
+      "id": "cost",
+      "body": [
+        "Dans les estimations et offres, saisissez les coûts, quantités, unités, majorations et la TVA. Prévisualisez le devis client séparément de l’estimation interne. Vérifiez la devise et les hypothèses fiscales avant l’envoi.",
+        "Consignez séparément les travaux supplémentaires ou modificatifs et suivez le statut de la décision. L’application enregistre la décision que vous renseignez ; elle ne la signe pas au nom du client.",
+        "Utilisez les finances du chantier pour enregistrer les recettes et dépenses. Une photo du justificatif peut aider à remplir les champs, mais relisez chaque valeur reconnue et corrigez-la avant d’enregistrer. Ne confondez pas la valeur des achats et les opérations financières réelles."
+      ],
+      "heading": "Gérer les estimations, les modifications et les coûts"
+    },
+    {
+      "id": "stock",
+      "body": [
+        "Ajoutez un fournisseur, créez l’achat pour le bon projet, puis enregistrez les livraisons avec les quantités acceptées et refusées. Les quantités acceptées alimentent le stock du projet. Les mouvements de stock servent à saisir les quantités initiales, les autres entrées et les consommations. Vérifiez le matériau et l’unité avant d’enregistrer un mouvement."
+      ],
+      "heading": "Gérer les achats et les stocks"
+    },
+    {
+      "id": "safety",
+      "body": [
+        "Dans la sécurité du chantier, consignez les observations TR ou MVR et les constats appelant une correction, avec le lieu, l’échéance et les photos justificatives. Le score repose sur les observations saisies et ne constitue pas une preuve de conformité réglementaire. En cas de danger immédiat, agissez sur le chantier sans attendre un rappel.",
+        "Avant de clôturer la réception, utilisez la rubrique de réception et de remise pour noter les défauts et leur statut. Reprenez les dates de garantie du contrat et suivez les contrôles ou réclamations dans les documents de garantie."
+      ],
+      "heading": "Sécurité, réception et garantie"
+    },
+    {
+      "id": "pdf",
+      "body": [
+        "Ouvrez une fiche enregistrée ou sélectionnez un projet et une plage de dates dans le module approprié. Choisissez l’action PDF, puis la langue du document, avant la génération.",
+        "Dans l’aperçu, vérifiez le projet, les dates, les pièces jointes, les noms, le logo et la signature. Choisissez « Enregistrer » pour conserver le fichier final ou « Partager » pour l’envoyer.",
+        "Pour le dossier de remise, consultez la liste des documents et sélectionnez uniquement les fichiers destinés au destinataire. Le dossier client et les archives internes n’ont pas le même usage.",
+        "Un PDF ou un ZIP de remise est un export finalisé, pas une sauvegarde des données modifiables de Site. Vérifiez les noms, les photos et les autres éléments confidentiels avant le partage."
+      ],
+      "heading": "Prévisualiser, enregistrer et partager des documents"
+    },
+    {
+      "id": "backup",
+      "heading": "Effectuer et restaurer une sauvegarde privée"
+    },
+    {
+      "id": "drive",
+      "heading": "Partager via Google Drive"
+    },
+    {
+      "id": "account",
+      "body": [
+        "Il n’est pas nécessaire de se connecter pour utiliser les fiches locales et les exports. La rubrique « Compte et Premium » est distincte des paramètres locaux du projet. Utilisez-la pour vérifier l’accès ou gérer le compte si votre version le permet. Si le paiement n’est pas disponible, vous ne pouvez pas activer un abonnement payant depuis cette version.",
+        "Si un rappel manque, vérifiez l’autorisation des notifications et l’heure du rappel. Si un dossier manque, vérifiez que le compte y a accès, qu’il figure dans le sélecteur et que l’application peut y écrire. Si aucun document partagé ne correspond, il n’y a peut-être encore rien de publié pour ce projet. Conservez les copies locales pendant le dépannage de Drive."
+      ],
+      "heading": "Compte, accès et aide"
+    }
+  ],
+  "title": "Guide d’utilisation",
+  "intro": "Du premier chantier à la remise des ouvrages : gérer le chantier, produire les documents et protéger vos données dans Tarkastus Site.",
+  "contents": "Sommaire"
+}

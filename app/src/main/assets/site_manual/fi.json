@@ -1,0 +1,109 @@
+{
+  "chapters": [
+    {
+      "id": "start",
+      "body": [
+        "Valitse ensimmäisellä käynnistyskerralla sovelluksen kieli ja paina Jatka. Voit käyttää paikallisia toimintoja vierastilassa ilman käyttäjätiliä.",
+        "Avaa Asiakkaat ja lisää tilaaja sekä yhteystiedot. Avaa Kohteet, luo uusi työmaa, valitse asiakas ja täytä työmaan osoite.",
+        "Valitse aktiivinen työmaa etusivulta. Tarkista ennen tallentamista, mihin työmaahan uusi merkintä kuuluu, etenkin kun vaihdat työmaalta toiselle."
+      ],
+      "heading": "Luo ensimmäinen työmaasi"
+    },
+    {
+      "id": "profile",
+      "body": [
+        "Asetukset avautuvat oikean yläkulman rataskuvakkeesta. Avaa henkilötiedot, lisää tai muokkaa nimeä, puhelinnumeroa ja sähköpostiosoitetta ja tallenna muutokset. Voit vaihtaa käyttöliittymän kielen asetuksista.",
+        "PDF-asetuksissa voit lisätä tehtävänimikkeen, allekirjoituksen, logon sekä ylä- ja alatunnisteen. Valitse, mitä tietoja asiakirjaan tulostetaan, valitse logon sijainti ja tarkista esikatselu. Piirretty allekirjoitus on kuva, ei digitaalinen allekirjoitus.",
+        "Valitse asiakirjan kieli viennin yhteydessä. Valinta muuttaa asiakirjan otsikoita ja kenttien nimiä. Se ei käännä kirjoittamiasi muistiinpanoja eikä muuta aiemmin tallennettua PDF-tiedostoa."
+      ],
+      "heading": "Omat tiedot ja kieli"
+    },
+    {
+      "id": "calendar",
+      "body": [
+        "Etusivun kalenteri näyttää yhden kuukauden. Kalenterin yläpuolella näkyvät vain kuluvan päivän tapahtumat. Vaihda kuukautta nuolilla ja avaa päivä nähdäksesi tai lisätäksesi tapahtuman. Kalenterissa voi näkyä myös työmaan määräpäiviä. Avaa kyseinen merkintä, jos haluat asettaa sille muistutuksen.",
+        "Kirjoita tapahtuman nimi ja valitse päivä sekä kellonaika. Ota muistutus käyttöön ja ilmoita, kuinka monta minuuttia ennen tapahtumaa haluat ilmoituksen. Arvo 0 tarkoittaa tapahtuman alkamisaikaa. Tallenna tapahtuma ja salli Android-ilmoitukset pyydettäessä. Jos ilmoitukset on estetty, avaa kalenterin ilmoitusasetukset tai Androidin Asetukset → Sovellukset → Tarkastus Site → Ilmoitukset.",
+        "Jos versiossasi on tarkkojen muistutusten valinta, voit sallia ne Androidin Hälytykset ja muistutukset -asetuksista. Ilman tätä asetusta ilmoitus voi viivästyä. Testaa ilmoitus lukitulla näytöllä ennen kuin luotat siihen työmaalla."
+      ],
+      "heading": "Käytä kalenteria ja muistutuksia"
+    },
+    {
+      "id": "diary",
+      "body": [
+        "Avaa Päiväkirja, valitse työmaa ja tee merkintä oikealle päivälle. Kirjaa tarpeen mukaan työmaalla olleet henkilöt, tehdyt työt, toimitukset, keskeytykset ja turvallisuushavainnot.",
+        "Lisää kuvat kamerasta tai galleriasta. Tarkista kuva ja sen merkinnät ennen jakamista. Kuvaan tehdyt merkinnät tallennetaan erillään alkuperäisestä kuvasta.",
+        "Avaa työmaahan ja päivään liittyvät merkinnät. Päiväkirjan viennissä voit valita mukaan otettavat tiedot sekä nimien näyttämisen, jos valinta on käytettävissä."
+      ],
+      "heading": "Pidä työmaapäiväkirjaa"
+    },
+    {
+      "id": "time",
+      "body": [
+        "Lisää ensin työntekijä ja työmaa. Syötä Työajanseuranta-osiossa työvuoro käsin tai käynnistä ajastin valitulle työntekijälle ja työmaalle. Keskeytä ajanotto tauon ajaksi, jatka tauon jälkeen ja pysäytä työvuoron päättyessä. Tarkista ehdotettu työvuoro ja tallenna se. Ajastimen pysäyttäminen ei yksin tallenna työvuoroa.",
+        "Tarkista päivä, aloitus- ja lopetusaika sekä tauko. Jos vuoro päättyy keskiyön jälkeen, valitse, että vuoro päättyy seuraavana päivänä. Rajaa vietävä aineisto työntekijän, työmaan ja päivämäärän mukaan. Viennin tiedostomuodot ovat PDF ja XLSX."
+      ],
+      "heading": "Seuraa työaikaa"
+    },
+    {
+      "id": "plan",
+      "body": [
+        "Lisää tehtävä ja määritä työmaa, päivämäärät ja tila. Valitse tarvittaessa vastuuhenkilö. Gantt-näkymässä näet tehtävien ajoituksen ja riippuvuudet. Kalenterin määräpäivä ei korvaa työsuunnitelman tarkistamista.",
+        "Luo toistuvia tarkastuksia varten tarkistuslistapohja, jossa on yksi kohta rivillä. Luo pohjasta tarkistuslista oikealle työmaalle ja merkitse kohdat sitä mukaa kuin ne on tarkastettu."
+      ],
+      "heading": "Suunnittele tehtävät ja seuraa tarkastuksia"
+    },
+    {
+      "id": "cost",
+      "body": [
+        "Syötä kustannusarvioissa ja tarjouksissa määrät, yksiköt, kustannukset, kate ja arvonlisävero. Esikatsele asiakkaan tarjous ja sisäinen kustannusarvio erikseen. Tarkista valuutta ja verotiedot ennen lähettämistä.",
+        "Kirjaa lisä- ja muutostyöt erikseen ja seuraa niiden päätöksiä. Sovellus tallentaa antamasi päätöksen, mutta ei allekirjoita sitä asiakkaan puolesta.",
+        "Kirjaa toteutuneet tulot ja menot työmaan taloustietoihin. Kuittikuvan tunnistus voi auttaa täyttämään kenttiä. Tarkista jokainen tunnistettu arvo ennen tallentamista. Erota hankinnan suunniteltu arvo ja kirjatut kulut."
+      ],
+      "heading": "Hallitse kustannusarvioita, muutoksia ja kuluja"
+    },
+    {
+      "id": "stock",
+      "body": [
+        "Lisää toimittaja ja luo hankinta oikealle työmaalle. Kirjaa toimitukseen hyväksytty ja hylätty määrä. Hyväksytty määrä lisää työmaan varastosaldoa. Kirjaa alkusaldo, muu saapuva materiaali ja käyttö varastotapahtumina. Tarkista materiaali ja yksikkö ennen tallennusta."
+      ],
+      "heading": "Seuraa hankintoja ja materiaalivarastoa"
+    },
+    {
+      "id": "safety",
+      "body": [
+        "Kirjaa työturvallisuusosiossa TR- tai MVR-havainnot sekä korjausta vaativat puutteet sijainteineen, määräpäivineen ja kuvineen. Tulos perustuu kirjattuihin havaintoihin eikä osoita vaatimustenmukaisuutta. Puutu välittömään vaaraan työmaalla odottamatta sovelluksen muistutusta.",
+        "Kirjaa puutteet ja niiden tila ennen vastaanoton päättämistä. Syötä takuuajat sopimuksen mukaan ja seuraa takuutarkastuksia tai -vaatimuksia takuuasiakirjoissa."
+      ],
+      "heading": "Työturvallisuus, vastaanotto ja takuu"
+    },
+    {
+      "id": "pdf",
+      "body": [
+        "Avaa tallennettu merkintä tai valitse kyseisessä osiossa työmaa ja ajanjakso. Valitse PDF-toiminto ja asiakirjan kieli ennen luontia.",
+        "Tarkasta esikatselussa työmaa, päivämäärät, liitteet, nimet, logo ja allekirjoitus. Käytä Tallenna- tai Jaa-toimintoa sen mukaan, haluatko säilyttää tiedoston vai lähettää sen.",
+        "Tarkista luovutusaineiston asiakirjaluettelo ja valitse vain vastaanottajalle tarkoitetut tiedostot. Asiakkaan luovutuspaketti ja sisäinen arkisto palvelevat eri tarkoituksia.",
+        "PDF tai luovutuspaketin ZIP on valmis vientitiedosto, ei muokattavien Site-tietojen varmuuskopio. Tarkista nimet, valokuvat ja muut luottamukselliset tiedot ennen jakamista."
+      ],
+      "heading": "Esikatsele, tallenna ja jaa asiakirjoja"
+    },
+    {
+      "id": "backup",
+      "heading": "Varmuuskopioi ja palauta tiedot"
+    },
+    {
+      "id": "drive",
+      "heading": "Jaa Google Drivessa"
+    },
+    {
+      "id": "account",
+      "body": [
+        "Paikalliset tiedot ja viennit eivät edellytä kirjautumista. Käyttäjätilin ja Premiumin asetukset ovat erillään työmaan asetuksista. Niissä voit tarkistaa käyttöoikeuden tai hallita käyttäjätiliä, jos versiosi tukee sitä. Jos ostotoiminto ei ole käytettävissä, maksullista tilausta ei voi ottaa käyttöön kyseisestä versiosta.",
+        "Jos muistutus puuttuu, tarkista ilmoituslupa ja muistutuksen aika. Jos kansio ei näy, tarkista tilin käyttöoikeus, tiedostonvalitsimen kansiot ja kansion kirjoitusoikeus. Jos jaettuja asiakirjoja ei näy, kyseiselle työmaalle ei ehkä ole vielä julkaistu tiedostoja. Säilytä paikalliset kopiot, kun selvität Drive-ongelmaa."
+      ],
+      "heading": "Käyttäjätili, käyttöoikeus ja tuki"
+    }
+  ],
+  "title": "Käyttöopas",
+  "intro": "Ensimmäisestä työmaasta luovutukseen: hallitse työmaata, laadi asiakirjoja ja pidä tiedot tallessa Tarkastus Sitessa.",
+  "contents": "Sisällys"
+}

@@ -1,0 +1,109 @@
+{
+  "chapters": [
+    {
+      "id": "start",
+      "body": [
+        "La prima deschidere a aplicației Site, alegeți limba și apăsați „Continuați”. Funcțiile locale pot fi folosite ca vizitator, fără a crea un cont.",
+        "În „Clienți”, adăugați beneficiarul și datele de contact. În „Proiecte”, creați un proiect, alegeți beneficiarul și completați adresa șantierului.",
+        "Selectați proiectul activ pe ecranul principal. Înainte de a salva o înregistrare nouă, verificați proiectul afișat, mai ales când treceți de la un șantier la altul."
+      ],
+      "heading": "Configurarea primului șantier"
+    },
+    {
+      "id": "profile",
+      "body": [
+        "Deschideți setările din pictograma roată dințată din colțul dreapta sus. În secțiunea „Date personale”, editați și salvați numele, telefonul și adresa de e-mail. Modificați limba aplicației din setarea limbii interfeței.",
+        "În setările PDF puteți adăuga funcția, semnătura, sigla, antetul și subsolul. Alegeți elementele de inclus și poziția siglei, apoi verificați previzualizarea. Semnătura desenată este o imagine, nu o semnătură digitală.",
+        "Alegeți limba în fereastra de export. Se schimbă etichetele documentului, dar notele introduse nu sunt traduse și PDF-urile deja salvate nu sunt modificate."
+      ],
+      "heading": "Date personale și limbă"
+    },
+    {
+      "id": "calendar",
+      "body": [
+        "Calendarul de pe ecranul principal afișează o lună. Deasupra apar numai evenimentele de astăzi. Folosiți săgețile pentru a schimba luna, apoi atingeți o dată pentru a vedea sau a adăuga un eveniment. Calendarul poate afișa și termenele de proiect acceptate; deschideți elementul respectiv pentru a-i configura mementoul.",
+        "Introduceți titlul, data și ora evenimentului, activați mementoul și setați cu câte minute înainte să apară. Introduceți 0 pentru a primi notificarea la începutul evenimentului. Salvați și permiteți notificările Android când vi se cere. Dacă le-ați blocat, deschideți setările de notificare ale calendarului sau Setări Android → Aplicații → Tarkastus Site → Notificări.",
+        "Dacă versiunea oferă mementouri la oră exactă, permiteți-le din setările Android „Alarme și mementouri”. În lipsa acestei opțiuni, notificarea poate sosi mai târziu. Înainte de a vă baza pe mementouri pe șantier, testați cu ecranul blocat un eveniment programat peste câteva minute."
+      ],
+      "heading": "Calendar și mementouri"
+    },
+    {
+      "id": "diary",
+      "body": [
+        "Deschideți jurnalul, alegeți proiectul și adăugați o înregistrare pentru ziua corectă. După caz, notați personalul prezent pe șantier, lucrările efectuate, livrările, întreruperile și observațiile de securitate.",
+        "Adăugați fotografii din cameră sau galerie. Examinați fiecare imagine și adnotările ei înainte de partajare. Marcajele sunt stocate separat de fotografia-sursă.",
+        "Deschideți înregistrările asociate proiectului și datei. La exportul jurnalului, alegeți ce date asociate includeți și, dacă există opțiunea, dacă afișați numele."
+      ],
+      "heading": "Jurnalul de șantier"
+    },
+    {
+      "id": "time",
+      "body": [
+        "Adăugați mai întâi un lucrător și un proiect. În modulul de pontaj, introduceți manual tura sau porniți cronometrul pentru lucrătorul și proiectul alese. Puneți cronometrul pe pauză în pauze, reluați-l și opriți-l la final. Verificați tura propusă și salvați-o: simpla oprire a cronometrului nu o salvează.",
+        "Verificați data, ora începerii, ora încheierii și pauza. Pentru o tură de noapte, selectați opțiunea de încheiere în ziua următoare. Folosiți filtrele de lucrător, proiect și dată pentru a stabili perioada de export. Modulul oferă PDF și XLSX."
+      ],
+      "heading": "Pontajul"
+    },
+    {
+      "id": "plan",
+      "body": [
+        "Creați sarcini cu proiect, date și stare. Atribuiți, unde este cazul, un responsabil. Folosiți diagrama Gantt pentru a verifica termenele și dependențele. Un termen din calendar nu înlocuiește verificarea programului de lucrări.",
+        "Pentru verificări recurente, creați un șablon de listă de verificare (un element pe rând), apoi generați pe baza lui o listă pentru proiectul potrivit. Marcați elementele pe măsură ce le finalizați."
+      ],
+      "heading": "Planificarea sarcinilor și verificarea lucrărilor"
+    },
+    {
+      "id": "cost",
+      "body": [
+        "În „Devize și oferte”, introduceți costurile, cantitățile, unitățile, adaosul și TVA-ul. Previzualizați oferta pentru beneficiar separat de devizul intern. Verificați moneda și ipotezele fiscale înainte de trimitere.",
+        "Înregistrați separat lucrările suplimentare sau modificate și urmăriți stadiul deciziei. Aplicația înregistrează decizia introdusă, fără a o semna în numele beneficiarului.",
+        "În modulul financiar al șantierului, înregistrați veniturile și cheltuielile. Fotografia unui bon poate ajuta la completarea câmpurilor, dar verificați și corectați fiecare valoare recunoscută înainte de salvare. Păstrați distincte valorile achizițiilor și înregistrările financiare efective."
+      ],
+      "heading": "Devize, modificări și costuri"
+    },
+    {
+      "id": "stock",
+      "body": [
+        "Adăugați un furnizor, creați achiziția pentru proiectul potrivit și înregistrați livrările cu cantitățile acceptate și respinse. Cantitățile acceptate intră în stocul proiectului. În mișcările de stoc, introduceți stocul inițial, alte intrări sau consumul. Verificați materialul și unitatea înainte de înregistrare."
+      ],
+      "heading": "Achiziții și stocuri"
+    },
+    {
+      "id": "safety",
+      "body": [
+        "În secțiunea privind securitatea pe șantier, introduceți observațiile TR sau MVR și constatările ce necesită remediere, cu locul, termenul și fotografiile aferente. Punctajul se bazează pe observațiile introduse și nu dovedește respectarea legii. În caz de pericol iminent, luați măsuri imediat, fără a aștepta un memento.",
+        "În secțiunea „Recepție și predare”, înregistrați defectele și starea lor înainte de finalizarea recepției. Preluați datele garanției din contract și urmăriți inspecțiile și reclamațiile în documentele de garanție."
+      ],
+      "heading": "Securitate, recepție și garanție"
+    },
+    {
+      "id": "pdf",
+      "body": [
+        "Deschideți o înregistrare salvată sau selectați proiectul și intervalul de date în modulul potrivit. Alegeți acțiunea PDF și selectați limba documentului înainte de generare.",
+        "Verificați previzualizarea: proiectul, datele, atașamentele, numele, sigla și semnătura. Folosiți „Salvează” sau „Partajează” în funcție de scop, pentru a păstra sau trimite fișierul final.",
+        "Pentru documentația de predare, verificați indexul și selectați numai fișierele destinate destinatarului. Pachetul pentru beneficiar și arhiva internă au scopuri diferite.",
+        "Un PDF sau un ZIP de predare este un export final, nu o copie de rezervă a înregistrărilor editabile din Site. Verificați numele, fotografiile și celelalte materiale confidențiale înainte de partajare."
+      ],
+      "heading": "Previzualizarea, salvarea și partajarea documentelor"
+    },
+    {
+      "id": "backup",
+      "heading": "Copie de rezervă privată și restaurare"
+    },
+    {
+      "id": "drive",
+      "heading": "Partajarea prin Google Drive"
+    },
+    {
+      "id": "account",
+      "body": [
+        "Înregistrările locale și exporturile nu necesită autentificare. Secțiunea contului și a accesului Premium este separată de setările proiectului local. Folosiți-o pentru verificarea accesului sau gestionarea contului, dacă versiunea permite. Dacă achizițiile nu sunt disponibile, abonamentul cu plată nu poate fi activat din acea versiune.",
+        "Dacă nu primiți un memento, verificați permisiunea de notificare și ora setată. Dacă un folder lipsește, verificați accesul contului, dacă selectorul îl afișează și dacă aplicația are drept de scriere. Dacă nu apar documente, este posibil să nu fi fost publicat încă nimic pentru acel proiect. Păstrați copiile locale în timp ce rezolvați problemele cu Drive."
+      ],
+      "heading": "Cont, acces și ajutor"
+    }
+  ],
+  "title": "Ghid de utilizare",
+  "intro": "De la primul proiect de construcții până la predare: cum să administrați șantierul, să întocmiți documente și să vă protejați datele în Tarkastus Site.",
+  "contents": "Cuprins"
+}

@@ -34,3 +34,9 @@ Onboarding: language/Continue once, no skip checkbox; subsequent activity cold l
 Form clarity: explicit high-contrast Add worker, Add supplier and Add work shift actions, editable directory rows with native pencil icon, bold form labels, shared pencil drawable on all text/numeric inputs (transparent when disabled), editable record cards and explicit edit buttons. Selection-only and read-only content does not gain a pencil. All 25 locales.
 
 Settings: interface language joins the explicit Edit/Save personal-details panel; no default document language setting. Each generated PDF (including diary, time, estimate/offer, change, finance, safety, procurement, handover and warranty), time XLSX, and PDF bundle ZIP asks for a language on each export, initially selecting the UI language; cancel generates nothing. Existing files are unchanged. Account email is not displayed; sign-out and red confirmed account deletion are at the bottom of Settings. The legacy document-language backup field remains schema-compatible but is no longer a persistent preference.
+
+## Offline user guide
+
+**Settings → Open user guide** opens the bundled, native reader without an account or connection. The first ready home screen offers to open it. **Don't show again** saves a device-only choice; it does not hide the Settings entry or change the language picker or the welcome greeting. Without that choice, the reminder can appear on the next new launch.
+
+The 25 bundled guides are plain-text imports of the owner's localized Tarkastus Site website manual. Update them with `python3 scripts/import-site-manual.py <local-html-directory>`; use `nb.html` for the site's Norwegian `/no/` page. The backup and Drive chapters use the installed app's own current labels and warnings instead of older website paths.

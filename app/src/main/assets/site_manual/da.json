@@ -1,0 +1,109 @@
+{
+  "chapters": [
+    {
+      "id": "start",
+      "body": [
+        "Første gang du åbner Site, vælger du appens sprog og trykker på Fortsæt. Du kan bruge de lokale funktioner som gæst uden at oprette en konto.",
+        "Åbn Kunder, og tilføj kunden og kontaktoplysningerne. Åbn Projekter, opret et projekt, vælg kunden, og angiv byggepladsens adresse.",
+        "Vælg det aktive projekt på startsiden. Kontrollér projektet på hver ny registrering, før du gemmer, især når du skifter mellem byggepladser."
+      ],
+      "heading": "Opret din første byggeplads"
+    },
+    {
+      "id": "profile",
+      "body": [
+        "Indstillinger findes under tandhjulet øverst til højre. Åbn Personlige oplysninger, ret navn, telefonnummer og e-mailadresse, og gem. Brug indstillingen for grænsefladesprog til at ændre appens sprog.",
+        "I PDF-indstillingerne kan du tilføje stillingsbetegnelse, underskrift, logo, sidehoved og sidefod. Vælg, hvilke oplysninger der skal vises, og hvor logoet skal stå. Kontrollér forhåndsvisningen. En tegnet underskrift er et billede, ikke en digital signatur.",
+        "Vælg sproget i eksportdialogen. Det ændrer felternes betegnelser i dokumentet, men oversætter ikke dine egne noter og ændrer ikke en PDF, du allerede har gemt."
+      ],
+      "heading": "Personlige oplysninger og sprog"
+    },
+    {
+      "id": "calendar",
+      "body": [
+        "Kalenderen på startsiden viser én måned. Kun dagens begivenheder vises ovenover den. Brug pilene til at skifte måned, og tryk på en dato for at se eller tilføje en begivenhed. Frister fra visse projektmoduler kan også vises i kalenderen. Åbn den relevante post for at indstille dens påmindelse.",
+        "Angiv titel, dato og tidspunkt for begivenheden. Slå Påmindelse til, og vælg, hvor mange minutter før start den skal komme. Indtast 0 for at få påmindelsen ved start. Gem, og tillad Android-notifikationer, når du bliver spurgt. Hvis du har blokeret dem, skal du åbne kalenderens notifikationsindstillinger eller Android: Indstillinger → Apps → Tarkastus Site → Notifikationer.",
+        "Hvis din appversion understøtter præcise påmindelser, kan du tillade dem under Alarmer og påmindelser i Android. Uden den tilladelse kan Android vise påmindelserne senere. Afprøv en begivenhed et par minutter frem i tiden med låst skærm, før du gør dig afhængig af påmindelserne på byggepladsen."
+      ],
+      "heading": "Brug kalenderen og påmindelserne"
+    },
+    {
+      "id": "diary",
+      "body": [
+        "Åbn Dagbog, vælg projektet, og opret en post for den rigtige dag. Notér efter behov, hvem der var på pladsen, udført arbejde, leverancer, afbrydelser og sikkerhedsobservationer.",
+        "Tilføj billeder fra kameraet eller galleriet. Gennemgå hvert billede og dets markeringer, før du deler. Markeringerne gemmes adskilt fra originalbilledet.",
+        "Åbn relaterede registreringer for projektet og datoen. Når du eksporterer dagbogen, kan du vælge, hvilke relaterede oplysninger der skal med, og om navne skal vises, hvis valget findes."
+      ],
+      "heading": "Før byggedagbog"
+    },
+    {
+      "id": "time",
+      "body": [
+        "Tilføj først en medarbejder og et projekt. Under Tidsregistrering kan du indtaste en vagt manuelt eller starte tidtagningen for den valgte medarbejder og det valgte projekt. Sæt tidtagningen på pause i pauserne, fortsæt og stop, når arbejdet er slut. Kontrollér den foreslåede vagt, og gem den. Det er ikke nok bare at stoppe tidtagningen.",
+        "Kontrollér dato, start, slut og pause. Ved en nattevagt skal du vælge den mulighed, der angiver, at vagten slutter næste dag. Brug filtrene for medarbejder, projekt og dato til at vælge perioden til eksport. Modulet kan eksportere til PDF og XLSX."
+      ],
+      "heading": "Registrer arbejdstid"
+    },
+    {
+      "id": "plan",
+      "body": [
+        "Opret opgaver med projekt, datoer og status. Tildel en ansvarlig, hvor det er relevant. Brug Gantt-visningen til at se sammenhængen mellem datoer og afhængigheder. En frist i kalenderen erstatter ikke opfølgning på arbejdsplanen.",
+        "Lav en tjeklisteskabelon med ét punkt pr. linje til tilbagevendende kontroller. Brug skabelonen til at oprette en tjekliste for det rette projekt. Markér punkterne, efterhånden som de afsluttes."
+      ],
+      "heading": "Planlæg opgaver og følg op på arbejdet"
+    },
+    {
+      "id": "cost",
+      "body": [
+        "Brug Kalkulationer og tilbud til at indtaste omkostninger, mængder, enheder, påslag og moms. Se kundetilbuddet separat fra den interne kalkulation i forhåndsvisningen. Kontrollér valuta og momsforudsætninger før afsendelse.",
+        "Registrer ekstraarbejde og ændrede arbejder særskilt, og følg status på beslutningen. Appen gemmer den beslutning, du indtaster; den underskriver ikke på kundens vegne.",
+        "Registrer indtægter og udgifter under Byggepladsøkonomi. Et billede af en kvittering kan hjælpe med at udfylde felterne, men kontrollér alle aflæste værdier, og ret dem inden lagring. Hold indkøbsværdier og faktiske økonomiposter adskilt."
+      ],
+      "heading": "Håndter kalkulationer, ændringer og omkostninger"
+    },
+    {
+      "id": "stock",
+      "body": [
+        "Tilføj en leverandør, opret indkøbet for det rigtige projekt, og registrer derefter leverancer med godkendte og afviste mængder. De godkendte mængder tilføjes projektets lager. Brug lagerbevægelser til at registrere startbeholdning, øvrige modtagelser eller forbrug. Kontrollér materiale og enhed, inden du registrerer."
+      ],
+      "heading": "Hold styr på indkøb og lager"
+    },
+    {
+      "id": "safety",
+      "body": [
+        "Registrer TR- eller MVR-observationer og eventuelle forhold, der skal udbedres, under Byggepladssikkerhed. Angiv sted og frist, og vedlæg billeder. Indekset bygger på de registrerede observationer og dokumenterer ikke i sig selv overholdelse af lovkrav. Håndter akut fare på stedet uden at vente på en påmindelse fra appen.",
+        "Brug Aflevering og overdragelse til at registrere mangler og deres status, før godkendelsen afsluttes. Angiv garantidatoer fra kontrakten, og følg op på eftersyn eller reklamationer under Garantidokumenter."
+      ],
+      "heading": "Sikkerhed, aflevering og garanti"
+    },
+    {
+      "id": "pdf",
+      "body": [
+        "Åbn en gemt post, eller vælg projekt og datointerval i det relevante modul. Vælg PDF-funktionen, og vælg dokumentsprog, før du opretter filen.",
+        "Kontrollér projekt, datoer, bilag, navne, logo og underskrift i forhåndsvisningen. Vælg Gem eller Del, alt efter om du vil beholde eller sende den færdige fil.",
+        "Gennemgå dokumentoversigten under Afleveringsdokumentation, og markér kun de filer, modtageren skal have. Kundepakken og det interne arkiv har forskellige formål.",
+        "En PDF- eller ZIP-fil til aflevering er en færdig eksport, ikke en sikkerhedskopi af redigerbare Site-poster. Gennemgå navne, billeder og andre fortrolige oplysninger, før du deler."
+      ],
+      "heading": "Se forhåndsvisning, gem og del dokumenter"
+    },
+    {
+      "id": "backup",
+      "heading": "Lav en privat sikkerhedskopi, og gendan data"
+    },
+    {
+      "id": "drive",
+      "heading": "Del via Google Drev"
+    },
+    {
+      "id": "account",
+      "body": [
+        "Lokale registreringer og eksporter kræver ikke login. Konto og Premium er adskilt fra de lokale projektindstillinger. Her kan du se din adgang eller administrere en konto, når din version understøtter det. Hvis betaling ikke er tilgængelig i versionen, kan du ikke aktivere et betalt abonnement der.",
+        "Hvis en påmindelse udebliver, skal du kontrollere appens notifikationstilladelse og tidspunktet for påmindelsen. Hvis en mappe mangler, skal du kontrollere kontoens adgang, om mappevælgeren viser mappen, og om appen må skrive i den. Hvis der ikke vises delte dokumenter, er der måske endnu ikke udgivet noget for projektet. Behold lokale kopier, mens du fejlsøger Google Drev."
+      ],
+      "heading": "Konto, adgang og hjælp"
+    }
+  ],
+  "title": "Brugervejledning",
+  "intro": "Fra det første byggeprojekt til afleveringen: sådan styrer du byggepladsen, laver dokumenter og passer på dine oplysninger i Tarkastus Site.",
+  "contents": "Indhold"
+}

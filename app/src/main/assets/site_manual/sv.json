@@ -1,0 +1,109 @@
+{
+  "chapters": [
+    {
+      "id": "start",
+      "body": [
+        "När du startar Site för första gången väljer du språk och trycker på Fortsätt. Du kan använda appens lokala funktioner som gäst utan konto.",
+        "Öppna Kunder och lägg till kunden och kontaktuppgifterna. Öppna Projekt, skapa ett projekt, välj kunden och fyll i byggarbetsplatsens adress.",
+        "Välj aktivt projekt på startsidan. Kontrollera vilket projekt som anges för varje ny post innan du sparar, särskilt när du växlar mellan arbetsplatser."
+      ],
+      "heading": "Lägg upp din första byggarbetsplats"
+    },
+    {
+      "id": "profile",
+      "body": [
+        "Inställningarna finns under kugghjulet uppe till höger. Öppna Personuppgifter, ändra namn, telefonnummer och e-postadress och spara. Välj ett annat gränssnittsspråk om du vill ändra appens språk.",
+        "I PDF-inställningarna kan du lägga till befattning, underskrift, logotyp, sidhuvud och sidfot. Välj vilka uppgifter som ska visas och var logotypen ska placeras. Kontrollera förhandsgranskningen. En ritad underskrift är en bild, inte en digital signatur.",
+        "Välj språk i exportdialogen. Det ändrar fältnamnen i dokumentet men översätter inte dina egna anteckningar och ändrar inte en PDF som du redan sparat."
+      ],
+      "heading": "Personuppgifter och språk"
+    },
+    {
+      "id": "calendar",
+      "body": [
+        "Kalendern på startsidan visar en månad. Ovanför den visas bara dagens händelser. Byt månad med pilarna och tryck på ett datum för att visa eller lägga till en händelse. Även vissa projektfrister kan visas i kalendern. Öppna respektive post för att ställa in påminnelsen.",
+        "Ange rubrik, datum och tid för händelsen. Aktivera Påminnelse och ange hur många minuter i förväg den ska visas. Med 0 kommer påminnelsen vid starttiden. Spara och tillåt Android-aviseringar när du får frågan. Om de är blockerade öppnar du kalenderns aviseringsinställningar eller Android: Inställningar → Appar → Tarkastus Site → Aviseringar.",
+        "Om din version stöder exakta påminnelser tillåter du dem under Alarm och påminnelser i Android för bättre precision. Annars kan aviseringarna komma senare. Skapa en testhändelse några minuter framåt och lås skärmen innan du förlitar dig på påminnelserna på byggarbetsplatsen."
+      ],
+      "heading": "Använd kalendern och påminnelserna"
+    },
+    {
+      "id": "diary",
+      "body": [
+        "Öppna Dagbok, välj projekt och skapa en post för rätt dag. Anteckna vid behov vilka som var på plats, utfört arbete, leveranser, avbrott och iakttagelser om säkerheten.",
+        "Lägg till bilder från kameran eller galleriet. Kontrollera varje bild och dess markeringar innan du delar. Markeringarna lagras separat från originalbilden.",
+        "Öppna relaterade poster för projektet och datumet. När du exporterar dagboken kan du välja vilka relaterade uppgifter som ska tas med och, när valet finns, om namn ska visas."
+      ],
+      "heading": "För byggdagbok"
+    },
+    {
+      "id": "time",
+      "body": [
+        "Lägg först till en medarbetare och ett projekt. I Tidrapportering registrerar du ett arbetspass manuellt eller startar tidtagningen för vald medarbetare och valt projekt. Pausa vid raster, återuppta tidtagningen och stoppa den när arbetet är klart. Kontrollera passet som föreslås och spara det. Att bara stoppa tidtagningen sparar inte passet.",
+        "Kontrollera datum, start- och sluttid och rast. Om nattpasset slutar nästa dag väljer du alternativet för det. Filtrera på medarbetare, projekt och datum för att få den period du vill exportera. Modulen kan exportera PDF och XLSX."
+      ],
+      "heading": "Registrera arbetstid"
+    },
+    {
+      "id": "plan",
+      "body": [
+        "Skapa uppgifter med projekt, datum och status. Utse en ansvarig där det passar. I Gantt-vyn ser du hur datum och beroenden hänger ihop. En tidsfrist i kalendern ersätter inte uppföljning av arbetsplanen.",
+        "För återkommande kontroller skapar du en mall till en checklista med en punkt per rad. Använd mallen för att skapa en checklista för rätt projekt. Bocka av punkterna efter hand."
+      ],
+      "heading": "Planera uppgifter och följ upp arbetet"
+    },
+    {
+      "id": "cost",
+      "body": [
+        "Ange kostnader, mängder, enheter, påslag och moms under Kalkyler och offerter. Förhandsgranska kundofferten separat från den interna kalkylen. Kontrollera valuta och momsuppgifter innan du skickar.",
+        "Registrera ändrings- och tilläggsarbeten separat och följ beslutets status. Appen lagrar det beslut du anger; den skriver inte under åt kunden.",
+        "Använd Projektekonomi för att registrera inkomster och utgifter. Ett foto av ett kvitto kan hjälpa till att fylla i fälten, men kontrollera varje avläst värde och rätta det före sparandet. Håll inköpsvärden och faktiska ekonomiska poster åtskilda."
+      ],
+      "heading": "Hantera kalkyler, ändringar och kostnader"
+    },
+    {
+      "id": "stock",
+      "body": [
+        "Lägg till en leverantör, skapa inköpet för rätt projekt och registrera sedan leveranser med godkända och avvisade mängder. Godkända mängder förs till projektets lager. Registrera ingående lager, övriga inleveranser och förbrukning som lagertransaktioner. Kontrollera material och enhet före registrering."
+      ],
+      "heading": "Håll ordning på inköp och lager"
+    },
+    {
+      "id": "safety",
+      "body": [
+        "Registrera TR- eller MVR-observationer och brister som behöver åtgärdas under Arbetsplatssäkerhet. Lägg till plats, tidsfrist och foton. Indexet bygger på registrerade observationer och visar inte att alla lagkrav är uppfyllda. Åtgärda omedelbar fara på plats utan att vänta på en påminnelse från appen.",
+        "Registrera brister och deras status under Mottagning och överlämning innan du slutför godkännandet. Ange garantitider från avtalet och följ upp kontroller eller reklamationer under Garantidokument."
+      ],
+      "heading": "Säkerhet, godkännande och garanti"
+    },
+    {
+      "id": "pdf",
+      "body": [
+        "Öppna en sparad post eller välj projekt och datumintervall i rätt modul. Välj PDF-funktionen och sedan dokumentspråk innan du skapar filen.",
+        "Kontrollera projekt, datum, bilagor, namn, logotyp och underskrift i förhandsgranskningen. Välj Spara eller Dela beroende på om du vill behålla eller skicka den färdiga filen.",
+        "I Överlämningsdokumentation kontrollerar du dokumentförteckningen och väljer bara filer som är avsedda för mottagaren. Kundpaketet och det interna arkivet har olika syften.",
+        "En PDF eller ZIP för överlämning är en färdig export, inte en säkerhetskopia av redigerbara Site-poster. Kontrollera namn, foton och andra känsliga uppgifter innan du delar."
+      ],
+      "heading": "Förhandsgranska, spara och dela dokument"
+    },
+    {
+      "id": "backup",
+      "heading": "Säkerhetskopiera privat och återställ"
+    },
+    {
+      "id": "drive",
+      "heading": "Dela via Google Drive"
+    },
+    {
+      "id": "account",
+      "body": [
+        "Lokala poster och exporter kräver inte inloggning. Konto och Premium finns separat från lokala projektinställningar. Där kan du kontrollera åtkomsten eller hantera kontot när din version stöder det. Om köp inte är tillgängligt i appversionen kan du inte aktivera en betalprenumeration där.",
+        "Om en påminnelse uteblir kontrollerar du både appens aviseringsbehörighet och vald påminnelsetid. Om en mapp saknas kontrollerar du kontots åtkomst, om mappväljaren visar den och om appen får skriva till den. Om inga delade dokument visas kan det vara för att inget publicerats för projektet än. Behåll lokala kopior medan du felsöker Drive."
+      ],
+      "heading": "Konto, åtkomst och hjälp"
+    }
+  ],
+  "title": "Användarhandbok",
+  "intro": "Från det första byggprojektet till överlämningen: så hanterar du byggarbetsplatsen, skapar dokument och skyddar uppgifterna i Tarkastus Site.",
+  "contents": "Innehåll"
+}

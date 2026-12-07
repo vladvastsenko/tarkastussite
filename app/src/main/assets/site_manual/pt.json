@@ -1,0 +1,109 @@
+{
+  "chapters": [
+    {
+      "id": "start",
+      "body": [
+        "Na primeira abertura do Site, escolha o idioma da aplicação e toque em «Continuar». Pode usar as funções locais como convidado, sem criar uma conta.",
+        "Abra «Clientes» e adicione o cliente e os respetivos contactos. Abra «Projetos», crie um projeto, selecione o cliente e preencha a morada da obra.",
+        "Selecione o projeto ativo no ecrã inicial. Antes de guardar cada novo registo, verifique o projeto apresentado, especialmente ao alternar entre obras."
+      ],
+      "heading": "Configurar a primeira obra"
+    },
+    {
+      "id": "profile",
+      "body": [
+        "Abra as definições através da roda dentada no canto superior direito. Em «Dados pessoais», altere o nome, o telefone e o endereço de correio eletrónico e guarde. Para mudar o idioma da aplicação, utilize a definição do idioma da interface.",
+        "Nas definições de PDF pode acrescentar cargo, assinatura, logótipo, cabeçalho e rodapé. Selecione os elementos a incluir, escolha a posição do logótipo e consulte a pré-visualização. Uma assinatura desenhada é uma imagem, não uma assinatura digital.",
+        "Escolha o idioma na janela de exportação. Os rótulos do documento mudam, mas as notas que escreveu não são traduzidas e os PDF já guardados não são alterados."
+      ],
+      "heading": "Dados pessoais e idioma"
+    },
+    {
+      "id": "calendar",
+      "body": [
+        "O calendário do ecrã inicial mostra um mês. Acima dele aparecem apenas os eventos do dia. Use as setas para mudar de mês e toque numa data para consultar ou adicionar um evento. Alguns prazos de projeto também aparecem no calendário; abra o elemento respetivo para configurar o lembrete.",
+        "Introduza o título, a data e a hora do evento, ative «Lembrete» e indique a antecedência em minutos. Introduza 0 para receber o lembrete no início do evento. Guarde e autorize as notificações Android quando solicitado. Se as tiver bloqueado, abra as definições de notificações do calendário ou «Definições do Android → Aplicações → Tarkastus Site → Notificações».",
+        "Se a sua versão oferecer lembretes à hora exata, autorize-os em «Alarmes e lembretes» nas definições do Android. Sem esta opção, o Android pode notificar mais tarde. Antes de depender dos lembretes em obra, teste um evento daí a alguns minutos com o ecrã bloqueado."
+      ],
+      "heading": "Utilizar o calendário e os lembretes"
+    },
+    {
+      "id": "diary",
+      "body": [
+        "Abra o diário, escolha o projeto e crie uma entrada no dia correto. Registe, conforme necessário, as presenças em obra, os trabalhos executados, as entregas, as interrupções e as observações de segurança.",
+        "Adicione fotografias da câmara ou da galeria. Antes de partilhar, reveja cada fotografia e as respetivas anotações. As marcações são guardadas separadamente da imagem original.",
+        "Abra os registos associados ao projeto e à data. Ao exportar o diário, pode escolher os dados relacionados a incluir e, quando essa opção estiver disponível, se pretende mostrar os nomes."
+      ],
+      "heading": "Manter um diário de obra"
+    },
+    {
+      "id": "time",
+      "body": [
+        "Adicione primeiro um trabalhador e um projeto. No registo de horas, introduza manualmente um turno ou inicie o cronómetro para o trabalhador e o projeto selecionados. Coloque em pausa durante os intervalos, retome e pare no fim. Reveja e guarde o turno proposto: parar o cronómetro não guarda o turno por si só.",
+        "Confira a data, o início, o fim e o intervalo. Num turno noturno, selecione a opção que indica que termina no dia seguinte. Use os filtros por trabalhador, projeto e data para preparar o período a exportar. O módulo exporta em PDF e XLSX."
+      ],
+      "heading": "Registar o tempo de trabalho"
+    },
+    {
+      "id": "plan",
+      "body": [
+        "Crie tarefas com um projeto, datas e estado. Atribua um responsável quando aplicável. Use o diagrama de Gantt para entender a relação entre as datas e as dependências. Um prazo no calendário não substitui a verificação do plano de trabalho.",
+        "Para verificações periódicas, crie um modelo de lista de verificação com um elemento por linha. A partir do modelo, crie a lista para o projeto adequado e assinale os elementos à medida que são concluídos."
+      ],
+      "heading": "Planear tarefas e verificar trabalhos"
+    },
+    {
+      "id": "cost",
+      "body": [
+        "Em «Orçamentos e propostas», introduza custos, quantidades, unidades, acréscimos e IVA. Pré-visualize a proposta ao cliente separadamente do cálculo interno. Antes do envio, confirme a moeda e os pressupostos fiscais.",
+        "Registe separadamente trabalhos adicionais ou alterados e acompanhe o estado da decisão. A aplicação regista a decisão introduzida, mas não assina em nome do cliente.",
+        "Nas finanças da obra, registe receitas e despesas. Uma fotografia do comprovativo pode ajudar a preencher campos; confira todos os valores reconhecidos e corrija-os antes de guardar. Mantenha os valores das compras separados dos movimentos financeiros efetivos."
+      ],
+      "heading": "Gerir orçamentos, alterações e custos"
+    },
+    {
+      "id": "stock",
+      "body": [
+        "Adicione um fornecedor, crie a compra para o projeto correto e registe as entregas com as quantidades aceites e rejeitadas. As quantidades aceites entram nas existências do projeto. Utilize os movimentos de stock para registar o stock inicial, outras entradas ou os consumos. Confirme o material e a unidade antes de registar um movimento."
+      ],
+      "heading": "Organizar compras e existências"
+    },
+    {
+      "id": "safety",
+      "body": [
+        "Em «Segurança em obra», registe observações TR ou MVR e anomalias a corrigir, indicando local, prazo e fotografias comprovativas. O índice é calculado a partir das observações registadas e não comprova conformidade legal. Perante um perigo imediato, intervenha na obra sem esperar por um aviso da aplicação.",
+        "Em «Receção e entrega», registe os defeitos e o respetivo estado antes de concluir a receção. Registe as datas de garantia a partir do contrato e acompanhe inspeções ou reclamações nos documentos de garantia."
+      ],
+      "heading": "Segurança, receção e garantia"
+    },
+    {
+      "id": "pdf",
+      "body": [
+        "Abra um registo guardado ou escolha o projeto e o intervalo de datas no módulo adequado. Selecione a opção de PDF, e depois o idioma do documento, antes de o gerar.",
+        "Na pré-visualização, confira projeto, datas, anexos, nomes, logótipo e assinatura. Escolha «Guardar» para conservar o ficheiro final ou «Partilhar» para o enviar.",
+        "Na documentação de entrega, reveja o índice e selecione apenas os ficheiros destinados ao destinatário. O dossiê do cliente e o arquivo interno têm fins diferentes.",
+        "Um PDF ou ZIP de entrega é uma exportação final, não uma cópia de segurança dos registos editáveis do Site. Reveja nomes, fotografias e outras informações confidenciais antes de partilhar."
+      ],
+      "heading": "Pré-visualizar, guardar e partilhar documentos"
+    },
+    {
+      "id": "backup",
+      "heading": "Criar e restaurar uma cópia de segurança privada"
+    },
+    {
+      "id": "drive",
+      "heading": "Partilhar através do Google Drive"
+    },
+    {
+      "id": "account",
+      "body": [
+        "Não é preciso iniciar sessão para usar os registos e as exportações locais. A secção «Conta e Premium» está separada das definições locais do projeto. Utilize-a para consultar o acesso ou gerir a conta se a sua versão o permitir. Se a compra não estiver disponível, não poderá ativar uma subscrição paga a partir dessa versão.",
+        "Se faltar um lembrete, confirme a permissão de notificações da aplicação e a hora do lembrete. Se faltar uma pasta, confirme o acesso da conta e se o seletor a mostra e a aplicação pode escrever nela. Se não aparecerem documentos partilhados correspondentes, poderá ainda não ter sido publicado nada para esse projeto. Mantenha as cópias locais enquanto resolver problemas do Drive."
+      ],
+      "heading": "Conta, acesso e ajuda"
+    }
+  ],
+  "title": "Guia de utilização",
+  "intro": "Da primeira obra à entrega: como gerir a obra, preparar documentos e proteger os seus registos no Tarkastus Site.",
+  "contents": "Índice"
+}

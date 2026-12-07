@@ -1,0 +1,109 @@
+{
+  "chapters": [
+    {
+      "id": "start",
+      "body": [
+        "Przy pierwszym uruchomieniu Site wybierz język aplikacji i dotknij „Kontynuuj”. Z funkcji lokalnych można korzystać jako gość, bez zakładania konta.",
+        "Otwórz „Klienci” i dodaj klienta oraz dane kontaktowe. W „Projektach” utwórz projekt, wybierz klienta i wpisz adres budowy.",
+        "Na ekranie głównym wybierz aktywny projekt. Przed zapisem sprawdzaj projekt wskazany przy każdym nowym wpisie, szczególnie gdy pracujesz na różnych budowach."
+      ],
+      "heading": "Konfiguracja pierwszej budowy"
+    },
+    {
+      "id": "profile",
+      "body": [
+        "Ustawienia otworzysz ikoną koła zębatego w prawym górnym rogu. W sekcji „Dane osobowe” edytuj i zapisz imię i nazwisko, telefon oraz adres e-mail. Język aplikacji zmienisz w ustawieniu języka interfejsu.",
+        "W ustawieniach PDF możesz dodać stanowisko, podpis, logo, nagłówek i stopkę. Zaznacz elementy, które mają się pojawić, wybierz położenie logo i sprawdź podgląd. Odręcznie narysowany podpis jest obrazem, a nie podpisem cyfrowym.",
+        "W oknie eksportu wybierz język. Zmieni to etykiety dokumentu, ale nie przetłumaczy wpisanych uwag ani nie zmodyfikuje zapisanych plików PDF."
+      ],
+      "heading": "Dane osobowe i język"
+    },
+    {
+      "id": "calendar",
+      "body": [
+        "Kalendarz na ekranie głównym obejmuje jeden miesiąc. Nad nim wyświetlają się tylko dzisiejsze wydarzenia. Zmień miesiąc strzałkami, a następnie dotknij daty, aby wyświetlić lub dodać wydarzenie. W kalendarzu mogą się także pojawiać obsługiwane terminy projektu; otwórz odpowiednią pozycję, aby ustawić przypomnienie.",
+        "Wpisz tytuł, datę i godzinę wydarzenia, włącz „Przypomnienie” i określ, ile minut wcześniej ma nadejść. Wpisz 0, aby otrzymać je na początku wydarzenia. Zapisz i zezwól na powiadomienia, gdy Android o to poprosi. Jeśli zostały zablokowane, otwórz ustawienia powiadomień kalendarza lub Ustawienia Androida → Aplikacje → Tarkastus Site → Powiadomienia.",
+        "Jeśli Twoja wersja obsługuje dokładne przypomnienia, zezwól na nie w ustawieniach „Alarmy i przypomnienia” systemu Android. Bez tego powiadomienie może nadejść później. Przed użyciem na budowie przetestuj wydarzenie zaplanowane za kilka minut przy zablokowanym ekranie."
+      ],
+      "heading": "Kalendarz i przypomnienia"
+    },
+    {
+      "id": "diary",
+      "body": [
+        "Otwórz „Dziennik”, wybierz projekt i dodaj wpis z właściwą datą. Zależnie od potrzeb zapisz obecność na budowie, wykonane prace, dostawy, przerwy i uwagi dotyczące bezpieczeństwa.",
+        "Dodaj zdjęcia z aparatu lub galerii. Przed udostępnieniem sprawdź każde zdjęcie i naniesione oznaczenia. Oznaczenia są zapisywane oddzielnie od zdjęcia źródłowego.",
+        "Otwórz wpisy powiązane z projektem i datą. Podczas eksportu dziennika wybierz dane powiązane do uwzględnienia i, jeśli jest taka opcja, zdecyduj, czy pokazać nazwiska."
+      ],
+      "heading": "Prowadzenie dziennika budowy"
+    },
+    {
+      "id": "time",
+      "body": [
+        "Najpierw dodaj pracownika i projekt. W ewidencji czasu pracy wpisz zmianę ręcznie lub uruchom licznik dla wybranego pracownika i projektu. Wstrzymaj go na czas przerwy, wznów pracę, a na końcu zatrzymaj. Sprawdź proponowaną zmianę i zapisz ją: samo zatrzymanie licznika nie zapisuje zmiany.",
+        "Sprawdź datę, początek, koniec i przerwę. W przypadku zmiany nocnej wybierz opcję zakończenia następnego dnia. Filtruj według pracownika, projektu i daty, aby przygotować okres do eksportu. Moduł obsługuje PDF i XLSX."
+      ],
+      "heading": "Ewidencja czasu pracy"
+    },
+    {
+      "id": "plan",
+      "body": [
+        "Twórz zadania przypisane do projektu, z datami i statusem. W razie potrzeby wskaż osobę odpowiedzialną. Na wykresie Gantta sprawdź terminy i zależności. Termin w kalendarzu nie zastępuje kontroli harmonogramu prac.",
+        "Dla powtarzalnych kontroli utwórz szablon listy kontrolnej (jedna pozycja w wierszu), a następnie użyj go do utworzenia listy dla właściwego projektu. Oznaczaj pozycje w miarę ich wykonywania."
+      ],
+      "heading": "Planowanie zadań i kontrola prac"
+    },
+    {
+      "id": "cost",
+      "body": [
+        "W „Kosztorysach i ofertach” wprowadź koszty, ilości, jednostki, narzut i VAT. Wyświetl podgląd oferty dla klienta oddzielnie od wewnętrznego kosztorysu. Przed wysłaniem sprawdź walutę i założenia podatkowe.",
+        "Rejestruj oddzielnie roboty dodatkowe lub zamienne i śledź status decyzji. Aplikacja zapisuje wprowadzoną decyzję; nie podpisuje jej w imieniu klienta.",
+        "W finansach budowy ewidencjonuj przychody i wydatki. Zdjęcie paragonu może pomóc w wypełnieniu pól, ale przed zapisaniem sprawdź i popraw wszystkie rozpoznane wartości. Oddzielaj wartość zakupów od rzeczywistych zapisów finansowych."
+      ],
+      "heading": "Kosztorysy, zmiany i koszty"
+    },
+    {
+      "id": "stock",
+      "body": [
+        "Dodaj dostawcę, utwórz zakup dla właściwego projektu i zarejestruj dostawy, wskazując ilości przyjęte i odrzucone. Przyjęte ilości zasilają zapas projektu. W ruchach magazynowych wpisuj stan początkowy, inne przyjęcia lub zużycie. Przed zapisem sprawdź materiał i jednostkę."
+      ],
+      "heading": "Zakupy i zapasy"
+    },
+    {
+      "id": "safety",
+      "body": [
+        "W module bezpieczeństwa budowy zapisuj obserwacje TR lub MVR i nieprawidłowości wymagające działań naprawczych wraz z lokalizacją, terminem i zdjęciami. Wynik opiera się na wpisanych obserwacjach i nie stanowi dowodu zgodności z przepisami. Nie czekaj na przypomnienie z aplikacji w razie bezpośredniego zagrożenia na budowie.",
+        "W sekcji „Odbiór i przekazanie” zarejestruj usterki oraz ich status przed zakończeniem odbioru. Wpisz daty gwarancji zgodnie z umową i śledź przeglądy lub zgłoszenia w dokumentach gwarancyjnych."
+      ],
+      "heading": "Bezpieczeństwo, odbiór i gwarancja"
+    },
+    {
+      "id": "pdf",
+      "body": [
+        "Otwórz zapisany wpis lub wybierz projekt i zakres dat w odpowiednim module. Wybierz operację PDF, a przed wygenerowaniem dokumentu wybierz jego język.",
+        "Sprawdź podgląd: projekt, daty, załączniki, nazwiska, logo i podpis. Świadomie wybierz „Zapisz” lub „Udostępnij”, aby zachować lub wysłać gotowy plik.",
+        "Przy dokumentacji odbiorowej sprawdź wykaz dokumentów i zaznacz tylko pliki przeznaczone dla odbiorcy. Pakiet dla klienta i archiwum wewnętrzne służą różnym celom.",
+        "PDF lub ZIP przekazania to gotowy eksport, a nie kopia zapasowa edytowalnych danych Site. Przed udostępnieniem sprawdź dane osobowe, zdjęcia i inne poufne materiały."
+      ],
+      "heading": "Podgląd, zapis i udostępnianie dokumentów"
+    },
+    {
+      "id": "backup",
+      "heading": "Prywatna kopia zapasowa i przywracanie"
+    },
+    {
+      "id": "drive",
+      "heading": "Udostępnianie przez Dysk Google"
+    },
+    {
+      "id": "account",
+      "body": [
+        "Lokalne wpisy i eksport nie wymagają logowania. Sekcja konta i Premium jest oddzielona od ustawień lokalnego projektu. Umożliwia sprawdzenie uprawnień lub zarządzanie kontem, o ile wersja to obsługuje. Gdy zakupy nie są dostępne, z tej wersji nie włączysz płatnej subskrypcji.",
+        "Jeśli brak przypomnienia, sprawdź uprawnienia do powiadomień oraz godzinę i wyprzedzenie przypomnienia. Jeśli brakuje folderu, sprawdź dostęp konta, widoczność w selektorze i uprawnienie do zapisu. Brak dokumentów może oznaczać, że dla projektu nic jeszcze nie opublikowano. Podczas rozwiązywania problemów z Dyskiem zachowaj kopie lokalne."
+      ],
+      "heading": "Konto, dostęp i pomoc"
+    }
+  ],
+  "title": "Instrukcja obsługi",
+  "intro": "Od pierwszej budowy do odbioru: zarządzaj pracami, twórz dokumenty i chroń swoje dane w Tarkastus Site.",
+  "contents": "Spis treści"
+}
