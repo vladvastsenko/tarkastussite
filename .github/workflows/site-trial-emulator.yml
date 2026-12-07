@@ -1,0 +1,34 @@
+name: Site trial emulator
+on:
+  push:
+    branches: [feature/site-trial-emulator]
+  pull_request:
+    paths:
+      - "trial-server/emulator*"
+      - "trial-server/firebase.emulator.json"
+      - ".github/workflows/site-trial-emulator.yml"
+permissions:
+  contents: read
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    defaults:
+      run:
+        working-directory: trial-server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: trial-server/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - run: npm ci --no-fund --no-audit
+      - name: Test only a disposable Firebase demo project
+        env:
+          GCLOUD_PROJECT: demo-tarkastus-site-trial
+        run: npx --yes --package firebase-tools@15.38.1 firebase emulators:exec --project demo-tarkastus-site-trial --config firebase.emulator.json --only auth,firestore,functions "node --test emulator.test.js"
