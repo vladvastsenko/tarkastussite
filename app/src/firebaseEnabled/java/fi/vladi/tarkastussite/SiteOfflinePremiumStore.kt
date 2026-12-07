@@ -13,8 +13,8 @@ import javax.crypto.Mac
 import javax.crypto.SecretKey
 
 /** Device-private, integrity-protected evidence; never stores a billing token or password. */
-internal class SiteOfflinePremiumStore(private val context: Context) {
-    private val prefs = context.getSharedPreferences("site_verified_offline_v1", Context.MODE_PRIVATE)
+internal class SiteOfflinePremiumStore(private val context: Context, private val trial:Boolean=false) {
+    private val prefs = context.getSharedPreferences(if(trial)"site_verified_trial_v1" else "site_verified_offline_v1", Context.MODE_PRIVATE)
     private var loaded = false
     private var cached: OfflinePremiumProof? = null
     private var persistedHighWater = 0L
@@ -63,7 +63,7 @@ internal class SiteOfflinePremiumStore(private val context: Context) {
 
     private fun key(create: Boolean): SecretKey? {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        val alias = "tarkastus_site_verified_offline_hmac_v1"
+        val alias = if(trial)"tarkastus_site_verified_trial_hmac_v1" else "tarkastus_site_verified_offline_hmac_v1"
         return ks.getKey(alias, null) as? SecretKey ?: if (create) {
             KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_HMAC_SHA256, "AndroidKeyStore").apply {
                 init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY).build())

@@ -142,7 +142,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             offlineHandler.postDelayed(this,15_000L)
         }
     }
-    private fun workRestricted():Boolean=account.enabled && !internet.online && !account.offlinePremium()
+    private fun workRestricted():Boolean=account.enabled && !internet.online && !account.offlinePremium() && !GuestTrial.active(guestTrial)
     private fun interceptOfflineWork():Boolean {
         if(firstWelcome || locked() || !workRestricted())return false
         showOrHideOfflineGate()
@@ -185,6 +185,12 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val actions=form()
         actions.addView(label(copy.note,16f))
         actions.addView(button(copy.retry){internet.check();showOrHideOfflineGate()})
+        if(trialAvailable() && guestTrial==null && !account.status().signedIn){
+            val trial=GuestTrialLabels.get(language)
+            actions.addView(label(trial.scope,14f))
+            actions.addView(button(trial.start){startSiteTrial()})
+        }
+
         actions.addView(button(copy.learn){
             AlertDialog.Builder(this).setTitle(copy.learn).setMessage(copy.benefit+"\n\n"+premiumTerms(language).first)
                 .setNegativeButton(t(14),null).setPositiveButton(copy.subscription){_,_->
@@ -3529,6 +3535,20 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     private fun trialAvailable() = GuestTrial.offered(account.enabled, account.checkoutEnabled, BuildConfig.SITE_DEVELOPER_TEST)
     private fun trialEnded() = trialAvailable() && guestTrial?.remaining == 0L && !account.premium() && !account.registrationReady
+    private fun startSiteTrial(){
+        if(!trialAvailable() || account.status().signedIn || !guestTrialStore.start()){
+            Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return
+        }
+        updateGuestTrial(refreshUi=false);showOrHideOfflineGate();render()
+    }
+    private fun startSiteAccountTrial(){
+        if(!internet.online || !account.checkoutEnabled)return
+        val local=guestTrialStore.current()
+        if(local!=null && !GuestTrial.active(local))return
+        val bound=local?.let{System.currentTimeMillis()+it.remaining}
+        busy=true
+        account.startAccountTrial(bound,::completeAccount)
+    }
     private fun siteAdsAllowed() = account.enabled && internet.online && GuestTrial.adsAllowed(account.adsAllowed(), guestTrial)
     private fun updateGuestTrial(refreshUi: Boolean = true) {
         premiumHandler.removeCallbacks(trialTick)
@@ -3536,6 +3556,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val wasActive = (guestTrial?.remaining ?: 0L) > 0L
         guestTrial = guestTrialStore.current()
         val remaining = guestTrial?.remaining ?: 0L
+        showOrHideOfflineGate()
         if (premiumForeground && remaining > 0L) premiumHandler.postDelayed(trialTick, remaining.coerceAtMost(60000L))
         if (!refreshUi || wasActive == (remaining > 0L) || !::root.isInitialized || welcomeVisible || isDestroyed || isFinishing) return
         if (!busy && (screen == SiteNavigation.HOME || (screen == 3 && accountPageOpen))) render()
@@ -3547,12 +3568,15 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         when {
             current == null -> {
                 body.addView(label(copy.scope,14f))
-                body.addView(button(copy.start){
-                    if (guestTrialStore.start()) { updateGuestTrial(refreshUi = false); render() }
-                    else Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
-                })
+                if(!account.status().signedIn)body.addView(button(copy.start,::startSiteTrial))
+                else if(account.status().verified && internet.online && account.checkoutEnabled)
+                    body.addView(button(copy.start,::startSiteAccountTrial))
             }
-            current.remaining > 0L -> body.addView(label(copy.active,14f))
+            current.remaining > 0L -> {
+                body.addView(label(copy.active,14f))
+                if(account.status().verified && internet.online && account.checkoutEnabled && !account.verifiedTrial())
+                    body.addView(button(copy.connect,::startSiteAccountTrial))
+            }
             !current.dismissed -> addTrialEndedActions(onAccountPage = true)
         }
     }
@@ -3620,9 +3644,10 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         body.addView(button("‹ "+t(3)){accountPageOpen=false;render()})
         body.addView(label(t(353),24f).apply{setTypeface(null,Typeface.BOLD)})
         val status=account.status()
-        if (trialAvailable() && !account.premium() && !account.registrationReady) addTrialOffer()
+        if (account.verifiedTrial())body.addView(label(GuestTrialLabels.get(language).active,14f))
+        else if (trialAvailable() && !account.offlinePremium() && !account.registrationReady) addTrialOffer()
         if(!status.available){body.addView(label(t(18)));return}
-        body.addView(label(if(account.offlinePremium())"Premium" else t(366),18f))
+        body.addView(label(if(account.offlinePremium() || GuestTrial.active(guestTrial))"Premium" else t(366),18f))
         body.addView(label(premiumTerms(language).first,14f))
         body.addView(label(SiteOfflineLabels.get(language).benefit,14f))
         body.addView(label(SiteOfflineLabels.get(language).note,14f))
@@ -3641,8 +3666,12 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 body.addView(button(t(368)){busy=true;account.registerGoogle(::completeAccount)})
                 body.addView(button(t(369)){emailAccountDialog(true)})
             }else{
-                body.addView(label(t(356),14f))
-                body.addView(button(t(310)){busy=true;account.signIn(::completeAccount)}.apply{
+                val connectTrial=GuestTrial.active(guestTrial) && account.checkoutEnabled && internet.online
+                if(!connectTrial)body.addView(label(t(356),14f))
+                body.addView(button(t(310)){
+                    if(connectTrial)startSiteAccountTrial()
+                    else {busy=true;account.signIn(::completeAccount)}
+                }.apply{
                     isEnabled=BuildConfig.SITE_DEVELOPER_TEST || account.checkoutEnabled
                 })
                 body.addView(button(t(359)){emailAccountDialog(false)})
