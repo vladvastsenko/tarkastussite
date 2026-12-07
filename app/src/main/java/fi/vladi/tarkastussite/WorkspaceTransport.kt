@@ -18,17 +18,37 @@ internal interface PrivateBackupTransport:WorkspaceTransport {
     fun readFile(folder:String,name:String,target:java.io.File,limit:Long):Long
     fun createFile(folder:String,name:String,mime:String,source:java.io.File)
 }
+internal data class WorkspaceChild(val id:String,val name:String,val mime:String)
+
+/** Newly created documents remain addressable while a provider's child list catches up. */
+internal class WorkspaceChildIndex {
+    private val justCreated=mutableMapOf<Pair<String,String>,WorkspaceChild>()
+    fun find(folder:String,name:String,listed:List<WorkspaceChild>):WorkspaceChild? {
+        val matches=listed.filter{it.name==name}
+        require(matches.size<=1){"Ambiguous provider name"}
+        val created=justCreated[folder to name]
+        val entry=matches.singleOrNull()
+        require(created==null || entry==null || entry.id==created.id){"Ambiguous provider name"}
+        return entry ?: created
+    }
+    fun remember(folder:String,id:String,name:String,mime:String,direct:WorkspaceChild){
+        require(direct.id==id && direct.name==name && direct.mime==mime)
+        justCreated[folder to name]=direct
+    }
+    fun names(folder:String,listed:List<WorkspaceChild>)=
+        (listed.map{it.name}+justCreated.keys.filter{it.first==folder}.map{it.second}).distinct()
+}
+
 internal class SafWorkspace(private val resolver:ContentResolver,private val tree:Uri):PrivateBackupTransport {
-    private data class Child(val id:String,val name:String,val mime:String)
     override val root=DocumentsContract.getTreeDocumentId(tree)
     private fun uri(id:String)=DocumentsContract.buildDocumentUriUsingTree(tree,id)
-    private fun children(folder:String):List<Child> {
+    private fun children(folder:String):List<WorkspaceChild> {
         val fields=arrayOf(Document.COLUMN_DOCUMENT_ID,Document.COLUMN_DISPLAY_NAME,Document.COLUMN_MIME_TYPE)
-        val rows=mutableListOf<Child>()
+        val rows=mutableListOf<WorkspaceChild>()
         requireNotNull(resolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree,folder),fields,null,null,null)).use{c->
             while(c.moveToNext()){
                 require(rows.size<10000)
-                rows.add(Child(c.getString(0),c.getString(1),c.getString(2)))
+                rows.add(WorkspaceChild(c.getString(0),c.getString(1),c.getString(2)))
             }
         }
         return rows
@@ -45,7 +65,7 @@ internal class SafWorkspace(private val resolver:ContentResolver,private val tre
         }
         return folder
     }
-    private fun pdfItem(child:Child):PdfItem? {
+    private fun pdfItem(child:WorkspaceChild):PdfItem? {
         val dir=child.mime==Document.MIME_TYPE_DIR
         return if(dir || DrivePdfPreview.isPdf(child.name,child.mime)) PdfItem(child.id,child.name,dir) else null
     }
@@ -59,30 +79,40 @@ internal class SafWorkspace(private val resolver:ContentResolver,private val tre
     }
     // Drive can contain unrelated duplicate names; only documents addressed by
     // this operation must be unique. Never pick an arbitrary duplicate.
-    private fun child(folder:String,name:String):Child?{
-        val matches=children(folder).filter{it.name==name}
-        require(matches.size<=1){"Ambiguous provider name"}
-        return matches.singleOrNull()
+    // A provider can return the created document before its parent listing catches up.
+    // Remember it only inside this operation, after verifying the exact provider ID and name.
+    private val index=WorkspaceChildIndex()
+    private fun child(folder:String,name:String)=index.find(folder,name,children(folder))
+    private fun createExact(folder:String,name:String,mime:String):Uri {
+        val before=children(folder)
+        require(index.find(folder,name,before)==null)
+        val made=requireNotNull(DocumentsContract.createDocument(resolver,uri(folder),mime,name))
+        require(made.authority==tree.authority)
+        val id=DocumentsContract.getDocumentId(made)
+        require(id!=folder && id!=root && before.none{it.id==id}){"Provider aliased a document"}
+        val columns=arrayOf(Document.COLUMN_DOCUMENT_ID,Document.COLUMN_DISPLAY_NAME,Document.COLUMN_MIME_TYPE)
+        val direct=requireNotNull(resolver.query(uri(id),columns,null,null,null)).use{c->
+            require(c.moveToFirst())
+            WorkspaceChild(c.getString(0),c.getString(1),c.getString(2)).also{require(!c.moveToNext())}
+        }
+        // Never open a renamed or aliased document for writing.
+        index.remember(folder,id,name,mime,direct)
+        // Reject a concurrent duplicate if visible, without requiring the new child to be listed.
+        index.find(folder,name,children(folder))
+        return uri(id)
     }
-    override fun names(folder:String)=children(folder).map{it.name}.distinct()
+    override fun names(folder:String)=index.names(folder,children(folder))
     override fun directory(parent:String,name:String):String {
         val old=child(parent,name)
         if(old!=null){require(old.mime==Document.MIME_TYPE_DIR);return old.id}
-        val made=requireNotNull(DocumentsContract.createDocument(resolver,uri(parent),Document.MIME_TYPE_DIR,name))
-        val id=DocumentsContract.getDocumentId(made)
-        require(child(parent,name)?.id==id)
-        return id
+        return DocumentsContract.getDocumentId(createExact(parent,name,Document.MIME_TYPE_DIR))
     }
     override fun read(folder:String,name:String,limit:Int):ByteArray {
         val child=requireNotNull(child(folder,name));require(child.mime!=Document.MIME_TYPE_DIR)
         return requireNotNull(resolver.openInputStream(uri(child.id))).use{bounded(it,limit)}
     }
     override fun create(folder:String,name:String,mime:String,bytes:ByteArray) {
-        require(name !in names(folder))
-        val made=requireNotNull(DocumentsContract.createDocument(resolver,uri(folder),mime,name))
-        val id=DocumentsContract.getDocumentId(made)
-        // Do not write to a provider-renamed file or an existing document.
-        require(child(folder,name)?.id==id)
+        val made=createExact(folder,name,mime)
         requireNotNull(resolver.openOutputStream(made,"w")).use{it.write(bytes)}
         require(read(folder,name,bytes.size).contentEquals(bytes))
     }
@@ -107,10 +137,8 @@ internal class SafWorkspace(private val resolver:ContentResolver,private val tre
         }catch(e:Throwable){target.delete();throw e}
     }
     override fun createFile(folder:String,name:String,mime:String,source:java.io.File){
-        require(source.isFile && source.length()>0 && name !in names(folder))
-        val made=requireNotNull(DocumentsContract.createDocument(resolver,uri(folder),mime,name))
-        val id=DocumentsContract.getDocumentId(made)
-        require(child(folder,name)?.id==id)
+        require(source.isFile && source.length()>0)
+        val made=createExact(folder,name,mime)
         requireNotNull(resolver.openOutputStream(made,"w")).use{out->source.inputStream().use{it.copyTo(out,65536)}}
     }
     companion object {

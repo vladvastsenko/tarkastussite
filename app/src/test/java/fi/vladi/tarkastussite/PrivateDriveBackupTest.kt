@@ -43,6 +43,34 @@ class PrivateDriveBackupTest {
         }
     }
 
+    @Test fun selectingAndListingFreshFolderDoesNotWriteUntilUpload(){
+        val temp=kotlin.io.path.createTempDirectory("site-private-selection-test-").toFile()
+        try{
+            val t=Memory()
+            PrivateDriveBackup.validateSelection(t)
+            assertTrue(PrivateDriveBackup.list(t).isEmpty())
+            assertEquals(setOf(t.root),t.dirs)
+            assertTrue(t.files.isEmpty())
+            val stored=PrivateDriveBackup.publish(t,writeFixture(temp),temp){true}
+            PrivateDriveBackup.validateSelection(t)
+            assertEquals(listOf(stored),PrivateDriveBackup.list(t))
+        }finally{temp.deleteRecursively()}
+    }
+
+    @Test fun selectionAcceptsPartialValidSetupWithoutWritingOrConfusingSharedStorage(){
+        val t=Memory()
+        PrivateDriveBackup.check(t,true)
+        t.dirs.remove("root/Backups")
+        val existing=t.files.toMap()
+        PrivateDriveBackup.validateSelection(t)
+        assertTrue(PrivateDriveBackup.list(t).isEmpty())
+        assertEquals(setOf(t.root),t.dirs)
+        assertEquals(existing,t.files)
+        t.directory(t.root,"TarkastusSite_Workspace")
+        assertTrue(runCatching{PrivateDriveBackup.validateSelection(t)}.isFailure)
+        assertEquals(existing,t.files)
+    }
+
     @Test fun publishesOrdinaryZipAndRestoresWithoutPassword(){
         val temp=kotlin.io.path.createTempDirectory("site-private-test-").toFile()
         try{

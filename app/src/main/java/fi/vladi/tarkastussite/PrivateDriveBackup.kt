@@ -18,17 +18,31 @@ internal object PrivateDriveBackup {
     private fun json(raw:ByteArray)=fi.vladi.tarkastussite.tep.StrictJson.objectOf(raw)
     private fun JsonObject.string(key:String)=getValue(key).jsonPrimitive.let{require(it.isString);it.content}
     private fun digest(file:File)=file.inputStream().use{DiaryPhotoCodec.digest(it)}
-    fun check(t:WorkspaceTransport,initialize:Boolean=false):String{
+    /** Selection must not write to Drive. Initialize storage only when saving a backup. */
+    fun validateSelection(t:WorkspaceTransport) {
+        markerPresent(t)
+    }
+    private fun markerPresent(t:WorkspaceTransport):Boolean{
         val names=t.names(t.root)
+        require("workspace.json" !in names && "_TEP" !in names && "TarkastusSite_Workspace" !in names){
+            "Shared workspace is not a private backup folder"
+        }
         if(MARKER !in names){
-            require(initialize && names.isEmpty()){"Select an empty private folder"}
+            require(names.isEmpty()){"Select an empty private folder"}
+            return false
+        }
+        val marker=json(t.read(t.root,MARKER,META_LIMIT))
+        require(marker.string("format")=="TarkastusSitePrivateBackups" && marker.getValue("version").jsonPrimitive.int==1)
+        return true
+    }
+    fun check(t:WorkspaceTransport,initialize:Boolean=false):String{
+        if(!markerPresent(t)){
+            require(initialize)
             t.create(t.root,MARKER,"application/json",buildJsonObject{
                 put("format","TarkastusSitePrivateBackups");put("version",1)
             }.toString().toByteArray(Charsets.UTF_8))
+            require(markerPresent(t))
         }
-        require("workspace.json" !in t.names(t.root)){"Shared workspace is not a private backup folder"}
-        val marker=json(t.read(t.root,MARKER,META_LIMIT))
-        require(marker.string("format")=="TarkastusSitePrivateBackups" && marker.getValue("version").jsonPrimitive.int==1)
         return t.directory(t.root,"Backups")
     }
     private fun decode(raw:ByteArray,id:String):Ref{
@@ -45,7 +59,8 @@ internal object PrivateDriveBackup {
         return Ref(id,created,n,hash,encrypted)
     }
     fun list(t:WorkspaceTransport):List<Ref>{
-        val dir=check(t)
+        if(!markerPresent(t) || "Backups" !in t.names(t.root))return emptyList()
+        val dir=t.directory(t.root,"Backups")
         val names=t.names(dir).toSet()
         return names.filter{it.endsWith(".json") && idPattern.matches(it.removeSuffix(".json"))}
             .mapNotNull{n->
@@ -59,7 +74,8 @@ internal object PrivateDriveBackup {
         ZipFile(source).use { zip ->
             require(zip.getEntry("data.bin")?.isDirectory == false && zip.getEntry("manifest.json")?.isDirectory == false)
         }
-        val dir=check(t);val id=UUID.randomUUID().toString()
+        check(allowed())
+        val dir=check(t,true);val id=UUID.randomUUID().toString()
         val ref=Ref(id,Instant.now().toString(),source.length(),digest(source))
         check(allowed())
         t.createFile(dir,ref.filename,"application/zip",source)

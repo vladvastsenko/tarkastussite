@@ -21,7 +21,106 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.concurrent.Executors
 
-class MainActivity : Activity() {
+class MainActivity : androidx.fragment.app.FragmentActivity() {
+    private val appLock = SiteLockSession()
+    private var automaticUnlockOffered = false
+    private var credentialSuccess: (() -> Unit)? = null
+    private val pendingLockedResults = mutableListOf<Triple<Int, Int, Intent?>>()
+
+    private fun locked() = appLock.locked(prefs.getBoolean(SiteBiometric.PREFERENCE, false))
+
+    private fun startUnlockedSite() {
+        render()
+        if(welcomeVisible && !firstWelcome){
+            welcomeHandler.removeCallbacks(finishGreeting)
+            welcomeHandler.postDelayed(finishGreeting,(welcomeDeadline-android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0))
+        }
+        refresh()
+        val results=pendingLockedResults.toList()
+        pendingLockedResults.clear()
+        results.forEach{(request,result,data)->handleActivityResult(request,result,data)}
+    }
+
+    private fun unlockSite() {
+        if(isFinishing || isDestroyed || !locked())return
+        appLock.authenticated()
+        startUnlockedSite()
+        resumeSite()
+    }
+
+    private fun tryBiometricUnlock() {
+        if(!locked() || credentialSuccess!=null)return
+        val copy=SiteBiometricLabels.get(language)
+        SiteBiometric.prompt(this,copy,::unlockSite) {
+            if(!isFinishing && !isDestroyed && locked() && credentialSuccess==null)
+                Toast.makeText(this,copy.notConfirmed,Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun renderAppLock() {
+        val copy=SiteBiometricLabels.get(language)
+        root.addView(label(copy.title,23f).apply{tag=SiteBiometric.LOCK_HEADING_TAG})
+        if(SiteBiometric.available(this))root.addView(button(copy.unlock,::tryBiometricUnlock))
+        else root.addView(label(copy.unavailable,14f))
+        if(SiteBiometric.hasDeviceCredential(this))root.addView(button(copy.deviceCredential) {
+            requestSiteCredential(copy,::unlockSite)
+        })
+    }
+
+    private fun requestSiteCredential(copy:SiteBiometricCopy,onSuccess:()->Unit) {
+        if(credentialSuccess!=null)return
+        credentialSuccess=onSuccess
+        if(!SiteBiometric.requestDeviceCredential(this,copy.verify)){
+            credentialSuccess=null
+            Toast.makeText(this,copy.notConfirmed,Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun biometricSettings() {
+        val copy=SiteBiometricLabels.get(language)
+        body.addView(label(copy.title,20f))
+        body.addView(label(copy.description,14f))
+        body.addView(android.widget.Switch(this).apply{
+            text=copy.title
+            isChecked=prefs.getBoolean(SiteBiometric.PREFERENCE,false)
+            setOnCheckedChangeListener{_,requested->
+                if(!requested){
+                    render()
+                    val disable: () -> Unit = {
+                        if(!isFinishing && !isDestroyed){
+                            prefs.edit().remove(SiteBiometric.PREFERENCE).apply()
+                            render()
+                        }
+                    }
+                    if(SiteBiometric.available(this@MainActivity)){
+                        SiteBiometric.prompt(this@MainActivity,copy,disable){
+                            if(!isFinishing && !isDestroyed)
+                                Toast.makeText(this@MainActivity,copy.notConfirmed,Toast.LENGTH_SHORT).show()
+                        }
+                    }else if(SiteBiometric.hasDeviceCredential(this@MainActivity)){
+                        requestSiteCredential(copy,disable)
+                    }else Toast.makeText(this@MainActivity,copy.unavailable,Toast.LENGTH_LONG).show()
+                }else if(!SiteBiometric.available(this@MainActivity)){
+                    Toast.makeText(this@MainActivity,copy.unavailable,Toast.LENGTH_LONG).show()
+                    render()
+                }else{
+                    // Replace the optimistic switch immediately; it stays off unless Android authenticates.
+                    render()
+                    SiteBiometric.prompt(this@MainActivity,copy,{
+                        if(!isFinishing && !isDestroyed){
+                            appLock.authenticated()
+                            prefs.edit().putBoolean(SiteBiometric.PREFERENCE,true).apply()
+                            render()
+                        }
+                    },{
+                        if(!isFinishing && !isDestroyed)
+                            Toast.makeText(this@MainActivity,copy.notConfirmed,Toast.LENGTH_SHORT).show()
+                    })
+                }
+            }
+        })
+    }
+
     private val worker = Executors.newSingleThreadExecutor()
     private val accountDelegate=lazy{SiteAccount(this)}
     private val account by accountDelegate
@@ -294,9 +393,7 @@ class MainActivity : Activity() {
         setContentView(root)
         if (trialAvailable()) guestTrial = guestTrialStore.current()
         root.requestApplyInsets()
-        render()
-        if(welcomeVisible && !firstWelcome)welcomeHandler.postDelayed(finishGreeting,(welcomeDeadline-android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0))
-        refresh()
+        if(locked()) render() else startUnlockedSite()
     }
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean("guideVisible", guideVisible)
@@ -308,8 +405,18 @@ class MainActivity : Activity() {
             if(runCatching{PhotoDraft.write(cacheDir,name,view.values())}.isFailure)Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
         }
         outState.putString("markupDraftName",markupDraftName);outState.putString("markupKind",markupKind);outState.putString("markupId",markupId);super.onSaveInstanceState(outState) }
+    override fun onPostResume(){
+        super.onPostResume()
+        if(locked() && !automaticUnlockOffered){
+            automaticUnlockOffered=true
+            if(SiteBiometric.available(this))tryBiometricUnlock()
+        }
+    }
     override fun onResume(){
         super.onResume()
+        if(!locked())resumeSite()
+    }
+    private fun resumeSite(){
         guideForeground = true
         offerSiteGuideIfReady()
         timerHandler.removeCallbacks(timerTick);if(timerText!=null)timerTick.run()
@@ -460,6 +567,7 @@ class MainActivity : Activity() {
     }
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
+        if(locked()){finish();return}
         if (guideVisible) {
             if (guideChapterId != null) { guideChapterId = null; render() } else closeSiteGuide()
             return
@@ -491,6 +599,7 @@ class MainActivity : Activity() {
         timerHandler.removeCallbacks(timerTick);timerText=null;timerState=null
         if(adsDelegate.isInitialized())ads.detach()
         root.removeAllViews()
+        if(locked()){renderAppLock();return}
         if(welcomeVisible) { renderWelcome(); return }
         if (guideVisible) {
             val manual = siteGuideManual()
@@ -1418,6 +1527,19 @@ class MainActivity : Activity() {
     @Deprecated("Activity result API compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode==SiteBiometric.CREDENTIAL_REQUEST){
+            val verifiedAction=credentialSuccess
+            credentialSuccess=null
+            if(resultCode==RESULT_OK && !isFinishing && !isDestroyed)verifiedAction?.invoke()
+            return
+        }
+        if(locked()){
+            pendingLockedResults+=Triple(requestCode,resultCode,data)
+            return
+        }
+        handleActivityResult(requestCode,resultCode,data)
+    }
+    private fun handleActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if(requestCode==1901 || requestCode==1902){
             if(resultCode==RESULT_OK)data?.data?.let{saveProfileImage(if(requestCode==1901)"logo" else "signature",it)}
             return
@@ -3034,6 +3156,7 @@ class MainActivity : Activity() {
         body.addView(label(t(3),22f))
         body.addView(button(SiteGuideLabels.reminder(language).open, ::openSiteGuide))
         personalSettings()
+        biometricSettings()
         pdfPhotoQualitySettings()
         val accountStatus=if(account.enabled)account.status() else null
         if(accountStatus!=null){
@@ -3066,6 +3189,17 @@ class MainActivity : Activity() {
                 }.setNegativeButton(t(14),null).show()
         })
     }
+    private fun showDriveFolderSharingGuide(){
+        if(!sharedWorkspaceAllowed())return
+        val copy=DriveFolderSharing.get(language)
+        AlertDialog.Builder(this).setTitle(copy.title).setMessage(copy.steps)
+            .setPositiveButton(copy.openDrive){_,_->
+                if(sharedWorkspaceAllowed())runCatching{startActivity(DriveFolderSharing.chooser())}
+                    .onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+            }
+            .setNegativeButton(t(14),null).show()
+    }
+
     private fun driveWorkspaceSettings(){
         val copy=DriveWorkspaceLabels.get(language)
         val connected=workspaceFolder()!=null
@@ -3080,6 +3214,8 @@ class MainActivity : Activity() {
             body.addView(label(t(365),14f))
             if(account.enabled)body.addView(button(t(353)){accountPageOpen=true;render();refreshPremium()})
         }else{
+            val share=DriveFolderSharing.get(language)
+            body.addView(button(share.title){showDriveFolderSharingGuide()})
             body.addView(button(if(connected)copy.changeFolder else copy.chooseFolder){
                 try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply{
                     addFlags(WorkspaceAccess.GRANT or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
@@ -3509,7 +3645,9 @@ class MainActivity : Activity() {
         val grant=Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         val previous=prefs.getString("private_backup_tree",null)
         val shared=prefs.getString("tep_tree",null)
-        if((flags and grant)!=grant || WorkspaceAccess.overlap(shared,uri.toString())){invalid();return}
+        if((flags and grant)!=grant || WorkspaceAccess.overlap(shared,uri.toString())){
+            showPrivateBackupFolderFailure();return
+        }
         busy=true
         worker.execute{
             val result=runCatching{
@@ -3517,7 +3655,8 @@ class MainActivity : Activity() {
                 try{
                     check(sharedWorkspaceAllowed() && account.status().uid==uid && WorkspaceAccess.persisted(contentResolver,uri))
                     check(!WorkspaceAccess.providerOverlap(contentResolver,uri.toString(),shared))
-                    PrivateDriveBackup.check(SafWorkspace(contentResolver,uri),true)
+                    PrivateDriveBackup.validateSelection(SafWorkspace(contentResolver,uri))
+                    check(sharedWorkspaceAllowed() && account.status().uid==uid)
                     check(prefs.edit().putString("private_backup_tree",uri.toString()).putString("private_backup_uid",uid).commit())
                 }catch(e:Throwable){
                     if(previous!=uri.toString())runCatching{contentResolver.releasePersistableUriPermission(uri,grant)}
@@ -3528,10 +3667,15 @@ class MainActivity : Activity() {
             }
             runOnUiThread{
                 busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
-                if(result.isFailure)Toast.makeText(this,t(242),Toast.LENGTH_LONG).show()
                 render()
+                if(result.isFailure)showPrivateBackupFolderFailure()
+                else Toast.makeText(this,t(247),Toast.LENGTH_SHORT).show()
             }
         }
+    }
+    private fun showPrivateBackupFolderFailure(){
+        AlertDialog.Builder(this).setTitle(t(370)).setMessage(t(18)+"\n\n"+t(371))
+            .setPositiveButton(android.R.string.ok,null).show()
     }
     private fun uploadPrivateBackup(folder:String){
         if(!sharedWorkspaceAllowed() || folder!=privateBackupFolder() || busy)return
