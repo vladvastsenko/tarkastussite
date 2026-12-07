@@ -14,6 +14,8 @@ These features are under test, not a production release. Physical-device Drive i
 
 **Google Drive (Premium):** In Settings → Google Drive, choose a writable folder once. Use **Send project**, **Get project** or **Shared PDFs**. Site reads an existing workspace ID from the selected folder and keeps technical settings under **Advanced**. This sends project and client details or selected PDFs on request; it does not merge or automatically back up the entire app database. Older links may need to be selected once more. If Android does not expose a writable Google Drive folder, local ZIP exports are still available. Keep a full personal backup in your own private folder, not a shared project folder.
 
+**Open a regular PDF from Drive:** Settings → Google Drive → **Open a PDF from Google Drive** opens the Android file picker, including any visible Drive account or local provider. No Site account, workspace marker or project is required for this individual read-only selection. In a connected Premium workspace, **Shared PDFs → PDFs in the connected folder** also lets you open PDFs and subfolders from the selected tree. Opened PDFs (max. 16 MiB) use a temporary private preview; they are not published, imported into the project or added to backups. The existing project document path separately verifies and downloads published Site documents.
+
 
 ## Development
 JDK 17, Android SDK 36, Gradle 8.11.1.

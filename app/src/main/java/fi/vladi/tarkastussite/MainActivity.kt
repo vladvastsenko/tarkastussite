@@ -1310,6 +1310,12 @@ class MainActivity : Activity() {
             else clearPhotoTarget(requestCode)
             return
         }
+        if(requestCode==DrivePdfPreview.REQUEST) {
+            if(resultCode==RESULT_OK)data?.data?.takeIf{it.scheme=="content"}?.let{uri->
+                openDrivePdf { requireNotNull(contentResolver.openInputStream(uri)) }
+            }
+            return
+        }
         if(requestCode==107 && resultCode==RESULT_OK) data?.data?.let{readTep(it)}
         if(requestCode==108 && resultCode==RESULT_OK) data?.data?.let{connectWorkspace(it,data.flags)}
         if(requestCode==109) {
@@ -1413,7 +1419,7 @@ class MainActivity : Activity() {
             }
         }
     }
-    private fun previewPdf(file: File) {
+    private fun previewPdf(file: File, allowSave: Boolean = true) {
         var index=0
         var count=0
         var bitmap:Bitmap?=null
@@ -1429,7 +1435,7 @@ class MainActivity : Activity() {
         nav.addView(previous,LinearLayout.LayoutParams(0,-2,1f));nav.addView(status,LinearLayout.LayoutParams(0,-2,1f));nav.addView(next,LinearLayout.LayoutParams(0,-2,1f))
         f.addView(nav);f.addView(image)
         val dialog=AlertDialog.Builder(this).setTitle(t(36)).setView(ScrollView(this).apply{addView(f)})
-            .setNegativeButton(t(14),null).setPositiveButton(t(40),null).create()
+            .setNegativeButton(t(14),null).apply{if(allowSave)setPositiveButton(t(40),null)}.create()
         fun controls(){
             previous.isEnabled=!loading && index>0
             next.isEnabled=!loading && index+1<count
@@ -1463,7 +1469,7 @@ class MainActivity : Activity() {
         dialog.show()
         previous.setOnClickListener{go(index-1)}
         next.setOnClickListener{go(index+1)}
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener{
             if(loading || count==0)return@setOnClickListener
             pendingPdf=file.name
             try{
@@ -2921,6 +2927,8 @@ class MainActivity : Activity() {
         body.addView(label("Google Drive",20f))
         body.addView(label(t(245)+": "+t(if(connected)247 else 246)))
         body.addView(label(copy.scope,14f))
+        // Selecting one document is a read-only Android action; it does not connect a workspace.
+        body.addView(button(DrivePdfLabels.get(language).open){pickDrivePdf()})
         if(!sharedAllowed){
             body.addView(label(t(365),14f))
             if(account.enabled)body.addView(button(t(353)){accountPageOpen=true;render();refreshPremium()})
@@ -2933,7 +2941,7 @@ class MainActivity : Activity() {
             if(connected){
                 body.addView(button(copy.sendProject){publishWorkspaceProject()})
                 body.addView(button(copy.receiveProject){browseWorkspace()})
-                body.addView(button(copy.sharedPdfs){chooseWorkspaceDocumentProject()})
+                body.addView(button(copy.sharedPdfs){showSharedPdfSources()})
             }
         }
         if(hasSelection)body.addView(button(t(251)){disconnectWorkspace()})
@@ -3537,6 +3545,74 @@ class MainActivity : Activity() {
         // Never store personal data or provider URIs in the diagnostic log.
         runCatching { dao.insertWorkspaceLog(WorkspaceLog(operation=operation,success=success,reference=reference.take(36))) }
     }
+    private fun pickDrivePdf() {
+        try{ startActivityForResult(DrivePdfPreview.pickerIntent(),DrivePdfPreview.REQUEST) }
+        catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+    }
+    private fun showSharedPdfSources() {
+        val copy=DrivePdfLabels.get(language)
+        val connected=workspaceFolder() ?: return
+        if(!sharedWorkspaceAllowed())return
+        AlertDialog.Builder(this).setTitle(DriveWorkspaceLabels.get(language).sharedPdfs)
+            .setItems(arrayOf(copy.open,copy.browse,t(254))){_,index->
+                when(index) {
+                    0->pickDrivePdf()
+                    1->browseDrivePdfFolder(connected)
+                    2->chooseWorkspaceDocumentProject()
+                }
+            }.setNegativeButton(t(14),null).show()
+    }
+    private fun openDrivePdf(
+        allowed: () -> Boolean = {true}, source: () -> java.io.InputStream
+    ) {
+        if(busy)return
+        busy=true
+        worker.execute{
+            val result=runCatching {
+                check(allowed())
+                val file=source().use{DrivePdfPreview.copy(cacheDir,it)}
+                if(!allowed()){file.delete();error("Drive access changed")}
+                file
+            }
+            runOnUiThread{
+                busy=false
+                if(isDestroyed || isFinishing || !allowed()){result.getOrNull()?.delete();return@runOnUiThread}
+                result.onSuccess{previewPdf(it,allowSave=false)}
+                    .onFailure{Toast.makeText(this,DrivePdfLabels.get(language).failure,Toast.LENGTH_LONG).show()}
+            }
+        }
+    }
+    private fun browseDrivePdfFolder(connected:String,trail:List<SafWorkspace.PdfItem> = emptyList()) {
+        fun allowed()=sharedWorkspaceAllowed() && workspaceFolder()==connected
+        if(busy || trail.size>32 || !allowed())return
+        val transport=SafWorkspace(contentResolver,Uri.parse(connected))
+        busy=true
+        worker.execute{
+            val result=runCatching{check(allowed());transport.pdfItems(trail)}
+            runOnUiThread{
+                busy=false
+                if(isDestroyed || isFinishing || !allowed())return@runOnUiThread
+                val copy=DrivePdfLabels.get(language)
+                val title=trail.lastOrNull()?.let{DrivePdfPreview.displayName(it.name)} ?: copy.browse
+                result.onSuccess{items->
+                    AlertDialog.Builder(this).setTitle(title).apply {
+                        if(items.isEmpty())setMessage(t(15))
+                        else setItems(items.map{(if(it.folder)"▸ " else "")+DrivePdfPreview.displayName(it.name)}.toTypedArray()){_,i->
+                            val item=items[i]
+                            if(item.folder)browseDrivePdfFolder(connected,trail+item)
+                            else openDrivePdf(::allowed){transport.openPdf(trail,item)}
+                        }
+                        if(trail.isNotEmpty())setNeutralButton("‹"){_,_->browseDrivePdfFolder(connected,trail.dropLast(1))}
+                        setNegativeButton(t(14),null)
+                        setPositiveButton(copy.open){_,_->pickDrivePdf()}
+                    }.show()
+                }.onFailure{
+                    AlertDialog.Builder(this).setTitle(title).setMessage(t(18))
+                        .setNegativeButton(t(14),null).setPositiveButton(copy.open){_,_->pickDrivePdf()}.show()
+                }
+            }
+        }
+    }
     private fun chooseWorkspaceDocumentProject() {
         if(!sharedWorkspaceAllowed()){Toast.makeText(this,t(365),Toast.LENGTH_LONG).show();return}
         if(projects.isEmpty()){Toast.makeText(this,t(16),Toast.LENGTH_LONG).show();return}
@@ -3643,13 +3719,14 @@ class MainActivity : Activity() {
                             busy=true;worker.execute{
                                 val loaded=runCatching{
                                     val bytes=WorkspaceDocuments.fetch(workspaceTransport(Uri.parse(folder)),ref)
+                                    check(sharedWorkspaceAllowed() && workspaceFolder()==folder)
                                     WorkspaceLocalPdf.save(filesDir,dao,ref.value,bytes)
                                 }
                                 logWorkspace("pdf_import",loaded.isSuccess,ref.value.id)
                                 runOnUiThread{
                                     busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
-                                    if(loaded.isSuccess)Toast.makeText(this,t(258),Toast.LENGTH_LONG).show()
-                                    else Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
+                                    loaded.onSuccess{openWorkspacePdf(ref.value)}
+                                        .onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
                                 }
                             }
                         }.show()

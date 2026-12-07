@@ -46,6 +46,7 @@ class DriveWorkspaceSettingsTest {
                 fun texts()=activity.window.decorView.allViews().filterIsInstance<TextView>().filter{it.isShown}.map{it.text.toString()}.toList()
                 val technical=listOf("Workspace UUID","Revision history","Exchange log","Export TEP project","Import TEP")
                 assertTrue(texts().any{it.startsWith("Shared folder:")})
+                assertTrue("Single-file preview must be available even without a Workspace", "Open a PDF from Google Drive" in texts())
                 assertTrue(technical.none{text->texts().any{it.startsWith(text)}})
                 val advanced=activity.window.decorView.allViews().filterIsInstance<Button>().single{it.isShown && it.text.startsWith("Advanced")}
                 advanced.performClick()

@@ -33,6 +33,30 @@ internal class SafWorkspace(private val resolver:ContentResolver,private val tre
         }
         return rows
     }
+    /** Read-only browser; identities come from live child listings, not file names or paths. */
+    data class PdfItem(val id:String,val name:String,val folder:Boolean)
+    private fun pdfDirectory(trail:List<PdfItem>):String {
+        require(trail.size<=32)
+        var folder=root
+        val seen=mutableSetOf(root)
+        for(item in trail) {
+            require(item.folder && seen.add(item.id))
+            folder=children(folder).single{it.id==item.id && it.mime==Document.MIME_TYPE_DIR}.id
+        }
+        return folder
+    }
+    private fun pdfItem(child:Child):PdfItem? {
+        val dir=child.mime==Document.MIME_TYPE_DIR
+        return if(dir || DrivePdfPreview.isPdf(child.name,child.mime)) PdfItem(child.id,child.name,dir) else null
+    }
+    fun pdfItems(trail:List<PdfItem>):List<PdfItem> = children(pdfDirectory(trail)).mapNotNull(::pdfItem)
+        .filter { it.id!=root && trail.none{parent->parent.id==it.id} }
+        .sortedWith(compareBy<PdfItem>{!it.folder}.thenBy{it.name.lowercase(java.util.Locale.ROOT)}.thenBy{it.id})
+    fun openPdf(trail:List<PdfItem>,item:PdfItem):InputStream {
+        require(!item.folder)
+        val selected=pdfItems(trail).single{it.id==item.id && !it.folder}
+        return requireNotNull(resolver.openInputStream(uri(selected.id)))
+    }
     // Drive can contain unrelated duplicate names; only documents addressed by
     // this operation must be unique. Never pick an arbitrary duplicate.
     private fun child(folder:String,name:String):Child?{
