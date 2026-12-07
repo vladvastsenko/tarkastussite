@@ -121,6 +121,102 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         })
     }
 
+    private val internetDelegate: Lazy<SiteValidatedInternet> = lazy {
+        SiteValidatedInternet(this) { online ->
+            if(!isFinishing && !isDestroyed && !locked()){
+                showOrHideOfflineGate()
+                if(online && premiumForeground){
+                    refreshPremium()
+                    if(::root.isInitialized && screen!=3 && adsDelegate.isInitialized())ads.attach(root,siteAdsAllowed())
+                } else if(!online && adsDelegate.isInitialized()) ads.detach()
+            }
+        }
+    }
+    private val internet: SiteValidatedInternet by internetDelegate
+    private val offlineHandler=android.os.Handler(android.os.Looper.getMainLooper())
+    private var offlineDialog:AlertDialog?=null
+    private val offlineTick=object:Runnable{
+        override fun run(){
+            if(!premiumForeground || isFinishing || isDestroyed)return
+            showOrHideOfflineGate()
+            offlineHandler.postDelayed(this,15_000L)
+        }
+    }
+    private fun workRestricted():Boolean=account.enabled && !internet.online && !account.offlinePremium() && !GuestTrial.active(guestTrial)
+    private fun interceptOfflineWork():Boolean {
+        if(firstWelcome || locked() || !workRestricted())return false
+        showOrHideOfflineGate()
+        return true
+    }
+    private fun workDialog():AlertDialog.Builder=object:AlertDialog.Builder(this) {
+        override fun create():AlertDialog {
+            val dialog=super.create()
+            val window=dialog.window
+            val callback=window?.callback
+            if(window!=null && callback!=null)window.callback=object:android.view.Window.Callback by callback{
+                override fun dispatchTouchEvent(event:android.view.MotionEvent):Boolean =
+                    interceptOfflineWork() || callback.dispatchTouchEvent(event)
+                override fun dispatchKeyEvent(event:android.view.KeyEvent):Boolean =
+                    interceptOfflineWork() || callback.dispatchKeyEvent(event)
+                override fun onWindowFocusChanged(hasFocus:Boolean){
+                    callback.onWindowFocusChanged(hasFocus)
+                    // An in-flight operation may present a dialog above the gate. Retain the
+                    // work dialog and its values, but restore the gate above it.
+                    if(hasFocus && !firstWelcome && !locked() && workRestricted())offlineHandler.post{
+                        if(!isFinishing && !isDestroyed && window.decorView.hasWindowFocus() && workRestricted()){
+                            offlineDialog?.dismiss();offlineDialog=null;showOrHideOfflineGate()
+                        }
+                    }
+                }
+            }
+            return dialog
+        }
+    }
+    private fun safeOfflineIntent(intent:Intent){
+        runCatching{startActivity(intent)}.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+    }
+    private fun showOrHideOfflineGate(){
+        if(!premiumForeground || isFinishing || isDestroyed || locked() || firstWelcome)return
+        if(!workRestricted()){
+            offlineDialog?.dismiss();offlineDialog=null;return
+        }
+        if(offlineDialog?.isShowing==true)return
+        val copy=SiteOfflineLabels.get(language)
+        val actions=form()
+        actions.addView(label(copy.note,16f))
+        actions.addView(button(copy.retry){internet.check();showOrHideOfflineGate()})
+        if(trialAvailable() && guestTrial==null && !account.status().signedIn){
+            val trial=GuestTrialLabels.get(language)
+            actions.addView(label(trial.scope,14f))
+            actions.addView(button(trial.start){startSiteTrial()})
+        }
+
+        actions.addView(button(copy.learn){
+            AlertDialog.Builder(this).setTitle(copy.learn).setMessage(copy.benefit+"\n\n"+premiumTerms(language).first)
+                .setNegativeButton(t(14),null).setPositiveButton(copy.subscription){_,_->
+                    val uri=Uri.parse("https://play.google.com/store/account/subscriptions")
+                    safeOfflineIntent(Intent(Intent.ACTION_VIEW,uri))
+                }.show()
+        })
+        actions.addView(button(copy.documents){
+            AlertDialog.Builder(this).setTitle(copy.documents).setItems(arrayOf(copy.documents,t(258))){_,index->
+                if(index==0)pickDrivePdf() else chooseLocalDocumentProject(readOnly=true)
+            }.setNegativeButton(t(14),null).show()
+        })
+        actions.addView(button(copy.network){
+            safeOfflineIntent(Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS))
+        })
+        val dialog=AlertDialog.Builder(this).setTitle(copy.title).setView(ScrollView(this).apply{addView(actions)})
+            .setCancelable(false).create()
+        dialog.setCanceledOnTouchOutside(false)
+        offlineDialog=dialog
+        dialog.show()
+    }
+    override fun dispatchTouchEvent(event:android.view.MotionEvent):Boolean {
+        if(!locked() && !firstWelcome && interceptOfflineWork())return true
+        return super.dispatchTouchEvent(event)
+    }
+
     private val worker = Executors.newSingleThreadExecutor()
     private val accountDelegate=lazy{SiteAccount(this)}
     private val account by accountDelegate
@@ -177,6 +273,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         if(welcomeVisible && !firstWelcome && !isFinishing && !isDestroyed){
             welcomeVisible=false
             render()
+            showOrHideOfflineGate()
         }
     }
     private var clients = emptyList<Client>()
@@ -301,7 +398,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 }
             }
         }
-        val dlg=AlertDialog.Builder(this).setTitle(t(title))
+        val dlg=workDialog().setTitle(t(title))
             .setAdapter(adapter){_,i->edit(i)}
             .setNegativeButton(t(14),null)
             .setPositiveButton(t(add)){_,_->create()}.create()
@@ -417,10 +514,15 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         if(!locked())resumeSite()
     }
     private fun resumeSite(){
+        premiumForeground=true
+        if(account.enabled){
+            internet.start()
+            offlineHandler.removeCallbacks(offlineTick)
+            offlineTick.run()
+        }
         guideForeground = true
         offerSiteGuideIfReady()
         timerHandler.removeCallbacks(timerTick);if(timerText!=null)timerTick.run()
-        premiumForeground=true
         premiumHandler.removeCallbacks(premiumTick)
         if(account.enabled && account.checkoutEnabled)premiumTick.run()
         updateGuestTrial()
@@ -439,6 +541,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     override fun onPause(){
         guideForeground = false
         timerHandler.removeCallbacks(timerTick)
+        offlineHandler.removeCallbacks(offlineTick)
         premiumForeground=false;premiumHandler.removeCallbacks(premiumTick);premiumHandler.removeCallbacks(trialTick)
         super.onPause()
     }
@@ -481,6 +584,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
     }
     override fun onDestroy() {
+        offlineHandler.removeCallbacksAndMessages(null)
+        offlineDialog?.dismiss();offlineDialog=null
+        if(internetDelegate.isInitialized())internet.close()
         guideDialog?.dismiss(); guideDialog = null
         timerHandler.removeCallbacks(timerTick);timerText=null;premiumForeground=false;premiumHandler.removeCallbacks(premiumTick);premiumHandler.removeCallbacks(trialTick);welcomeHandler.removeCallbacks(finishGreeting);if(adsDelegate.isInitialized())ads.close();if(accountDelegate.isInitialized())account.close();worker.shutdown(); super.onDestroy() }
     private fun refresh(write: (() -> Unit)? = null) {
@@ -568,6 +674,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
         if(locked()){finish();return}
+        if(!firstWelcome && interceptOfflineWork())return
         if (guideVisible) {
             if (guideChapterId != null) { guideChapterId = null; render() } else closeSiteGuide()
             return
@@ -659,6 +766,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
     }
     private fun offerSiteGuideIfReady() {
+        if(workRestricted())return
         if (isFinishing || isDestroyed || guideVisible || welcomeVisible || !shouldOfferSiteGuide(
             homeReady = ready && !busy && screen == SiteNavigation.HOME,
             foreground = guideForeground,
@@ -688,7 +796,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             guideDontShowChecked = false
             if (open) openSiteGuide()
         }
-        guideDialog = AlertDialog.Builder(this)
+        guideDialog = workDialog()
             .setTitle(copy.title)
             .setView(box)
             .setNegativeButton(copy.open) { _, _ -> finishReminder(true) }
@@ -759,7 +867,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         if (trialEnded() && guestTrial?.dismissed == false) addTrialEndedActions()
         val project=projects.find{it.id==homeProjectId}
         body.addView(button(t(272)+": "+(project?.name ?: t(31))){
-            AlertDialog.Builder(this).setTitle(t(272)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()){_,i->
+            workDialog().setTitle(t(272)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()){_,i->
                 homeProjectId=projects.getOrNull(i-1)?.id
                 val edit=prefs.edit();if(homeProjectId==null)edit.remove("home_project")else edit.putString("home_project",homeProjectId)
                 edit.apply();render()
@@ -969,7 +1077,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         clock.isEnabled=enabled.isChecked;lead.isEnabled=enabled.isChecked
         enabled.setOnCheckedChangeListener{_,checked->clock.isEnabled=checked;lead.isEnabled=checked}
         addCalendarReminderSettings(f)
-        val dlg=AlertDialog.Builder(this).setTitle(t(348)).setView(ScrollView(this).apply{addView(f)})
+        val dlg=workDialog().setTitle(t(348)).setView(ScrollView(this).apply{addView(f)})
             .setNegativeButton(t(14),null).setNeutralButton(t(SiteNavigation.groups.flatMap{it.modules}.first{it.id==v.kind.module}.label)){_,_->openCalendarLink(v)}
             .setPositiveButton(t(13),null).create()
         dlg.setOnShowListener{
@@ -1007,7 +1115,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val date=day.format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.FULL).withLocale(locale))
         val time=java.time.format.DateTimeFormatter.ofPattern("HH:mm",locale)
         val sorted=events.sortedWith(compareBy<CalendarEvent>{it.time}.thenBy{it.id})
-        AlertDialog.Builder(this).setTitle(date)
+        workDialog().setTitle(date)
             .setItems((sorted.map{it.time.format(time)+" · "+it.title}+linked.map(::calendarLinkedTitle)).toTypedArray()){_,index->
                 if(index<sorted.size)calendarEventDialog(sorted[index]) else calendarLinkedDialog(linked[index-sorted.size])
             }.setPositiveButton(t(346)){_,_->calendarEventDialog(null)}
@@ -1046,7 +1154,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         f.addView(presets)
         addCalendarReminderSettings(f)
         enabled.setOnCheckedChangeListener{_,checked->minutes.isEnabled=checked}
-        val builder=AlertDialog.Builder(this).setTitle(t(if(old==null)346 else 347))
+        val builder=workDialog().setTitle(t(if(old==null)346 else 347))
             .setView(ScrollView(this).apply{addView(f)}).setNegativeButton(t(14),null).setPositiveButton(t(13),null)
         if(old!=null)builder.setNeutralButton(t(34),null)
         val dlg=builder.create()
@@ -1066,7 +1174,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 if(lead!=null && !SiteCalendar.notificationsAllowed(this))calendarNotificationSettings(true)
             }
             if(old!=null)dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener{
-                AlertDialog.Builder(this).setTitle(t(34)).setMessage(old.title).setNegativeButton(t(14),null).setPositiveButton(t(34)){_,_->
+                workDialog().setTitle(t(34)).setMessage(old.title).setNegativeButton(t(14),null).setPositiveButton(t(34)){_,_->
                     if(runCatching{SiteCalendar.delete(this,old.id)}.isSuccess){dlg.dismiss();render()}
                     else Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
                 }.show()
@@ -1224,7 +1332,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     private fun dialog(title: Int, content: LinearLayout, save: () -> Boolean) {
         val scroll=ScrollView(this).apply { addView(content) }
-        val dlg=AlertDialog.Builder(this).setTitle(t(title)).setView(scroll).setNegativeButton(t(14),null).setPositiveButton(t(13),null).create()
+        val dlg=workDialog().setTitle(t(title)).setView(scroll).setNegativeButton(t(14),null).setPositiveButton(t(13),null).create()
         dlg.setOnShowListener {
             dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 if (!busy && save()) {
@@ -1261,7 +1369,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         body.addView(label(t(2),22f))
         body.addView(button(projects.find { it.id == diaryProjectId }?.name ?: t(31)) {
             val choices = listOf(t(31)) + projects.map { it.name + " · " + it.street }
-            AlertDialog.Builder(this).setTitle(t(1)).setItems(choices.toTypedArray()) { _, i ->
+            workDialog().setTitle(t(1)).setItems(choices.toTypedArray()) { _, i ->
                 diaryProjectId = projects.getOrNull(i-1)?.id
                 render()
             }.setNegativeButton(t(14),null).show()
@@ -1295,7 +1403,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             f.addView(fieldLabel(t(section.label)))
             section.rows.forEach{f.addView(label(it,14f))}
         }
-        AlertDialog.Builder(this).setTitle(DiaryLinkLabels.title(language)).setView(ScrollView(this).apply{addView(f)})
+        workDialog().setTitle(DiaryLinkLabels.title(language)).setView(ScrollView(this).apply{addView(f)})
             .setPositiveButton(t(13),null).show()
     }
     private fun diaryDialog(old: DiaryEntry?) {
@@ -1349,7 +1457,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     private fun choosePhotoSource(target:Int) {
         require(target in PhotoCapture.targets)
-        AlertDialog.Builder(this).setTitle(t(33)).setItems(SitePhotoSources.labels(language)){_,index->
+        workDialog().setTitle(t(33)).setItems(SitePhotoSources.labels(language)){_,index->
             if(busy){clearPhotoTarget(target);return@setItems}
             when(SitePhotoSource.entries[index]){
                 SitePhotoSource.CAMERA -> {
@@ -1430,7 +1538,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun photoDialog(id: String) {
         val existing = photos.filter { it.diaryId == id }
         val choices = listOf(t(33)) + existing.mapIndexed { i,_ -> t(32) + " " + (i+1) }
-        AlertDialog.Builder(this).setTitle(t(32)).setItems(choices.toTypedArray()) { _,index ->
+        workDialog().setTitle(t(32)).setItems(choices.toTypedArray()) { _,index ->
             if(index==0) {
                 if(existing.size>=100) { Toast.makeText(this,t(18),Toast.LENGTH_LONG).show(); return@setItems }
                 pendingDiaryId=id
@@ -1509,7 +1617,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     f.addView(button(t(302)){
                         val rows=view.values()
                         if(rows.isEmpty()){Toast.makeText(this,t(15),Toast.LENGTH_SHORT).show();return@button}
-                        AlertDialog.Builder(this).setTitle(t(302)).setItems(rows.mapIndexed{i,m->(i+1).toString()+" · "+t(289+PhotoMarks.tools.indexOf(m.tool))+" "+m.text}.toTypedArray()){_,i->tool.setSelection(7);view.select(i)}.show()
+                        workDialog().setTitle(t(302)).setItems(rows.mapIndexed{i,m->(i+1).toString()+" · "+t(289+PhotoMarks.tools.indexOf(m.tool))+" "+m.text}.toTypedArray()){_,i->tool.setSelection(7);view.select(i)}.show()
                     })
                     val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
                     actions.addView(button(t(299)){view.undo()},LinearLayout.LayoutParams(0,-2,1f))
@@ -1517,7 +1625,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     f.addView(actions)
                     f.addView(view,LinearLayout.LayoutParams(-1,dp(if(resources.configuration.screenWidthDp>=600)420 else 310)))
                     f.addView(label(t(301),14f))
-                    val dlg=AlertDialog.Builder(this).setTitle(t(287)).setView(ScrollView(this).apply{addView(f)})
+                    val dlg=workDialog().setTitle(t(287)).setView(ScrollView(this).apply{addView(f)})
                         .setNegativeButton(t(14),null).setPositiveButton(t(13),null).create()
                     dlg.setCancelable(false);dlg.setCanceledOnTouchOutside(false)
                     dlg.setOnDismissListener{if(markupView===view)markupView=null;bitmap.recycle()}
@@ -1525,7 +1633,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     dlg.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener{
                         fun discard(){clearMarkupDraft();dlg.dismiss()}
                         if(view.values()==saved)discard()
-                        else AlertDialog.Builder(this).setTitle(t(305)).setMessage(t(306)).setNegativeButton(t(14),null).setPositiveButton(t(305)){_,_->discard()}.show()
+                        else workDialog().setTitle(t(305)).setMessage(t(306)).setNegativeButton(t(14),null).setPositiveButton(t(305)){_,_->discard()}.show()
                     }
                     dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
                         if(busy)return@setOnClickListener
@@ -1557,8 +1665,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 if(isDestroyed || isFinishing) { result.getOrNull()?.recycle(); return@runOnUiThread }
                 result.onSuccess { bitmap ->
                     val img=ImageView(this).apply { setImageBitmap(bitmap); adjustViewBounds=true; maxHeight=dp(420); contentDescription=t(32) }
-                    val dialog=AlertDialog.Builder(this).setTitle(t(32)).setView(img).setNegativeButton(t(14),null).setPositiveButton(t(287)){_,_->editPhoto("diary",info.id)}
-                        .setNeutralButton(t(34)) { _,_ -> AlertDialog.Builder(this).setMessage(t(35)).setNegativeButton(t(14),null).setPositiveButton(t(34)) { _,_ -> refresh { check(dao.deletePhoto(info.id,info.diaryId)==1) } }.show() }.create()
+                    val dialog=workDialog().setTitle(t(32)).setView(img).setNegativeButton(t(14),null).setPositiveButton(t(287)){_,_->editPhoto("diary",info.id)}
+                        .setNeutralButton(t(34)) { _,_ -> workDialog().setMessage(t(35)).setNegativeButton(t(14),null).setPositiveButton(t(34)) { _,_ -> refresh { check(dao.deletePhoto(info.id,info.diaryId)==1) } }.show() }.create()
                     dialog.setOnDismissListener { img.setImageDrawable(null); bitmap.recycle() }
                     dialog.show()
                 }.onFailure { Toast.makeText(this,t(18),Toast.LENGTH_LONG).show() }
@@ -1678,7 +1786,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             names.isEnabled=checked
             if(!checked)names.isChecked=false
         }
-        AlertDialog.Builder(this).setTitle(t(338)).setView(ScrollView(this).apply{addView(f)})
+        workDialog().setTitle(t(338)).setView(ScrollView(this).apply{addView(f)})
             .setNegativeButton(t(14),null).setPositiveButton(t(151)){_,_->
                 val selected=choices.filterValues{it.isChecked}.keys.toSet()
                 val includeNames=names.isChecked
@@ -1781,7 +1889,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun stockScreen(){
         body.addView(label(t(381),22f))
         body.addView(button(projects.find{it.id==stockProjectId}?.name ?: t(31)){
-            AlertDialog.Builder(this).setTitle(t(1)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()){_,i->
+            workDialog().setTitle(t(1)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()){_,i->
                 stockProjectId=projects.getOrNull(i-1)?.id;render()
             }.show()
         })
@@ -1827,7 +1935,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun checklistScreen(){
         body.addView(label(t(375),22f))
         body.addView(button(projects.find{it.id==checklistProjectId}?.name ?: t(31)){
-            AlertDialog.Builder(this).setTitle(t(1)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()){_,i->
+            workDialog().setTitle(t(1)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()){_,i->
                 checklistProjectId=projects.getOrNull(i-1)?.id;render()
             }.show()
         })
@@ -1843,7 +1951,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     private fun checklistTemplateList(){
         val rows=checklistTemplates.toList()
-        AlertDialog.Builder(this).setTitle(t(376)).setItems(rows.map{it.title}.toTypedArray()){_,i->checklistTemplateDialog(rows[i])}
+        workDialog().setTitle(t(376)).setItems(rows.map{it.title}.toTypedArray()){_,i->checklistTemplateDialog(rows[i])}
             .setPositiveButton(t(377)){_,_->checklistTemplateDialog(null)}.setNegativeButton(t(14),null).show()
     }
     private fun checklistTemplateDialog(old:ChecklistTemplate?){
@@ -1905,12 +2013,12 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         if(workers.isNotEmpty())body.addView(editEntryButton(t(43)) { workerList() })
         body.addView(addEntryButton(t(329)) { shiftDialog(null) })
         body.addView(button(projects.find { it.id==timeProjectId }?.name ?: t(31)) {
-            AlertDialog.Builder(this).setTitle(t(1)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()) { _,i ->
+            workDialog().setTitle(t(1)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()) { _,i ->
                 timeProjectId=projects.getOrNull(i-1)?.id; render()
             }.show()
         })
         body.addView(button(workers.find { it.id==timeWorkerId }?.name ?: t(51)) {
-            AlertDialog.Builder(this).setTitle(t(43)).setItems((listOf(t(51))+workers.map{it.name+" · "+it.employer}).toTypedArray()) { _,i ->
+            workDialog().setTitle(t(43)).setItems((listOf(t(51))+workers.map{it.name+" · "+it.employer}).toTypedArray()) { _,i ->
                 timeWorkerId=workers.getOrNull(i-1)?.id; render()
             }.show()
         })
@@ -2021,7 +2129,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             else panel.addView(label(l(6),14f))
         }
         panel.addView(button(t(34)){
-            AlertDialog.Builder(this).setTitle(t(34)).setMessage(l(0)).setNegativeButton(t(14),null)
+            workDialog().setTitle(t(34)).setMessage(l(0)).setNegativeButton(t(14),null)
                 .setPositiveButton(t(34)){_,_->
                     if(runCatching{ShiftTimerStore.clear(this,state.id)}.isSuccess)render()
                     else Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
@@ -2035,7 +2143,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val f=form()
         val w=spinner(f,43,workers.map{it.name+" · "+it.employer},workers.indexOfFirst{it.id==timeWorkerId})
         val p=spinner(f,1,projects.map{it.name+" · "+it.street},projects.indexOfFirst{it.id==timeProjectId})
-        AlertDialog.Builder(this).setTitle(TimerLabels.text(language,0)).setView(f).setNegativeButton(t(14),null)
+        workDialog().setTitle(TimerLabels.text(language,0)).setView(f).setNegativeButton(t(14),null)
             .setPositiveButton(TimerLabels.text(language,1)){_,_->
                 if(busy)return@setPositiveButton
                 val result=runCatching{
@@ -2120,12 +2228,12 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         body.addView(label(t(63),22f))
         body.addView(addEntryButton(t(64)) { taskDialog(null) })
         body.addView(button(projects.find { it.id==taskProjectId }?.name ?: t(31)) {
-            AlertDialog.Builder(this).setTitle(t(1)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()) { _,i ->
+            workDialog().setTitle(t(1)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()) { _,i ->
                 taskProjectId=projects.getOrNull(i-1)?.id; render()
             }.show()
         })
         body.addView(button(taskStatus?.let { statusLabel(it) } ?: t(70)) {
-            AlertDialog.Builder(this).setTitle(t(65)).setItems((listOf(t(70))+TaskRules.statuses.map(::statusLabel)).toTypedArray()) { _,i ->
+            workDialog().setTitle(t(65)).setItems((listOf(t(70))+TaskRules.statuses.map(::statusLabel)).toTypedArray()) { _,i ->
                 taskStatus=TaskRules.statuses.getOrNull(i-1); render()
             }.show()
         })
@@ -2167,7 +2275,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             val project=projects.getOrNull(p.selectedItemPosition)?.id ?: return@button
             val candidates=tasks.filter { it.projectId==project && it.id!=old?.id }
             val chosen=BooleanArray(candidates.size){candidates[it].id in selected}
-            AlertDialog.Builder(this).setTitle(t(83)).setMultiChoiceItems(candidates.map{it.title+" · "+it.startDate}.toTypedArray(),chosen){_,i,checked -> chosen[i]=checked}
+            workDialog().setTitle(t(83)).setMultiChoiceItems(candidates.map{it.title+" · "+it.startDate}.toTypedArray(),chosen){_,i,checked -> chosen[i]=checked}
                 .setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_ ->
                     selected.clear(); candidates.forEachIndexed{i,v->if(chosen[i]) selected.add(v.id)}
                     // Refresh this button's label without rebuilding the form.
@@ -2231,7 +2339,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val timeline=GanttView(this,selected,tasks,taskDependencies,language)
         val horizontal=HorizontalScrollView(this).apply { addView(timeline) }
         val vertical=ScrollView(this).apply { addView(horizontal) }
-        AlertDialog.Builder(this).setTitle(t(82)).setView(vertical).setPositiveButton(t(14),null).show()
+        workDialog().setTitle(t(82)).setView(vertical).setPositiveButton(t(14),null).show()
     }
     private fun estimateScreen() {
         body.addView(label(t(86),22f))
@@ -2265,13 +2373,13 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             val a=requireNotNull(EstimateMath.amounts(line,selected.currency))
             card(line.description,t(89+EstimateMath.categories.indexOf(line.category))+" · "+line.quantity+" "+line.unit+"\n"+amount(a.net)+" + "+t(98)+" "+line.vatPercent+"%",editable=true) { estimateLineDialog(selected,line) }
             body.addView(button(t(34)) {
-                AlertDialog.Builder(this).setMessage(t(105)).setNegativeButton(t(14),null).setPositiveButton(t(34)){_,_ -> refresh { check(dao.deleteEstimateLine(line.id,selected.id)==1) }}.show()
+                workDialog().setMessage(t(105)).setNegativeButton(t(14),null).setPositiveButton(t(34)){_,_ -> refresh { check(dao.deleteEstimateLine(line.id,selected.id)==1) }}.show()
             })
         }
     }
     private fun estimateProjectFilter() {
         body.addView(button(projects.find{it.id==estimateProjectId}?.name ?: t(31)){
-            AlertDialog.Builder(this).setTitle(t(1)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()){_,i->
+            workDialog().setTitle(t(1)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()){_,i->
                 estimateProjectId=projects.getOrNull(i-1)?.id;render()
             }.show()
         })
@@ -2331,7 +2439,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
     }
     private fun chooseEstimatePdf(estimate:Estimate,lines:List<EstimateLine>){
-        AlertDialog.Builder(this).setTitle(t(36)).setItems(arrayOf(t(104),t(103))){_,i->
+        workDialog().setTitle(t(36)).setItems(arrayOf(t(104),t(103))){_,i->
             exportEstimate(estimate,lines,i==1)
         }.setNegativeButton(t(14),null).show()
     }
@@ -2446,20 +2554,20 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         body.addView(label(t(128),22f))
         val project=projects.find{it.id==financeProjectId}
         body.addView(button(project?.name ?: t(1)) {
-            AlertDialog.Builder(this).setTitle(t(1)).setItems(projects.map{it.name+" · "+it.street}.toTypedArray()){_,i->
+            workDialog().setTitle(t(1)).setItems(projects.map{it.name+" · "+it.street}.toTypedArray()){_,i->
                 financeProjectId=projects[i].id; financeEstimateId=null; render()
             }.show()
         })
         if(project==null) { body.addView(label(t(16))); return }
         body.addView(button(financeCurrency) {
-            AlertDialog.Builder(this).setTitle(t(106)).setItems(EstimateMath.currencies.toTypedArray()){_,i->
+            workDialog().setTitle(t(106)).setItems(EstimateMath.currencies.toTypedArray()){_,i->
                 financeCurrency=EstimateMath.currencies[i]; financeEstimateId=null; render()
             }.show()
         })
         val eligible=estimates.filter{it.projectId==project.id && it.currency==financeCurrency}
         val estimate=eligible.find{it.id==financeEstimateId}
         body.addView(button(estimate?.title ?: t(137)) {
-            AlertDialog.Builder(this).setTitle(t(137)).setItems((listOf(t(138))+eligible.map{it.title+" · "+it.date}).toTypedArray()){_,i->
+            workDialog().setTitle(t(137)).setItems((listOf(t(138))+eligible.map{it.title+" · "+it.date}).toTypedArray()){_,i->
                 financeEstimateId=eligible.getOrNull(i-1)?.id; render()
             }.show()
         })
@@ -2501,7 +2609,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             proposal?.currency?.takeIf{it!=currency}?.let { f.addView(label(t(148)+": "+it+" / "+currency)) }
             if(!recognized.isNullOrBlank()) f.addView(button(t(146)) {
                 val text=TextView(this).apply { setText(recognized); setTextIsSelectable(true); setPadding(dp(16),dp(8),dp(16),dp(8)) }
-                AlertDialog.Builder(this).setTitle(t(146)).setView(ScrollView(this).apply { addView(text) }).setPositiveButton(t(14),null).show()
+                workDialog().setTitle(t(146)).setView(ScrollView(this).apply { addView(text) }).setPositiveButton(t(14),null).show()
             })
         }
         val usable=proposal?.takeIf { it.currency==currency }
@@ -2533,7 +2641,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun receiptDialog(entry:FinancialEntry) {
         val existing=receipts.filter{it.entryId==entry.id}
         val options=listOf(t(136))+existing.mapIndexed{i,_->t(135)+" "+(i+1)}
-        AlertDialog.Builder(this).setTitle(t(135)).setItems(options.toTypedArray()){_,i->
+        workDialog().setTitle(t(135)).setItems(options.toTypedArray()){_,i->
             if(i==0) {
                 if(existing.size>=20) { Toast.makeText(this,t(18),Toast.LENGTH_LONG).show(); return@setItems }
                 pendingReceiptId=entry.id
@@ -2550,8 +2658,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 if(isDestroyed || isFinishing) { result.getOrNull()?.recycle(); return@runOnUiThread }
                 result.onSuccess { bitmap ->
                     val img=ImageView(this).apply{setImageBitmap(bitmap);adjustViewBounds=true;contentDescription=t(135)}
-                    val dlg=AlertDialog.Builder(this).setTitle(t(135)).setView(img).setNegativeButton(t(14),null).setPositiveButton(t(287)){_,_->editPhoto("receipt",info.id)}.setNeutralButton(t(34)){_,_->
-                        AlertDialog.Builder(this).setMessage(t(35)).setNegativeButton(t(14),null).setPositiveButton(t(34)){_,_->refresh{check(dao.deleteReceipt(info.id,info.entryId)==1)}}.show()
+                    val dlg=workDialog().setTitle(t(135)).setView(img).setNegativeButton(t(14),null).setPositiveButton(t(287)){_,_->editPhoto("receipt",info.id)}.setNeutralButton(t(34)){_,_->
+                        workDialog().setMessage(t(35)).setNegativeButton(t(14),null).setPositiveButton(t(34)){_,_->refresh{check(dao.deleteReceipt(info.id,info.entryId)==1)}}.show()
                     }.create()
                     dlg.setOnDismissListener{img.setImageDrawable(null);bitmap.recycle()}; dlg.show()
                 }.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
@@ -2581,7 +2689,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         if(round==null) {
             body.addView(addEntryButton(t(154)) { safetyRoundDialog(null) })
             body.addView(button(projects.find{it.id==safetyProjectId}?.name ?: t(31)) {
-                AlertDialog.Builder(this).setTitle(t(1)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()){_,i->
+                workDialog().setTitle(t(1)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()){_,i->
                     safetyProjectId=projects.getOrNull(i-1)?.id; render()
                 }.show()
             })
@@ -2702,7 +2810,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 safetyFindingDialog(round,value)
             })
         }
-        AlertDialog.Builder(this).setTitle(t(189)).setView(ScrollView(this).apply{addView(f)}).setPositiveButton(t(14),null).show()
+        workDialog().setTitle(t(189)).setView(ScrollView(this).apply{addView(f)}).setPositiveButton(t(14),null).show()
     }
     private fun showSafetyHistory(history:List<SafetyRules.HistoryPoint>) {
         val f=form()
@@ -2712,12 +2820,12 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         for(point in latest.asReversed()) {
             f.addView(label(point.round.date+" · "+point.round.scope+" · "+(point.score.percent?.toPlainString()?.plus("%") ?: "—")+" ("+point.score.correct+" / "+point.score.incorrect+")"))
         }
-        AlertDialog.Builder(this).setTitle(t(188)+" · "+history.first().round.method).setView(ScrollView(this).apply{addView(f)}).setPositiveButton(t(14),null).show()
+        workDialog().setTitle(t(188)+" · "+history.first().round.method).setView(ScrollView(this).apply{addView(f)}).setPositiveButton(t(14),null).show()
     }
     private fun safetyPhotoDialog(finding:SafetyFinding,phase:String) {
         val key=if(phase=="before") 186 else 187
         val existing=safetyPhotos.filter{it.findingId==finding.id && it.phase==phase}
-        AlertDialog.Builder(this).setTitle(t(key)).setItems((listOf(t(33))+existing.mapIndexed{i,p->t(key)+" "+(i+1)+" · "+p.createdAt.take(10)}).toTypedArray()){_,i->
+        workDialog().setTitle(t(key)).setItems((listOf(t(33))+existing.mapIndexed{i,p->t(key)+" "+(i+1)+" · "+p.createdAt.take(10)}).toTypedArray()){_,i->
             if(i==0) {
                 if(existing.size>=20) {Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return@setItems}
                 pendingSafetyFinding=finding.id; pendingSafetyPhase=phase
@@ -2734,8 +2842,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 if(isDestroyed || isFinishing) {result.getOrNull()?.recycle();return@runOnUiThread}
                 result.onSuccess { bitmap ->
                     val img=ImageView(this).apply{setImageBitmap(bitmap);adjustViewBounds=true;contentDescription=t(if(info.phase=="before")186 else 187)}
-                    val dlg=AlertDialog.Builder(this).setTitle(img.contentDescription).setView(img).setNegativeButton(t(14),null).setPositiveButton(t(287)){_,_->editPhoto("safety",info.id)}.setNeutralButton(t(34)){_,_->
-                        AlertDialog.Builder(this).setMessage(t(35)).setNegativeButton(t(14),null).setPositiveButton(t(34)){_,_->refresh{check(dao.deleteSafetyPhoto(info.id,info.findingId)==1)}}.show()
+                    val dlg=workDialog().setTitle(img.contentDescription).setView(img).setNegativeButton(t(14),null).setPositiveButton(t(287)){_,_->editPhoto("safety",info.id)}.setNeutralButton(t(34)){_,_->
+                        workDialog().setMessage(t(35)).setNegativeButton(t(14),null).setPositiveButton(t(34)){_,_->refresh{check(dao.deleteSafetyPhoto(info.id,info.findingId)==1)}}.show()
                     }.create()
                     dlg.setOnDismissListener{img.setImageDrawable(null);bitmap.recycle()};dlg.show()
                 }.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
@@ -2775,7 +2883,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             if(suppliers.isNotEmpty())body.addView(editEntryButton(t(191)) { supplierList() })
             body.addView(addEntryButton(t(192)) { purchaseDialog(null) })
             body.addView(button(projects.find{it.id==purchaseProjectId}?.name ?: t(31)) {
-                AlertDialog.Builder(this).setTitle(t(1)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()){_,i->purchaseProjectId=projects.getOrNull(i-1)?.id;render()}.show()
+                workDialog().setTitle(t(1)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()){_,i->purchaseProjectId=projects.getOrNull(i-1)?.id;render()}.show()
             })
             val shown=purchases.filter{purchaseProjectId==null || it.projectId==purchaseProjectId}
             if(shown.isEmpty()) body.addView(label(t(15)))
@@ -2807,7 +2915,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         if(PurchaseRules.next(selected,rows).isNotEmpty()) body.addView(editEntryButton(t(192)){purchaseDialog(selected)})
         if(selected.status=="ordered" && PurchaseRules.remaining(selected,rows).signum()>0) body.addView(addEntryButton(t(193)){deliveryDialog(selected)})
         body.addView(pdfAction(){exportPurchase(selected,rows)})
-        rows.forEach { d -> card(d.date+" · "+d.reference,t(197)+": "+d.accepted+" · "+t(198)+": "+d.rejected+"\n"+d.receivedBy+"\n"+d.notes){AlertDialog.Builder(this).setTitle(d.reference).setMessage(d.date+"\n"+d.receivedBy+"\n"+d.notes).setPositiveButton(t(14),null).show()} }
+        rows.forEach { d -> card(d.date+" · "+d.reference,t(197)+": "+d.accepted+" · "+t(198)+": "+d.rejected+"\n"+d.receivedBy+"\n"+d.notes){workDialog().setTitle(d.reference).setMessage(d.date+"\n"+d.receivedBy+"\n"+d.notes).setPositiveButton(t(14),null).show()} }
     }
     private fun supplierList() {
         val records=suppliers.toList()
@@ -2882,7 +2990,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         if(h==null) {
             body.addView(addEntryButton(t(208)){handoverDialog(null)})
             body.addView(button(projects.find{it.id==handoverProjectId}?.name ?: t(31)){
-                AlertDialog.Builder(this).setTitle(t(1)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()){_,i->handoverProjectId=projects.getOrNull(i-1)?.id;render()}.show()
+                workDialog().setTitle(t(1)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()){_,i->handoverProjectId=projects.getOrNull(i-1)?.id;render()}.show()
             })
             val shown=handovers.filter{handoverProjectId==null || it.projectId==handoverProjectId}
             if(shown.isEmpty()) body.addView(label(t(15)))
@@ -2906,7 +3014,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         for(v in rows) {
             card(v.description,listOf(v.location,v.action,v.responsible,v.dueDate.orEmpty(),if(HandoverRules.overdue(v,LocalDate.now()))t(74) else "",v.closedDate?.let{t(180)+": "+it} ?: t(182),v.verifiedBy,v.closureNote).filter{it.isNotBlank()}.joinToString("\n")){
                 if(h.decision=="draft" || v.closedDate==null) handoverDefectDialog(h,v)
-                else AlertDialog.Builder(this).setTitle(v.description).setMessage(v.verifiedBy+"\n"+v.closureNote).setPositiveButton(t(14),null).show()
+                else workDialog().setTitle(v.description).setMessage(v.verifiedBy+"\n"+v.closureNote).setPositiveButton(t(14),null).show()
             }
             for(phase in listOf("before","after")){
                 val count=handoverPhotos.count{it.defectId==v.id && it.phase==phase}
@@ -2921,7 +3029,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val canAdd=HandoverEvidence.editable(h,d,phase) && rows.size<20
         val choices=(if(canAdd)listOf(t(33))else emptyList())+rows.mapIndexed{i,p->t(key)+" "+(i+1)+" · "+p.createdAt.take(10)}
         if(choices.isEmpty())return
-        AlertDialog.Builder(this).setTitle(t(key)).setItems(choices.toTypedArray()){_,index->
+        workDialog().setTitle(t(key)).setItems(choices.toTypedArray()){_,index->
             if(canAdd && index==0){
                 pendingHandoverDefect=d.id;pendingHandoverPhase=phase;choosePhotoSource(112)
             }else showHandoverPhoto(rows[index-if(canAdd)1 else 0],h,d)
@@ -2936,10 +3044,10 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 if(isDestroyed || isFinishing){result.getOrNull()?.recycle();return@runOnUiThread}
                 result.onSuccess{bitmap->
                     val img=ImageView(this).apply{setImageBitmap(bitmap);adjustViewBounds=true;maxHeight=dp(480);contentDescription=t(if(info.phase=="before")186 else 187)}
-                    val builder=AlertDialog.Builder(this).setTitle(img.contentDescription).setView(img).setNegativeButton(t(14),null)
+                    val builder=workDialog().setTitle(img.contentDescription).setView(img).setNegativeButton(t(14),null)
                     if(HandoverEvidence.editable(h,d,info.phase))builder.setPositiveButton(t(287)){_,_->editPhoto("handover",info.id)}
                     if(HandoverEvidence.editable(h,d,info.phase))builder.setNeutralButton(t(34)){_,_->
-                        AlertDialog.Builder(this).setMessage(t(35)).setNegativeButton(t(14),null).setPositiveButton(t(34)){_,_->refresh{dao.removeHandoverPhoto(info.id,info.defectId)}}.show()
+                        workDialog().setMessage(t(35)).setNegativeButton(t(14),null).setPositiveButton(t(34)){_,_->refresh{dao.removeHandoverPhoto(info.id,info.defectId)}}.show()
                     }
                     val dlg=builder.create();dlg.setOnDismissListener{img.setImageDrawable(null);bitmap.recycle()};dlg.show()
                 }.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
@@ -3007,7 +3115,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         if(w==null) {
             body.addView(addEntryButton(t(218)){warrantyDialog(null)})
             body.addView(button(projects.find{it.id==warrantyProjectId}?.name ?: t(31)){
-                AlertDialog.Builder(this).setTitle(t(1)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()){_,i->warrantyProjectId=projects.getOrNull(i-1)?.id;render()}.show()
+                workDialog().setTitle(t(1)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()){_,i->warrantyProjectId=projects.getOrNull(i-1)?.id;render()}.show()
             })
             val shown=warranties.filter{warrantyProjectId==null || it.projectId==warrantyProjectId}
             if(shown.isEmpty()) body.addView(label(t(15)))
@@ -3027,7 +3135,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         body.addView(pdfAction(){exportWarranty(w,rows)})
         for(v in rows) {
             card(v.description,listOf(t(220+WarrantyRules.kinds.indexOf(v.kind)),v.date,v.location,v.responsible,v.action,v.dueDate.orEmpty(),if(WarrantyRules.overdue(v,LocalDate.now()))t(74) else "",v.closedDate?.let{t(180)+": "+it} ?: t(182),v.verifiedBy,v.closureNote).filter{it.isNotBlank()}.joinToString("\n")){
-                if(v.closedDate==null) warrantyEventDialog(w,v) else AlertDialog.Builder(this).setTitle(v.description).setMessage(v.verifiedBy+"\n"+v.closureNote).setPositiveButton(t(14),null).show()
+                if(v.closedDate==null) warrantyEventDialog(w,v) else workDialog().setTitle(v.description).setMessage(v.verifiedBy+"\n"+v.closureNote).setPositiveButton(t(14),null).show()
             }
             for(phase in listOf("before","after")) {
                 body.addView(button(t(if(phase=="before")186 else 187)+" ("+warrantyPhotos.count{it.eventId==v.id && it.phase==phase}+")"){warrantyPhotoDialog(v,phase)})
@@ -3066,7 +3174,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun warrantyPhotoDialog(v:WarrantyEvent,phase:String) {
         val key=if(phase=="before")186 else 187
         val existing=warrantyPhotos.filter{it.eventId==v.id && it.phase==phase}
-        AlertDialog.Builder(this).setTitle(t(key)).setItems((listOf(t(33))+existing.mapIndexed{i,p->t(key)+" "+(i+1)+" · "+p.createdAt.take(10)}).toTypedArray()){_,i->
+        workDialog().setTitle(t(key)).setItems((listOf(t(33))+existing.mapIndexed{i,p->t(key)+" "+(i+1)+" · "+p.createdAt.take(10)}).toTypedArray()){_,i->
             if(i==0) {
                 if(existing.size>=20){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return@setItems}
                 pendingWarrantyEvent=v.id;pendingWarrantyPhase=phase
@@ -3083,8 +3191,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 if(isDestroyed || isFinishing){result.getOrNull()?.recycle();return@runOnUiThread}
                 result.onSuccess{bitmap->
                     val img=ImageView(this).apply{setImageBitmap(bitmap);adjustViewBounds=true;contentDescription=t(if(info.phase=="before")186 else 187)}
-                    val dlg=AlertDialog.Builder(this).setTitle(img.contentDescription).setView(img).setNegativeButton(t(14),null).setPositiveButton(t(287)){_,_->editPhoto("warranty",info.id)}.setNeutralButton(t(34)){_,_->
-                        AlertDialog.Builder(this).setMessage(t(35)).setNegativeButton(t(14),null).setPositiveButton(t(34)){_,_->refresh{check(dao.deleteWarrantyPhoto(info.id,info.eventId)==1)}}.show()
+                    val dlg=workDialog().setTitle(img.contentDescription).setView(img).setNegativeButton(t(14),null).setPositiveButton(t(287)){_,_->editPhoto("warranty",info.id)}.setNeutralButton(t(34)){_,_->
+                        workDialog().setMessage(t(35)).setNegativeButton(t(14),null).setPositiveButton(t(34)){_,_->refresh{check(dao.deleteWarrantyPhoto(info.id,info.eventId)==1)}}.show()
                     }.create()
                     dlg.setOnDismissListener{img.setImageDrawable(null);bitmap.recycle()};dlg.show()
                 }.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
@@ -3116,13 +3224,13 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         body.addView(label(t(228),22f))
         val project=projects.find{it.id==bundleProjectId}
         body.addView(button(project?.name ?: t(1)){
-            AlertDialog.Builder(this).setTitle(t(1)).setItems(projects.map{it.name+" · "+it.street}.toTypedArray()){_,i->
+            workDialog().setTitle(t(1)).setItems(projects.map{it.name+" · "+it.street}.toTypedArray()){_,i->
                 bundleProjectId=projects[i].id;bundleSelection.clear();render()
             }.show()
         })
         if(project==null){body.addView(label(t(16)));return}
         body.addView(button(t(if(bundleInternal)230 else 229)){
-            AlertDialog.Builder(this).setTitle(t(228)).setItems(arrayOf(t(229),t(230))){_,i->
+            workDialog().setTitle(t(228)).setItems(arrayOf(t(229),t(230))){_,i->
                 bundleInternal=i==1;bundleSelection.clear();render()
             }.show()
         })
@@ -3142,7 +3250,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             val chosen=bundleSelection.toSet()
             if(chosen.isEmpty() || chosen.size>200){invalid();return@button}
             val internal=bundleInternal
-            AlertDialog.Builder(this).setTitle(t(233)).setMessage(t(231)+"\n"+t(if(internal)230 else 229)+" · "+chosen.size)
+            workDialog().setTitle(t(233)).setMessage(t(231)+"\n"+t(if(internal)230 else 229)+" · "+chosen.size)
                 .setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->exportBundle(project.id,internal,chosen)}.show()
         })
     }
@@ -3173,7 +3281,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     private fun chooseDefaultCurrency(){
         val codes=EstimateMath.currencies
-        AlertDialog.Builder(this).setTitle(t(106))
+        workDialog().setTitle(t(106))
             .setSingleChoiceItems(codes.map(::currencyLabel).toTypedArray(),codes.indexOf(defaultCurrency())){d,index->
                 val selected=codes[index]
                 if(prefs.edit().putString("default_currency",selected).commit()){
@@ -3184,13 +3292,13 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun defaultDocumentLanguage()=SiteProfile.documentLanguage(prefs.getString("document_language",null),language)
     /** Capture the profile PDF locale once at export acceptance, not while the worker is writing. */
     private inline fun withPdfLanguage(generate:(String)->Unit){
-        if(!busy && !isDestroyed && !isFinishing)generate(defaultDocumentLanguage())
+        if(!busy && !isDestroyed && !isFinishing && !interceptOfflineWork())generate(defaultDocumentLanguage())
     }
     private fun chooseSpreadsheetLanguage(generate:(String)->Unit){
-        if(busy)return
+        if(busy || interceptOfflineWork())return
         val codes=Labels.names.keys.toList()
         var selected=codes.indexOf(defaultDocumentLanguage()).coerceAtLeast(0)
-        AlertDialog.Builder(this).setTitle(t(331)+" · XLSX")
+        workDialog().setTitle(t(331)+" · XLSX")
             .setSingleChoiceItems(codes.map{Labels.names.getValue(it)}.toTypedArray(),selected){_,i->selected=i}
             .setNegativeButton(t(14),null)
             .setPositiveButton(t(151)){_,_->if(!busy && !isDestroyed && !isFinishing)generate(codes[selected])}
@@ -3214,7 +3322,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         body.addView(label(t(265),14f))
         body.addView(button(t(263)){createSiteBackup()})
         body.addView(button(t(264)){
-            AlertDialog.Builder(this).setTitle(t(264)).setMessage(t(266)).setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
+            workDialog().setTitle(t(264)).setMessage(t(266)).setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
                 try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="*/*";addCategory(Intent.CATEGORY_OPENABLE)},110)}
                 catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
             }.show()
@@ -3228,7 +3336,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val selected=PdfPhotoQuality.read(prefs.getString(PdfPhotoQuality.PREFERENCE,null))
         body.addView(label(labels.title,20f))
         body.addView(button(if(selected==PdfPhotoQuality.HIGH) labels.high else labels.ordinary) {
-            AlertDialog.Builder(this).setTitle(labels.title)
+            workDialog().setTitle(labels.title)
                 .setSingleChoiceItems(arrayOf(labels.ordinary,labels.high),selected.ordinal){dialog,index->
                     prefs.edit().putString(PdfPhotoQuality.PREFERENCE,PdfPhotoQuality.entries[index].name).apply()
                     dialog.dismiss();render()
@@ -3238,7 +3346,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun showDriveFolderSharingGuide(){
         if(!sharedWorkspaceAllowed())return
         val copy=DriveFolderSharing.get(language)
-        AlertDialog.Builder(this).setTitle(copy.title).setMessage(copy.steps)
+        workDialog().setTitle(copy.title).setMessage(copy.steps)
             .setPositiveButton(copy.openDrive){_,_->
                 if(sharedWorkspaceAllowed())runCatching{startActivity(DriveFolderSharing.chooser())}
                     .onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
@@ -3364,7 +3472,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 panel.addView(fieldLabel(t(342)))
                 val side=prefs.getString(PdfProfile.PREFIX+"logo_side","right")
                 panel.addView(editEntryButton(t(if(side=="left")343 else 344)){
-                    AlertDialog.Builder(this).setTitle(t(342))
+                    workDialog().setTitle(t(342))
                         .setSingleChoiceItems(arrayOf(t(343),t(344)),if(side=="left")0 else 1){d,index->
                             if(prefs.edit().putString(PdfProfile.PREFIX+"logo_side",if(index==0)"left" else "right").commit()){
                                 d.dismiss();render()
@@ -3445,7 +3553,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
             filters=arrayOf(android.text.InputFilter.LengthFilter(254));setSingleLine(true)
         }
-        val d=AlertDialog.Builder(this).setTitle(t(320)).setView(ScrollView(this).apply{addView(f)})
+        val d=workDialog().setTitle(t(320)).setView(ScrollView(this).apply{addView(f)})
             .setNegativeButton(t(14),null).setPositiveButton(t(13),null).create()
         d.setOnShowListener{
             d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
@@ -3463,13 +3571,28 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     private fun trialAvailable() = GuestTrial.offered(account.enabled, account.checkoutEnabled, BuildConfig.SITE_DEVELOPER_TEST)
     private fun trialEnded() = trialAvailable() && guestTrial?.remaining == 0L && !account.premium() && !account.registrationReady
-    private fun siteAdsAllowed() = GuestTrial.adsAllowed(account.adsAllowed(), guestTrial)
+    private fun startSiteTrial(){
+        if(!trialAvailable() || account.status().signedIn || !guestTrialStore.start()){
+            Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return
+        }
+        updateGuestTrial(refreshUi=false);showOrHideOfflineGate();render()
+    }
+    private fun startSiteAccountTrial(){
+        if(!internet.online || !account.checkoutEnabled)return
+        val local=guestTrialStore.current()
+        if(local!=null && !GuestTrial.active(local))return
+        val bound=local?.let{System.currentTimeMillis()+it.remaining}
+        busy=true
+        account.startAccountTrial(bound,::completeAccount)
+    }
+    private fun siteAdsAllowed() = account.enabled && internet.online && GuestTrial.adsAllowed(account.adsAllowed(), guestTrial)
     private fun updateGuestTrial(refreshUi: Boolean = true) {
         premiumHandler.removeCallbacks(trialTick)
         if (!trialAvailable()) return
         val wasActive = (guestTrial?.remaining ?: 0L) > 0L
         guestTrial = guestTrialStore.current()
         val remaining = guestTrial?.remaining ?: 0L
+        showOrHideOfflineGate()
         if (premiumForeground && remaining > 0L) premiumHandler.postDelayed(trialTick, remaining.coerceAtMost(60000L))
         if (!refreshUi || wasActive == (remaining > 0L) || !::root.isInitialized || welcomeVisible || isDestroyed || isFinishing) return
         if (!busy && (screen == SiteNavigation.HOME || (screen == 3 && accountPageOpen))) render()
@@ -3481,12 +3604,15 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         when {
             current == null -> {
                 body.addView(label(copy.scope,14f))
-                body.addView(button(copy.start){
-                    if (guestTrialStore.start()) { updateGuestTrial(refreshUi = false); render() }
-                    else Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
-                })
+                if(!account.status().signedIn)body.addView(button(copy.start,::startSiteTrial))
+                else if(account.status().verified && internet.online && account.checkoutEnabled)
+                    body.addView(button(copy.start,::startSiteAccountTrial))
             }
-            current.remaining > 0L -> body.addView(label(copy.active,14f))
+            current.remaining > 0L -> {
+                body.addView(label(copy.active,14f))
+                if(account.status().verified && internet.online && account.checkoutEnabled && !account.verifiedTrial())
+                    body.addView(button(copy.connect,::startSiteAccountTrial))
+            }
             !current.dismissed -> addTrialEndedActions(onAccountPage = true)
         }
     }
@@ -3503,7 +3629,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             } else Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
         })
     }
-    private fun sharedWorkspaceAllowed():Boolean = account.enabled && account.premium()
+    private fun sharedWorkspaceAllowed():Boolean = account.enabled && internet.online && account.premium()
     private fun workspaceFolder():String? {
         val uid=account.status().uid ?: return null
         return prefs.getString("tep_tree",null)?.takeIf{
@@ -3530,8 +3656,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         return transport to connection.id
     }
     private fun refreshPremium(){
-        if(!account.enabled || !account.checkoutEnabled)return
+        if(!account.enabled || !account.checkoutEnabled || !internet.online)return
         account.refresh{
+            showOrHideOfflineGate()
             if(!isDestroyed && !isFinishing && !busy && ::root.isInitialized && !welcomeVisible){
                 if(screen==3 && !personalSettingsOpen)render()
                 else if(screen!=3)ads.attach(root,siteAdsAllowed())
@@ -3553,10 +3680,13 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         body.addView(button("‹ "+t(3)){accountPageOpen=false;render()})
         body.addView(label(t(353),24f).apply{setTypeface(null,Typeface.BOLD)})
         val status=account.status()
-        if (trialAvailable() && !account.premium() && !account.registrationReady) addTrialOffer()
+        if (account.verifiedTrial())body.addView(label(GuestTrialLabels.get(language).active,14f))
+        else if (trialAvailable() && !account.offlinePremium() && !account.registrationReady) addTrialOffer()
         if(!status.available){body.addView(label(t(18)));return}
-        body.addView(label(if(account.premium())"Premium" else t(366),18f))
+        body.addView(label(if(account.offlinePremium() || GuestTrial.active(guestTrial))"Premium" else t(366),18f))
         body.addView(label(premiumTerms(language).first,14f))
+        body.addView(label(SiteOfflineLabels.get(language).benefit,14f))
+        body.addView(label(SiteOfflineLabels.get(language).note,14f))
         body.addView(label(t(365),14f))
         if(!account.checkoutEnabled)body.addView(label(t(363),14f))
         account.price?.let{body.addView(label(it,20f))}
@@ -3572,8 +3702,12 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 body.addView(button(t(368)){busy=true;account.registerGoogle(::completeAccount)})
                 body.addView(button(t(369)){emailAccountDialog(true)})
             }else{
-                body.addView(label(t(356),14f))
-                body.addView(button(t(310)){busy=true;account.signIn(::completeAccount)}.apply{
+                val connectTrial=GuestTrial.active(guestTrial) && account.checkoutEnabled && internet.online
+                if(!connectTrial)body.addView(label(t(356),14f))
+                body.addView(button(t(310)){
+                    if(connectTrial)startSiteAccountTrial()
+                    else {busy=true;account.signIn(::completeAccount)}
+                }.apply{
                     isEnabled=BuildConfig.SITE_DEVELOPER_TEST || account.checkoutEnabled
                 })
                 body.addView(button(t(359)){emailAccountDialog(false)})
@@ -3607,7 +3741,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             filters=arrayOf(android.text.InputFilter.LengthFilter(128))
             setSingleLine(true)
         }
-        val dlg=AlertDialog.Builder(this).setTitle(t(if(register)369 else 359)).setView(f)
+        val dlg=workDialog().setTitle(t(if(register)369 else 359)).setView(f)
             .setNegativeButton(t(14),null).setPositiveButton(t(if(register)369 else 359),null).create()
         dlg.setOnShowListener{
             dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
@@ -3624,7 +3758,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val f=form();val email=field(f,357).apply{
             inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
         }
-        val dlg=AlertDialog.Builder(this).setTitle(t(360)).setView(f).setNegativeButton(t(14),null).setPositiveButton(t(13),null).create()
+        val dlg=workDialog().setTitle(t(360)).setView(f).setNegativeButton(t(14),null).setPositiveButton(t(13),null).create()
         dlg.setOnShowListener{
             dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
                 val address=email.text.toString().trim()
@@ -3643,7 +3777,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         body.addView(button(t(312)){busy=true;account.signOut(::completeAccount)})
         val danger=Color.rgb(168,39,39)
         body.addView(button(t(313)){
-            val confirmation=AlertDialog.Builder(this).setTitle(t(313)).setMessage(t(315))
+            val confirmation=workDialog().setTitle(t(313)).setMessage(t(315))
                 .setNegativeButton(t(14),null).setPositiveButton(t(313)){_,_->
                     if(!busy && account.status().signedIn){busy=true;account.delete(::completeAccount)}
                 }.create()
@@ -3679,7 +3813,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             body.addView(button(t(372)){uploadPrivateBackup(folder)})
             body.addView(button(t(373)){browsePrivateBackups(folder)})
             body.addView(button(t(251)){
-                AlertDialog.Builder(this).setTitle(t(251)).setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
+                workDialog().setTitle(t(251)).setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
                     if(prefs.edit().remove("private_backup_tree").remove("private_backup_uid").commit()){
                         if(folder!=prefs.getString("tep_tree",null))runCatching{contentResolver.releasePersistableUriPermission(Uri.parse(folder),Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)}
                         render()
@@ -3723,12 +3857,12 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
     }
     private fun showPrivateBackupFolderFailure(){
-        AlertDialog.Builder(this).setTitle(t(370)).setMessage(t(18)+"\n\n"+t(371))
+        workDialog().setTitle(t(370)).setMessage(t(18)+"\n\n"+t(371))
             .setPositiveButton(android.R.string.ok,null).show()
     }
     private fun uploadPrivateBackup(folder:String){
         if(!sharedWorkspaceAllowed() || folder!=privateBackupFolder() || busy)return
-        AlertDialog.Builder(this).setTitle(t(372)).setMessage(t(265))
+        workDialog().setTitle(t(372)).setMessage(t(265))
             .setNegativeButton(t(14),null).setPositiveButton(t(372)){_,_->
                 if(!sharedWorkspaceAllowed() || folder!=privateBackupFolder() || busy)return@setPositiveButton
                 val settings=SiteBackup.Settings(language,defaultDocumentLanguage(),prefs.getBoolean("onboarding_complete",false),prefs.getString("tep_workspace",null),defaultCurrency())
@@ -3765,10 +3899,10 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
                 result.onSuccess{rows->
                     if(rows.isEmpty()){Toast.makeText(this,t(15),Toast.LENGTH_LONG).show();return@onSuccess}
-                    AlertDialog.Builder(this).setTitle(t(373)).setItems(rows.map{ref->
+                    workDialog().setTitle(t(373)).setItems(rows.map{ref->
                         Instant.parse(ref.createdAt).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))+" · "+String.format(java.util.Locale.forLanguageTag(language),"%.1f MB",ref.bytes/1048576.0)+" · "+(if(ref.encrypted)".tsbackup" else ".zip")
                     }.toTypedArray()){_,index->
-                        AlertDialog.Builder(this).setTitle(t(373)).setMessage(t(266))
+                        workDialog().setTitle(t(373)).setMessage(t(266))
                             .setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
                                 val ref=rows[index]
                                 if(ref.encrypted)legacyBackupPassword{password->restorePrivateBackup(folder,ref,password)}
@@ -3812,7 +3946,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             importantForAutofill=View.IMPORTANT_FOR_AUTOFILL_NO
         }
         var accepted=false
-        val dlg=AlertDialog.Builder(this).setTitle(t(264)).setView(f)
+        val dlg=workDialog().setTitle(t(264)).setView(f)
             .setNegativeButton(t(14),null).setPositiveButton(t(13),null).create()
         dlg.setOnDismissListener{
             field.text.clear()
@@ -3936,7 +4070,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val copy=DrivePdfLabels.get(language)
         val connected=workspaceFolder() ?: return
         if(!sharedWorkspaceAllowed())return
-        AlertDialog.Builder(this).setTitle(DriveWorkspaceLabels.get(language).sharedPdfs)
+        workDialog().setTitle(DriveWorkspaceLabels.get(language).sharedPdfs)
             .setItems(arrayOf(copy.open,copy.browse,t(254))){_,index->
                 when(index) {
                     0->pickDrivePdf()
@@ -3982,7 +4116,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 val copy=DrivePdfLabels.get(language)
                 val title=trail.lastOrNull()?.let{DrivePdfPreview.displayName(it.name)} ?: copy.browse
                 result.onSuccess{items->
-                    AlertDialog.Builder(this).setTitle(title).apply {
+                    workDialog().setTitle(title).apply {
                         if(items.isEmpty())setMessage(t(15))
                         else setItems(items.map{(if(it.folder)"▸ " else "")+DrivePdfPreview.displayName(it.name)}.toTypedArray()){_,i->
                             val item=items[i]
@@ -3994,7 +4128,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                         setPositiveButton(copy.open){_,_->pickDrivePdf()}
                     }.show()
                 }.onFailure{
-                    AlertDialog.Builder(this).setTitle(title).setMessage(t(18))
+                    workDialog().setTitle(title).setMessage(t(18))
                         .setNegativeButton(t(14),null).setPositiveButton(copy.open){_,_->pickDrivePdf()}.show()
                 }
             }
@@ -4003,14 +4137,14 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun chooseWorkspaceDocumentProject() {
         if(!sharedWorkspaceAllowed()){Toast.makeText(this,t(365),Toast.LENGTH_LONG).show();return}
         if(projects.isEmpty()){Toast.makeText(this,t(16),Toast.LENGTH_LONG).show();return}
-        AlertDialog.Builder(this).setTitle(DriveWorkspaceLabels.get(language).sharedPdfs).setItems(projects.map{it.name+" · "+it.street}.toTypedArray()){_,i->
+        workDialog().setTitle(DriveWorkspaceLabels.get(language).sharedPdfs).setItems(projects.map{it.name+" · "+it.street}.toTypedArray()){_,i->
             val project=projects[i]
-            AlertDialog.Builder(this).setTitle(project.name).setItems(arrayOf(t(255),t(256),t(257),t(374))){_,action->
+            workDialog().setTitle(project.name).setItems(arrayOf(t(255),t(256),t(257),t(374))){_,action->
                 if(action==2)browseWorkspaceDocuments(project.id)
                 else if(action==3)syncSharedPdfs(project.id)
                 else {
                     val f=form();val title=field(f,7,"")
-                    AlertDialog.Builder(this).setTitle(t(if(action==0)255 else 256)).setView(f)
+                    workDialog().setTitle(t(if(action==0)255 else 256)).setView(f)
                         .setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
                             val n=title.text.toString().trim()
                             if(n.isBlank() || n.length>200 || n.any{it.code<32}){invalid();return@setPositiveButton}
@@ -4025,7 +4159,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun confirmWorkspacePdf(project:String,kind:String,title:String,uri:Uri) {
         if(!sharedWorkspaceAllowed()){Toast.makeText(this,t(365),Toast.LENGTH_LONG).show();return}
         val folder=workspaceFolder() ?: return
-        AlertDialog.Builder(this).setTitle(t(if(kind=="plan")255 else 256)).setMessage(title+"\n"+t(231))
+        workDialog().setTitle(t(if(kind=="plan")255 else 256)).setMessage(title+"\n"+t(231))
             .setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
                 busy=true;worker.execute{
                     val result=runCatching {
@@ -4085,7 +4219,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     result.getOrNull()==0 -> t(15)
                     else -> counts
                 }
-                AlertDialog.Builder(this).setTitle(t(374)).setMessage(summary).setPositiveButton(t(13),null).show()
+                workDialog().setTitle(t(374)).setMessage(summary).setPositiveButton(t(13),null).show()
                 render()
             }
         }
@@ -4101,9 +4235,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
                 result.onSuccess{rows->
                     if(rows.isEmpty()){Toast.makeText(this,t(15),Toast.LENGTH_LONG).show();return@onSuccess}
-                    AlertDialog.Builder(this).setTitle(t(257)).setItems(rows.map{documentLabel(it.value)}.toTypedArray()){_,i->
+                    workDialog().setTitle(t(257)).setItems(rows.map{documentLabel(it.value)}.toTypedArray()){_,i->
                         val ref=rows[i]
-                        AlertDialog.Builder(this).setTitle(t(258)).setMessage(documentLabel(ref.value)).setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
+                        workDialog().setTitle(t(258)).setMessage(documentLabel(ref.value)).setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
                             busy=true;worker.execute{
                                 val loaded=runCatching{
                                     val (transport,_)=requireNotNull(resolveWorkspace(folder,expectedId=ref.value.workspaceId))
@@ -4125,22 +4259,25 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
     }
     private fun documentLabel(v:WorkspaceDocument)=v.title+" · "+v.sourceApp+" · "+v.createdAt.take(10)+" · "+v.bytes+" B"
-    private fun chooseLocalDocumentProject() {
-        val workspace=prefs.getString("tep_workspace",null) ?: return
-        AlertDialog.Builder(this).setTitle(t(258)).setItems(projects.map{it.name+" · "+it.street}.toTypedArray()){_,i->
-            val project=projects[i].id;busy=true;worker.execute{
+    private fun chooseLocalDocumentProject(readOnly:Boolean=false) {
+        val workspace=prefs.getString("tep_workspace",null)
+        val localProjects=projects.toList()
+        if(workspace==null || localProjects.isEmpty()){Toast.makeText(this,t(15),Toast.LENGTH_LONG).show();return}
+        fun builder()=if(readOnly)AlertDialog.Builder(this) else workDialog()
+        builder().setTitle(t(258)).setItems(localProjects.map{it.name+" · "+it.street}.toTypedArray()){_,i->
+            val project=localProjects[i].id;busy=true;worker.execute{
                 val result=runCatching{dao.workspaceDocuments(project,workspace)}
                 runOnUiThread{
                     busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
                     result.onSuccess{rows->
                         if(rows.isEmpty()){Toast.makeText(this,t(15),Toast.LENGTH_LONG).show();return@onSuccess}
-                        AlertDialog.Builder(this).setTitle(t(258)).setItems(rows.map{documentLabel(it)}.toTypedArray()){_,j->openWorkspacePdf(rows[j])}.show()
+                        builder().setTitle(t(258)).setItems(rows.map{documentLabel(it)}.toTypedArray()){_,j->openWorkspacePdf(rows[j],allowSave=!readOnly)}.show()
                     }.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
                 }
             }
         }.show()
     }
-    private fun openWorkspacePdf(v:WorkspaceDocument) {
+    private fun openWorkspacePdf(v:WorkspaceDocument,allowSave:Boolean=true) {
         busy=true;worker.execute{
             val result=runCatching {
                 val original=WorkspaceLocalPdf.verified(filesDir,v)
@@ -4149,7 +4286,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             }
             runOnUiThread{
                 busy=false;if(isDestroyed || isFinishing){result.getOrNull()?.delete();return@runOnUiThread}
-                result.onSuccess{previewPdf(it)}.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+                result.onSuccess{previewPdf(it,allowSave=allowSave)}.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
             }
         }
     }
@@ -4165,7 +4302,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                         val key=when(v.operation){"pdf_publish"->256;"pdf_import"->258;"tep_publish"->249;"tep_import"->239;else->254}
                         f.addView(label(v.createdAt+" · "+t(key)+" · "+t(if(v.success)260 else 261)+" "+v.reference))
                     }
-                    AlertDialog.Builder(this).setTitle(t(259)).setView(ScrollView(this).apply{addView(f)}).setPositiveButton(t(14),null).show()
+                    workDialog().setTitle(t(259)).setView(ScrollView(this).apply{addView(f)}).setPositiveButton(t(14),null).show()
                 }.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
             }
         }
@@ -4205,7 +4342,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
     }
     private fun disconnectWorkspace() {
-        AlertDialog.Builder(this).setTitle(t(251)).setNegativeButton(t(14),null).setPositiveButton(t(251)){_,_->
+        workDialog().setTitle(t(251)).setNegativeButton(t(14),null).setPositiveButton(t(251)){_,_->
             val old=prefs.getString("tep_tree",null)
             prefs.edit().remove("tep_tree").remove("tep_tree_uid").remove("tep_tree_scoped").apply()
             if(old!=null && old!=prefs.getString("private_backup_tree",null))runCatching{contentResolver.releasePersistableUriPermission(Uri.parse(old),Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)}
@@ -4217,9 +4354,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val folder=workspaceFolder() ?: return
         if(projects.isEmpty()){Toast.makeText(this,t(16),Toast.LENGTH_LONG).show();return}
         val copy=DriveWorkspaceLabels.get(language)
-        AlertDialog.Builder(this).setTitle(copy.sendProject).setItems(projects.map{it.name+" · "+it.street}.toTypedArray()){_,i->
+        workDialog().setTitle(copy.sendProject).setItems(projects.map{it.name+" · "+it.street}.toTypedArray()){_,i->
             val project=projects[i]
-            AlertDialog.Builder(this).setTitle(copy.sendProject).setMessage(project.name+"\n"+copy.scope+"\n"+t(231))
+            workDialog().setTitle(copy.sendProject).setMessage(project.name+"\n"+copy.scope+"\n"+t(231))
                 .setNegativeButton(t(14),null).setPositiveButton(copy.sendProject){_,_->
                     val device=prefs.getString("tep_device",null) ?: java.util.UUID.randomUUID().toString().also{prefs.edit().putString("tep_device",it).commit()}
                     busy=true;worker.execute{
@@ -4259,7 +4396,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     val choices=rows.map{v->
                         formatter.format(Instant.parse(v.createdAt))+" · "+android.text.format.Formatter.formatShortFileSize(this,v.bytes.toLong())
                     }
-                    AlertDialog.Builder(this).setTitle(copy.receiveProject).setItems(choices.toTypedArray()){_,i->
+                    workDialog().setTitle(copy.receiveProject).setItems(choices.toTypedArray()){_,i->
                         busy=true;worker.execute{
                             val loaded=runCatching{
                                 val (transport,_)=requireNotNull(resolveWorkspace(folder,expectedId=id))
@@ -4290,7 +4427,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 if(isDestroyed || isFinishing)return@runOnUiThread
                 result.onSuccess{rows->
                     val text=TextView(this).apply{setText(rows.joinToString("\n\n").ifBlank{t(15)});setTextIsSelectable(true);setPadding(dp(16),dp(8),dp(16),dp(8))}
-                    AlertDialog.Builder(this).setTitle(t(244)).setView(ScrollView(this).apply{addView(text)}).setPositiveButton(t(14),null).show()
+                    workDialog().setTitle(t(244)).setView(ScrollView(this).apply{addView(text)}).setPositiveButton(t(14),null).show()
                 }.onFailure{Toast.makeText(this,t(242),Toast.LENGTH_LONG).show()}
             }
         }
@@ -4298,7 +4435,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun workspaceDialog() {
         val f=form();val value=field(f,237,prefs.getString("tep_workspace",null) ?: java.util.UUID.randomUUID().toString())
         f.addView(label(t(241),14f))
-        AlertDialog.Builder(this).setTitle(t(237)).setView(f).setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
+        workDialog().setTitle(t(237)).setView(f).setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
             val id=value.text.toString().trim()
             if(!SiteTep.validId(id)){invalid();return@setPositiveButton}
             busy=true;worker.execute{
@@ -4323,7 +4460,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val workspace=prefs.getString("tep_workspace",null)
         if(workspace==null){workspaceDialog();return}
         if(projects.isEmpty()){Toast.makeText(this,t(16),Toast.LENGTH_LONG).show();return}
-        AlertDialog.Builder(this).setTitle(t(238)).setItems(projects.map{it.name+" · "+it.street}.toTypedArray()){_,i->
+        workDialog().setTitle(t(238)).setItems(projects.map{it.name+" · "+it.street}.toTypedArray()){_,i->
             val project=projects[i];val device=prefs.getString("tep_device",null) ?: java.util.UUID.randomUUID().toString().also{prefs.edit().putString("tep_device",it).commit()}
             val file=File(cacheDir,"tep-"+java.util.UUID.randomUUID()+".zip")
             busy=true;worker.execute{
@@ -4360,7 +4497,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val message=if(driveFolder!=null)
             SiteTep.projectNames(pack).joinToString("\n").take(1000).ifBlank{t(240)+": "+pack.records.size}
         else t(241)+"\n"+t(237)+": "+workspace+"\n"+t(240)+": "+pack.records.size
-        AlertDialog.Builder(this).setTitle(title).setMessage(message)
+        workDialog().setTitle(title).setMessage(message)
             .setNegativeButton(t(14),null).setPositiveButton(if(driveFolder!=null)title else t(13)){_,_->
                 busy=true;worker.execute{
                     val imported=runCatching{
@@ -4382,7 +4519,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun chooseLanguage(key: String, title: Int) {
         val codes=Labels.names.keys.toList()
         val current=if(key=="document_language")defaultDocumentLanguage() else language
-        AlertDialog.Builder(this).setTitle(if(key=="document_language")pdfLanguageTitle() else t(title)).setSingleChoiceItems(Labels.names.values.toTypedArray(),codes.indexOf(current).coerceAtLeast(0)) { d,index ->
+        workDialog().setTitle(if(key=="document_language")pdfLanguageTitle() else t(title)).setSingleChoiceItems(Labels.names.values.toTypedArray(),codes.indexOf(current).coerceAtLeast(0)) { d,index ->
             if(!prefs.edit().putString(key,codes[index]).commit()){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return@setSingleChoiceItems}
             if(key=="ui_language") language=codes[index]; d.dismiss(); render()
         }.setNegativeButton(t(14),null).show()
