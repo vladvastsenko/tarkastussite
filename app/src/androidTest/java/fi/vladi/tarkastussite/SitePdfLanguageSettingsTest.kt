@@ -79,7 +79,7 @@ class SitePdfLanguageSettingsTest {
             PdfRenderer(ParcelFileDescriptor.open(generated,ParcelFileDescriptor.MODE_READ_ONLY)).use { renderer ->
                 assertTrue(renderer.pageCount>0)
                 if(Build.VERSION.SDK_INT>=35)renderer.openPage(0).use { page ->
-                    val text=page.textContents.joinToString(" "){it.text}
+                    val text=PdfLanguageTextApi35.read(page)
                     assertTrue("PDF uses saved Finnish despite English interface: "+text,text.contains(Labels.text("fi",63)))
                 }
             }
@@ -100,4 +100,10 @@ class SitePdfLanguageSettingsTest {
             }.commit()
         }
     }
+}
+
+// Keep API 35-only text result types out of the test runner's reflected methods on Android 8.
+@androidx.annotation.RequiresApi(35)
+private object PdfLanguageTextApi35 {
+    fun read(page:PdfRenderer.Page):String=page.textContents.joinToString(" "){it.text}
 }
