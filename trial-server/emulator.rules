@@ -1,0 +1,10 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Production must equivalently deny access to siteTrialEntitlements for all clients.
+    // These are demo-only rules. Never replace the deployed project's other rules with this file.
+    match /{all=**} {
+      allow read, write: if false;
+    }
+  }
+}
