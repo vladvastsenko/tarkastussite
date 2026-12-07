@@ -194,6 +194,9 @@ internal class SiteAccount(private val activity:Activity) {
                                 val response=call("verifyPremium",mapOf("purchaseToken" to p.purchaseToken))
                                 if(!current())return@launch
                                 require(response["uid"]==uid && auth().currentUser?.uid==uid)
+                                if(response["eligible"]==false){
+                                    clearLease();offlineStore.clear();freeKnown=true;return@launch
+                                }
                                 val expiry=(response["expiresAt"] as Number).toLong()
                                 val state=response["state"] as String
                                 if(response["eligible"]==true && state in setOf("ACTIVE","CANCELLED","GRACE_PERIOD") && expiry>System.currentTimeMillis()){
@@ -205,8 +208,8 @@ internal class SiteAccount(private val activity:Activity) {
                                     val serverTime=(response["verifiedAt"] as? Number)?.toLong()?.takeIf{it>0}
                                     if(offlineExpiry!=null && serverTime!=null && offlineExpiry>serverTime)
                                         offlineStore.verified(uid,offlineExpiry,serverTime)
-                                }else if(response["eligible"]==false || expiry<=System.currentTimeMillis()){
-                                    clearLease();offlineStore.clear();freeKnown=response["eligible"]==false
+                                }else if(expiry<=System.currentTimeMillis()){
+                                    clearLease();offlineStore.clear()
                                 }
                             }else {clearLease();freeKnown=rows.isEmpty()}
                         }
