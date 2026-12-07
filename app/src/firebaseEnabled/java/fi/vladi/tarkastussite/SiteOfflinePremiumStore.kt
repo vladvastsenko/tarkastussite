@@ -47,9 +47,9 @@ internal class SiteOfflinePremiumStore(private val context: Context) {
         return true
     }
 
-    fun verified(uid: String, expiresAt: Long, serverNow: Long?) {
+    fun verified(uid: String, expiresAt: Long, serverNow: Long) {
         val wall = System.currentTimeMillis()
-        val anchor = maxOf(wall, serverNow ?: wall)
+        val anchor = maxOf(wall, serverNow)
         if (expiresAt <= anchor) return
         val record = OfflinePremiumProof(uid, expiresAt, anchor, SystemClock.elapsedRealtime(), boot)
         if (write(record)) {

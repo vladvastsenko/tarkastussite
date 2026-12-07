@@ -199,11 +199,12 @@ internal class SiteAccount(private val activity:Activity) {
                                 if(response["eligible"]==true && state in setOf("ACTIVE","CANCELLED","GRACE_PERIOD") && expiry>System.currentTimeMillis()){
                                     val driveLease=PremiumLease.issue(uid,expiry,System.currentTimeMillis(),SystemClock.elapsedRealtime())
                                     lease=driveLease
-                                    // Without a server time/period pair, limit offline fallback to the already established lease.
+                                    // Legacy verification still authorizes the existing in-memory lease,
+                                    // but only an authenticated server time/period pair survives a restart.
                                     val offlineExpiry=(response["offlineExpiresAt"] as? Number)?.toLong()
                                     val serverTime=(response["verifiedAt"] as? Number)?.toLong()?.takeIf{it>0}
-                                    val bound=if(offlineExpiry!=null && serverTime!=null && offlineExpiry>serverTime)offlineExpiry else driveLease.expiresAt
-                                    offlineStore.verified(uid,bound,serverTime)
+                                    if(offlineExpiry!=null && serverTime!=null && offlineExpiry>serverTime)
+                                        offlineStore.verified(uid,offlineExpiry,serverTime)
                                 }else if(response["eligible"]==false || expiry<=System.currentTimeMillis()){
                                     clearLease();offlineStore.clear();freeKnown=response["eligible"]==false
                                 }
