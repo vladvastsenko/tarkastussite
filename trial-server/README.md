@@ -23,10 +23,14 @@ expiry after the trial until deletion so a repeat request for the same UID canno
    `siteTrialEntitlements/{id}` inaccessible to all client SDKs in the actual project's
    Firestore rules, including any overlapping wildcard rules. Only the server Admin SDK must
    write or read it. Test that before any app flag is enabled; there is no deploy configuration here.
-3. Wire the client to this callable in a separately reviewed change, gated by an explicit trial
-   flag that defaults off and does not enable checkout. Use verified Firebase Google sign-in
-   for the trial only; keep paid sign-in paths intact. Configure the Site project’s App Check
-   provider, signing certificates and OAuth before enabling the trial flag. Verify opt-in with
-   an expendable Google Drive folder and two consenting test accounts after deployment.
+3. The Android client only invokes this callable with explicit `-PsiteFirebase=true
+   -PsiteTrialServer=true`. The latter defaults off, can be compiled with
+   `-PsitePremiumCheckout=false` and disables developer Premium in that test configuration.
+   Opening the explicit Drive-trial flow uses verified Firebase Google sign-in for new trial
+   accounts; existing verified accounts can activate without another sign-in. Paid sign-in
+   paths remain intact. Configure the Site project’s Play Integrity App Check, signing
+   certificates and OAuth before enabling the flag. Firebase's [Play Integrity provider guide](https://firebase.google.com/docs/app-check/android/play-integrity-provider)
+   covers both Play and off-store distribution. Test against an expendable Drive folder
+   and two consenting accounts after authorized deployment.
 4. Production deployment, the Blaze tier, signed APKs, checkout, and real Google Drive are
    outside this draft. Existing guest trial offline behaviour is unchanged.

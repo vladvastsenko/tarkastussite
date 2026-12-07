@@ -5,6 +5,7 @@ plugins {
 }
 val siteFirebase = providers.gradleProperty("siteFirebase").orNull == "true"
 val siteCheckout = siteFirebase && providers.gradleProperty("sitePremiumCheckout").orNull == "true"
+val siteTrialServer = siteFirebase && providers.gradleProperty("siteTrialServer").orNull == "true"
 val siteAdsAppId = providers.gradleProperty("siteAdMobAppId").orNull ?: "ca-app-pub-3940256099942544~3347511713"
 val siteBannerId = providers.gradleProperty("siteBannerId").orNull ?: "ca-app-pub-3940256099942544/6300978111"
 if (siteFirebase) {
@@ -23,12 +24,13 @@ android {
         create("developer") {
             initWith(getByName("release"))
             matchingFallbacks += listOf("release")
-            buildConfigField("boolean","SITE_DEVELOPER_TEST",(siteFirebase && !siteCheckout).toString())
+            buildConfigField("boolean","SITE_DEVELOPER_TEST",(siteFirebase && !siteCheckout && !siteTrialServer).toString())
         }
     }
     defaultConfig {
         buildConfigField("boolean","SITE_DEVELOPER_TEST","false")
         buildConfigField("boolean","SITE_CHECKOUT",siteCheckout.toString())
+        buildConfigField("boolean","SITE_TRIAL_SERVER",siteTrialServer.toString())
         buildConfigField("String","SITE_BANNER_ID","\"$siteBannerId\"")
         manifestPlaceholders["siteAdMobAppId"] = siteAdsAppId
         applicationId = "fi.vladi.tarkastussite"
@@ -50,6 +52,7 @@ dependencies {
         implementation(platform("com.google.firebase:firebase-bom:33.15.0"))
         implementation("com.google.firebase:firebase-auth")
         implementation("com.google.firebase:firebase-functions")
+        implementation("com.google.firebase:firebase-appcheck-playintegrity")
         implementation("com.android.billingclient:billing:8.1.0")
         implementation("com.google.android.gms:play-services-ads:24.7.0")
         implementation("com.google.android.ump:user-messaging-platform:3.2.0")

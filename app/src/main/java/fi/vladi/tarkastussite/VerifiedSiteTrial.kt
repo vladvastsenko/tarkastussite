@@ -1,6 +1,6 @@
 package fi.vladi.tarkastussite
 
-/** Existing verifyPremium callable: trial state must be explicit, verified and UID-bound. */
+/** Site trial callable: trial state must be explicit, verified and UID-bound. */
 internal object VerifiedSiteTrial {
     data class Proof(val serverNow:Long,val cloudUntil:Long,val offlineUntil:Long)
     fun parse(response:Map<*,*>,uid:String,localTrialEndsAt:Long?=null):Proof? {
