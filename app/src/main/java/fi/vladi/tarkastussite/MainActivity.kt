@@ -26,6 +26,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private var automaticUnlockOffered = false
     private var credentialSuccess: (() -> Unit)? = null
     private val pendingLockedResults = mutableListOf<Triple<Int, Int, Intent?>>()
+    private var sharedFolderPickerUid: String? = null
 
     private fun locked() = appLock.locked(prefs.getBoolean(SiteBiometric.PREFERENCE, false))
 
@@ -414,6 +415,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        sharedFolderPickerUid=state?.getString("sharedFolderPickerUid")
         language = prefs.getString("ui_language", "en") ?: "en"
         checklistProjectId=state?.getString("checklistProjectId");stockProjectId=state?.getString("stockProjectId")
         screen = state?.getInt("screen") ?: SiteNavigation.HOME
@@ -493,6 +495,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         if(locked()) render() else startUnlockedSite()
     }
     override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("sharedFolderPickerUid",sharedFolderPickerUid)
         outState.putBoolean("guideVisible", guideVisible)
         outState.putString("guideChapterId", guideChapterId)
         outState.putBoolean("guideHandledThisLaunch", guideHandledThisLaunch)
@@ -1719,7 +1722,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             return
         }
         if(requestCode==107 && resultCode==RESULT_OK) data?.data?.let{readTep(it)}
-        if(requestCode==108 && resultCode==RESULT_OK) data?.data?.let{connectWorkspace(it)}
+        if(requestCode==WorkspaceAccess.SHARED_FOLDER_REQUEST) finishSharedFolderPicker(resultCode,data)
         if(requestCode==109) {
             val project=pendingWorkspaceProject;val kind=pendingWorkspaceKind;val title=pendingWorkspaceTitle
             pendingWorkspaceProject=null;pendingWorkspaceKind=null;pendingWorkspaceTitle=null
@@ -3370,11 +3373,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }else{
             val share=DriveFolderSharing.get(language)
             body.addView(button(share.title){showDriveFolderSharingGuide()})
-            body.addView(button(if(connected)copy.changeFolder else copy.chooseFolder){
-                try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply{
-                    addFlags(WorkspaceAccess.GRANT or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
-                },108)}catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
-            })
+            body.addView(button(if(connected)copy.changeFolder else copy.chooseFolder,::pickSharedFolder))
             if(connected){
                 body.addView(button(copy.sendProject){publishWorkspaceProject()})
                 body.addView(button(copy.receiveProject){browseWorkspace()})
@@ -4307,39 +4306,32 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             }
         }
     }
-    private fun connectWorkspace(uri:Uri) {
-        if(!sharedWorkspaceAllowed() || busy){Toast.makeText(this,t(365),Toast.LENGTH_LONG).show();return}
-        val uid=account.status().uid ?: return
-        val grant=WorkspaceAccess.GRANT
+    private fun pickSharedFolder() {
+        if(!sharedWorkspaceAllowed() || busy)return
+        sharedFolderPickerUid=account.status().uid ?: return
+        try{
+            startActivityForResult(WorkspaceAccess.sharedPickerIntent(),WorkspaceAccess.SHARED_FOLDER_REQUEST)
+        }catch(e:Exception){
+            sharedFolderPickerUid=null
+            Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
+        }
+    }
+    private fun finishSharedFolderPicker(resultCode:Int,data:Intent?) {
+        val pickerUid=sharedFolderPickerUid
+        sharedFolderPickerUid=null
+        val currentUid=account.status().uid
         val previous=prefs.getString("tep_tree",null)
         val privateTree=prefs.getString("private_backup_tree",null)
-        if(WorkspaceAccess.overlap(uri.toString(),privateTree)){
-            Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return
+        val result=runCatching {
+            WorkspaceAccess.acceptSharedPickerResult(resultCode,data,pickerUid,currentUid,previous,privateTree,
+                contentResolver::takePersistableUriPermission,
+                {WorkspaceAccess.persisted(contentResolver,it)},
+                {tree,uid->prefs.edit().putString("tep_tree",tree).putString("tep_tree_uid",uid)
+                    .remove("tep_tree_scoped").apply()},
+                {tree,flags->contentResolver.releasePersistableUriPermission(tree,flags)})
         }
-        busy=true
-        worker.execute{
-            val result=runCatching{
-                try{
-                    check(sharedWorkspaceAllowed() && account.status().uid==uid)
-                    WorkspaceAccess.keepSharedTree(uri,privateTree,contentResolver::takePersistableUriPermission){
-                        WorkspaceAccess.persisted(contentResolver,it)
-                    }
-                    check(sharedWorkspaceAllowed() && account.status().uid==uid)
-                    check(prefs.edit().putString("tep_tree",uri.toString()).putString("tep_tree_uid",uid)
-                        .remove("tep_tree_scoped").commit())
-                }catch(e:Exception){
-                    if(previous!=uri.toString())runCatching{contentResolver.releasePersistableUriPermission(uri,grant)}
-                    throw e
-                }
-                if(previous!=null && previous!=uri.toString() && previous!=privateTree)
-                    runCatching{contentResolver.releasePersistableUriPermission(Uri.parse(previous),grant)}
-            }
-            runOnUiThread{
-                busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
-                if(result.isFailure)Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
-                render()
-            }
-        }
+        if(result.isFailure)Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
+        if(result.getOrNull()==true)render()
     }
     private fun disconnectWorkspace() {
         workDialog().setTitle(t(251)).setNegativeButton(t(14),null).setPositiveButton(t(251)){_,_->
