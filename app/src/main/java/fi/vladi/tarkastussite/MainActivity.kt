@@ -778,7 +778,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 if(projects.isNotEmpty() && prefs.contains("tep_workspace"))body.addView(button(t(258)){chooseLocalDocumentProject(readOnly=true)})
                 if(projects.isEmpty()) body.addView(label(t(15))); projects.forEach { p -> card(p.name, listOf(p.street,p.city,p.country,clients.find { it.id==p.clientId }?.name.orEmpty()).filter{it.isNotBlank()}.joinToString(" · ")) {
                     homeProjectId=p.id;prefs.edit().putString("home_project",p.id).apply();screen=SiteNavigation.HOME;render()
-                };body.addView(editEntryButton(t(5)+" · "+p.name){projectDialog(p)}) } }
+                };body.addView(button(t(273)+" · "+p.name){showProjectCharts(p)});body.addView(editEntryButton(t(5)+" · "+p.name){projectDialog(p)}) } }
             2 -> diaryScreen()
             3 -> settings()
             4 -> timeScreen()
@@ -908,7 +908,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val snapshot=SiteSnapshot(clients,projects,diary,photos,workers,shifts,tasks,taskDependencies,estimates,estimateLines,changes,financialEntries,receipts,safetyRounds,safetyCounts,safetyFindings,safetyPhotos,suppliers,purchases,purchaseDeliveries,handovers,handoverDefects,warranties,warrantyEvents,warrantyPhotos,handoverPhotos,checklistTemplates,checklistRuns,stockMoves)
         val summary=DashboardSummary.calculate(snapshot,id,today)
         val details=DashboardDetails.calculate(snapshot,id,today)
-        body.addView(label(t(273),19f).apply{setTypeface(null,Typeface.BOLD)})
+        body.addView(button(t(273)+" ›"){chooseProjectCharts(project)})
         fun metricText(caption:String,value:String,target:Int,warning:Boolean=false):LinearLayout {
             val view=LinearLayout(this).apply{
                 orientation=LinearLayout.VERTICAL;setPadding(dp(10),dp(8),dp(10),dp(8));background=background(Color.WHITE)
@@ -967,6 +967,179 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
         for(group in SiteNavigation.homeGroups) addModuleGroup(group)
     }
+    /** Project-specific analytics remain off the Home screen and read existing records only. */
+    private fun chooseProjectCharts(project:Project?){
+        if(project!=null){showProjectCharts(project);return}
+        if(projects.isEmpty()){Toast.makeText(this,t(16),Toast.LENGTH_LONG).show();return}
+        workDialog().setTitle(t(273)).setItems(projects.map{it.name+" · "+it.street}.toTypedArray()){_,i->showProjectCharts(projects[i])}.setNegativeButton(t(14),null).show()
+    }
+
+    private fun showProjectCharts(project:Project){
+        val f=form().apply{setBackgroundColor(Color.rgb(245,248,246))}
+        val green=Color.rgb(35,101,93)
+        val blue=Color.rgb(46,111,163)
+        val amber=Color.rgb(161,105,24)
+        val red=Color.rgb(170,62,54)
+        val gray=Color.rgb(105,119,124)
+        val palette=listOf(green,blue,amber,Color.rgb(119,87,153),gray)
+        val today=LocalDate.now()
+        val chart=ProjectChartData.calculate(project.id,today,tasks,shifts,financialEntries)
+        val locale=java.util.Locale.forLanguageTag(language)
+        val number=java.text.NumberFormat.getNumberInstance(locale).apply{maximumFractionDigits=1}
+        fun percent(value:Double)=number.format(value)+"%"
+        val formatter=java.time.format.DateTimeFormatter.ofPattern("dd.MM",locale)
+        var page:AlertDialog?=null
+        fun openModule(target:Int){
+            page?.dismiss()
+            homeProjectId=project.id
+            prefs.edit().putString("home_project",project.id).apply()
+            navigate(target,true)
+        }
+        fun section(parent:LinearLayout,title:String):LinearLayout {
+            val panel=LinearLayout(this).apply{
+                orientation=LinearLayout.VERTICAL;background=background(Color.WHITE)
+                setPadding(dp(12),dp(10),dp(12),dp(10))
+            }
+            panel.addView(label(title,19f).apply{setTypeface(null,Typeface.BOLD)})
+            parent.addView(panel,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})
+            return panel
+        }
+        fun strong(panel:LinearLayout,value:String,color:Int=green){
+            panel.addView(label(value,25f).apply{setTypeface(null,Typeface.BOLD);setTextColor(color)})
+        }
+        fun progress(panel:LinearLayout,caption:String,ratio:Double,color:Int){
+            panel.addView(label(caption,15f))
+            val bar=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{
+                max=1000;progress=(ratio.coerceIn(0.0,1.0)*1000).toInt()
+                progressTintList=android.content.res.ColorStateList.valueOf(color)
+                progressBackgroundTintList=android.content.res.ColorStateList.valueOf(Color.rgb(225,234,230))
+                contentDescription=caption
+            }
+            panel.addView(bar,LinearLayout.LayoutParams(-1,dp(12)).apply{bottomMargin=dp(8)})
+        }
+        fun legend(panel:LinearLayout,caption:String,color:Int){
+            val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER_VERTICAL}
+            row.addView(View(this).apply{background=background(color,3)},LinearLayout.LayoutParams(dp(12),dp(12)))
+            row.addView(label(caption,14f),LinearLayout.LayoutParams(0,-2,1f))
+            panel.addView(row)
+        }
+        fun bars(panel:LinearLayout,values:List<ProjectChartView.Point>,color:Int){
+            panel.addView(ProjectChartView(this,values,color,false),LinearLayout.LayoutParams(-1,dp(152)))
+        }
+        f.addView(label(project.name,23f).apply{setTypeface(null,Typeface.BOLD)})
+        val address=listOf(project.street,project.city,clients.find{it.id==project.clientId}?.name.orEmpty()).filter{it.isNotBlank()}.joinToString(" · ")
+        if(address.isNotEmpty())f.addView(label(address,14f))
+        val finance=section(f,t(128))
+        val availableEstimates=estimates.filter{it.projectId==project.id}
+        val currencies=(chart.finances.keys+availableEstimates.map{it.currency}).distinct().sorted()
+        if(currencies.isEmpty()){
+            finance.addView(label(t(15)))
+        }else{
+            val localeCopy=ProjectChartData.netLabel(language)
+            val currencyChoice=Spinner(this)
+            currencyChoice.contentDescription=t(106)
+            fun adapter(values:List<String>)=android.widget.ArrayAdapter(this,android.R.layout.simple_spinner_item,values).apply{setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)}
+            currencyChoice.adapter=adapter(currencies)
+            finance.addView(currencyChoice,LinearLayout.LayoutParams(-1,-2))
+            val financeDetails=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+            finance.addView(financeDetails)
+            fun renderFinance(currency:String){
+                financeDetails.removeAllViews()
+                val data=chart.finances[currency] ?: ProjectChartData.Finance.empty()
+                fun money(value:java.math.BigDecimal)=EstimateMath.money(value,currency)
+                financeDetails.addView(label(t(130)+" · "+localeCopy))
+                strong(financeDetails,money(data.expenses))
+                financeDetails.addView(label(t(129)+": "+money(data.income)+" · "+localeCopy))
+                financeDetails.addView(label(t(131)+": "+money(data.income-data.expenses),16f).apply{setTextColor(if(data.income>=data.expenses)green else red)})
+                if(data.expenses.signum()>0){
+                    val points=data.categories.mapIndexedNotNull{i,v->
+                        if(v.signum()==0)null else ProjectChartView.Point(t(89+i),v.toDouble(),money(v)+" · "+percent(v.toDouble()/data.expenses.toDouble()*100),palette[i])
+                    }
+                    financeDetails.addView(ProjectChartView(this,points,green,true),LinearLayout.LayoutParams(-1,dp(160)))
+                    points.forEach{legend(financeDetails,it.label+": "+it.display,it.color)}
+                }else financeDetails.addView(label(t(130)+" · "+t(15),14f))
+                val eligible=availableEstimates.filter{it.currency==currency && estimateLines.any{line->line.estimateId==it.id}}
+                if(eligible.isNotEmpty()){
+                    financeDetails.addView(label(t(137),16f))
+                    val choice=Spinner(this).apply{contentDescription=t(137);adapter=adapter(listOf(t(138))+eligible.map{it.title+" · "+it.date})}
+                    financeDetails.addView(choice,LinearLayout.LayoutParams(-1,-2))
+                    val budget=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+                    financeDetails.addView(budget)
+                    fun renderBudget(index:Int){
+                        budget.removeAllViews()
+                        val selected=eligible.getOrNull(index-1) ?: return
+                        val plan=runCatching{EstimateMath.total(estimateLines.filter{it.estimateId==selected.id},currency).cost}.getOrNull() ?: return
+                        budget.addView(label(t(139)+": "+money(plan)))
+                        budget.addView(label(t(140)+": "+money(plan-data.expenses)))
+                        if(plan.signum()>0){
+                            val ratio=data.expenses.toDouble()/plan.toDouble()
+                            progress(budget,t(130)+" / "+t(139)+": "+percent(ratio*100),ratio,if(ratio>1)red else green)
+                        }
+                    }
+                    choice.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
+                        override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long){renderBudget(position)}
+                        override fun onNothingSelected(parent:android.widget.AdapterView<*>?){budget.removeAllViews()}
+                    }
+                    val initial=if(eligible.size==1)1 else 0
+                    choice.setSelection(initial);renderBudget(initial)
+                }
+                financeDetails.addView(label(t(130)+" · "+t(57),16f))
+                if(data.week.any{it.second.signum()>0}){
+                    bars(financeDetails,data.week.map{(date,value)->ProjectChartView.Point(date.format(formatter),value.toDouble(),money(value),green)},green)
+                }else financeDetails.addView(label(t(15),14f))
+                financeDetails.addView(label(t(141),12f))
+                financeDetails.addView(button(t(128)){
+                    openModule(8)
+                    financeCurrency=currency
+                    render()
+                })
+            }
+            currencyChoice.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
+                override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long){renderFinance(currencies[position])}
+                override fun onNothingSelected(parent:android.widget.AdapterView<*>?){financeDetails.removeAllViews()}
+            }
+            val initial=currencies.indexOf(defaultCurrency()).coerceAtLeast(0)
+            currencyChoice.setSelection(initial);renderFinance(currencies[initial])
+        }
+        val schedule=section(f,t(63))
+        val total=chart.taskCounts.sum()
+        if(total==0)schedule.addView(label(t(15))) else {
+            val done=chart.taskCounts[3]
+            strong(schedule,percent(done.toDouble()/total*100))
+            schedule.addView(label(t(69)+": "+done+"/"+total))
+            progress(schedule,t(69)+": "+done+"/"+total,done.toDouble()/total,green)
+            for(i in listOf(3,1,0,2)){
+                val n=chart.taskCounts[i]
+                progress(schedule,t(66+i)+": "+n,n.toDouble()/total,listOf(gray,blue,amber,green)[i])
+            }
+            schedule.addView(label(t(279)+": "+chart.overdue).apply{if(chart.overdue>0)setTextColor(red)})
+        }
+        schedule.addView(button(t(63)){openModule(5)})
+        val time=section(f,t(42)+" · "+t(57))
+        if(chart.hours.any{it.second>0}){
+            strong(time,WorkTime.formatDuration(chart.hours.sumOf{it.second}))
+            bars(time,chart.hours.map{(date,minutes)->ProjectChartView.Point(date.format(formatter),minutes.toDouble(),WorkTime.formatDuration(minutes),blue)},blue)
+        }else time.addView(label(t(15)))
+        time.addView(button(t(42)){openModule(4)})
+        val safety=section(f,t(153))
+        var hasSafety=false
+        for(method in SafetyRules.methods){
+            val history=SafetyRules.history(safetyRounds,safetyCounts,project.id,method).takeLast(52)
+            val latest=history.lastOrNull{it.score.percent!=null} ?: continue
+            hasSafety=true
+            safety.addView(label(method,17f).apply{setTypeface(null,Typeface.BOLD)})
+            strong(safety,percent(requireNotNull(latest.score.percent).toDouble()))
+            safety.addView(label(latest.round.date,14f))
+            safety.addView(SafetyTrendView(this,history),LinearLayout.LayoutParams(-1,dp(205)))
+        }
+        if(!hasSafety)safety.addView(label(t(15))) else safety.addView(label(t(184),12f))
+        safety.addView(button(t(153)){openModule(9)})
+        val scroll=ScrollView(this).apply{isFillViewport=true;addView(f)}
+        page=workDialog().setTitle(t(273)).setView(scroll).setPositiveButton(t(14),null).create()
+        page.show()
+        page.window?.setLayout(dp(minOf(resources.configuration.screenWidthDp-24,720).coerceAtLeast(240)),-1)
+    }
+
     private fun addHomeExpenses(activeProject:Project?,today:LocalDate){
         val totals=DashboardExpenses.calculate(projects,financialEntries,today,activeProject?.id)
         val copy=DashboardExpenseLabels.get(language)
