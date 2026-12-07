@@ -8,6 +8,8 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.FirebaseApp
+import com.google.firebase.appcheck.FirebaseAppCheck
+import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.auth.GoogleAuthProvider
@@ -22,6 +24,7 @@ import java.security.SecureRandom
 internal class SiteAccount(private val activity:Activity) {
     val enabled=true
     val checkoutEnabled=BuildConfig.SITE_CHECKOUT
+    val trialServerEnabled=BuildConfig.SITE_TRIAL_SERVER
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     private var running=false
     private var billing:SiteBilling?=null
@@ -58,11 +61,24 @@ internal class SiteAccount(private val activity:Activity) {
         storage.getString("session",null)?.takeIf{it.matches(Regex("[a-f0-9]{64}"))}
             ?:hex(ByteArray(32).also{SecureRandom().nextBytes(it)}).also{check(storage.edit().putString("session",it).commit())}
     }
-    private fun auth():FirebaseAuth {
+    private fun firebaseApp():FirebaseApp {
         val app=FirebaseApp.getApps(activity.applicationContext).firstOrNull{it.name=="[DEFAULT]"}
             ?:requireNotNull(FirebaseApp.initializeApp(activity.applicationContext))
         require(app.options.projectId=="tarkastus-site")
-        return FirebaseAuth.getInstance(app)
+        return app
+    }
+    private fun auth():FirebaseAuth = FirebaseAuth.getInstance(firebaseApp())
+    private val trialAppCheck by lazy {
+        check(trialServerEnabled)
+        FirebaseAppCheck.getInstance(firebaseApp()).apply{
+            installAppCheckProviderFactory(PlayIntegrityAppCheckProviderFactory.getInstance())
+        }
+    }
+    private suspend fun callTrial(values:Map<String,Any>):Map<*,*> {
+        require(trialServerEnabled)
+        trialAppCheck.getAppCheckToken(false).await()
+        return FirebaseFunctions.getInstance(firebaseApp(),"europe-west1")
+            .getHttpsCallable("verifySiteTrial").call(values).await().data as Map<*,*>
     }
     private suspend fun call(name:String,values:Map<String,Any>):Map<*,*> {
         require(checkoutEnabled)
@@ -79,11 +95,12 @@ internal class SiteAccount(private val activity:Activity) {
         if(DeveloperPremium.premium(BuildConfig.SITE_DEVELOPER_TEST,s))return true
         val now=System.currentTimeMillis()
         val elapsed=SystemClock.elapsedRealtime()
-        return checkoutEnabled && (lease?.active(s,now,elapsed)==true || trialLease?.active(s,now,elapsed)==true)
+        return (checkoutEnabled && lease?.active(s,now,elapsed)==true) ||
+            (trialServerEnabled && trialLease?.active(s,now,elapsed)==true)
     }
     fun verifiedTrial():Boolean {
         val s=status()
-        return checkoutEnabled &&
+        return trialServerEnabled &&
             (trialLease?.active(s,System.currentTimeMillis(),SystemClock.elapsedRealtime())==true || trialStore.active(s))
     }
     private fun clearTrial(){
@@ -91,11 +108,11 @@ internal class SiteAccount(private val activity:Activity) {
     }
     private suspend fun verifyTrial(action:String,uid:String,localTrialEndsAt:Long?=null){
         val s=status()
-        require(s.uid==uid && s.verified && checkoutEnabled)
+        require(s.uid==uid && s.verified && trialServerEnabled)
         val fields=mutableMapOf<String,Any>("trialAction" to action)
         if(localTrialEndsAt!=null)fields["localTrialEndsAt"]=localTrialEndsAt
         val request=++trialGeneration
-        val response=call("verifyPremium",fields)
+        val response=callTrial(fields)
         val current=status()
         if(closed || request!=trialGeneration || current.uid!=uid || !current.verified)return
         val proof=VerifiedSiteTrial.parse(response,uid,localTrialEndsAt)
@@ -104,13 +121,17 @@ internal class SiteAccount(private val activity:Activity) {
         trialLease=if(proof.cloudUntil>clock)PremiumLease.issue(uid,proof.cloudUntil,clock,SystemClock.elapsedRealtime())else null
         trialStore.verified(uid,proof.offlineUntil,proof.serverNow)
     }
-    private fun refreshTrial(done:()->Unit){
+    private fun refreshTrial(done:()->Unit):Boolean{
         val s=status()
-        val uid=s.uid ?: return
-        if(!checkoutEnabled || !s.verified || trialRefreshing)return
+        val uid=s.uid ?: return false
+        if(!trialServerEnabled || trialRefreshing)return false
         trialRefreshing=true
         scope.launch{
-            try{verifyTrial("status",uid)}
+            try{
+                if(!s.verified)auth().currentUser?.takeIf{it.uid==uid}?.reload()?.await()
+                val current=status()
+                if(current.uid==uid && current.verified)verifyTrial("status",uid)
+            }
             catch(e:CancellationException){throw e}
             catch(e:Exception){/* Preserve valid verified evidence through service failure. */}
             finally{
@@ -118,16 +139,15 @@ internal class SiteAccount(private val activity:Activity) {
                 if(!closed && !activity.isFinishing && !activity.isDestroyed)done()
             }
         }
+        return true
     }
     fun startAccountTrial(localTrialEndsAt:Long?,done:(AccountResult)->Unit)=run(done){
-        require(checkoutEnabled)
+        require(trialServerEnabled)
         if(!status().signedIn){
+            // Check that this build can attest before creating a user through explicit Google sign-in.
+            trialAppCheck.getAppCheckToken(false).await()
             val credential=googleCredential()
-            val fields=mutableMapOf<String,Any>("idToken" to credential.idToken,"trialAction" to "start")
-            if(localTrialEndsAt!=null)fields["localTrialEndsAt"]=localTrialEndsAt
-            val result=call("signInExistingGoogle",fields)
-            val token=result["customToken"] as? String ?: error("Site trial sign-in unavailable")
-            auth().signInWithCustomToken(token).await()
+            auth().signInWithCredential(GoogleAuthProvider.getCredential(credential.idToken,null)).await()
             DeveloperPremium.reset();clearLease();offlineStore.clear();clearTrial()
         }
         val s=status()
@@ -138,12 +158,14 @@ internal class SiteAccount(private val activity:Activity) {
     fun offlinePremium():Boolean {
         val s=status()
         return DeveloperPremium.premium(BuildConfig.SITE_DEVELOPER_TEST,s) ||
-            checkoutEnabled && (premium() || offlineStore.active(s) || trialStore.active(s))
+            premium() || (checkoutEnabled && offlineStore.active(s)) ||
+            (trialServerEnabled && trialStore.active(s))
     }
     fun adsAllowed():Boolean {
         val s=status()
         if(DeveloperPremium.eligible(BuildConfig.SITE_DEVELOPER_TEST,s))return !premium()
-        if(!checkoutEnabled)return BuildConfig.SITE_DEVELOPER_TEST && !s.signedIn
+        if(!checkoutEnabled)return if(trialServerEnabled)!offlinePremium()
+            else BuildConfig.SITE_DEVELOPER_TEST && !s.signedIn
         return freeKnown && !offlinePremium() && !registrationReady && !pending
     }
     private fun clearLease(){lease=null;freeKnown=false}
@@ -198,8 +220,9 @@ internal class SiteAccount(private val activity:Activity) {
         requireNotNull(auth().currentUser).sendEmailVerification().await()
     }
     fun refresh(done:()->Unit){
-        if(!checkoutEnabled || closed){done();return}
+        if(closed || (!checkoutEnabled && !trialServerEnabled)){done();return}
         if(refreshing || running){queuedRefresh=done;return}
+        if(!checkoutEnabled){if(!refreshTrial(done))done();return}
         refreshTrial(done)
         refreshing=true
         val request=++generation

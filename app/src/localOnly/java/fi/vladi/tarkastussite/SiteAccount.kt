@@ -6,6 +6,7 @@ import android.app.Activity
 internal class SiteAccount(activity:Activity) {
     val enabled=false
     val checkoutEnabled=false
+    val trialServerEnabled=false
     val registrationReady=false
     val purchaseReady=false
     val price:String?=null
