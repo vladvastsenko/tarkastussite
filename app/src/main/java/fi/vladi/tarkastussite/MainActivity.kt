@@ -192,7 +192,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     safeOfflineIntent(Intent(Intent.ACTION_VIEW,uri))
                 }.show()
         })
-        actions.addView(button(copy.documents){pickDrivePdf()})
+        actions.addView(button(copy.documents){
+            AlertDialog.Builder(this).setTitle(copy.documents).setItems(arrayOf(copy.documents,t(258))){_,index->
+                if(index==0)pickDrivePdf() else chooseLocalDocumentProject(readOnly=true)
+            }.setNegativeButton(t(14),null).show()
+        })
         actions.addView(button(copy.network){
             safeOfflineIntent(Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS))
         })
@@ -4186,22 +4190,25 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
     }
     private fun documentLabel(v:WorkspaceDocument)=v.title+" · "+v.sourceApp+" · "+v.createdAt.take(10)+" · "+v.bytes+" B"
-    private fun chooseLocalDocumentProject() {
-        val workspace=prefs.getString("tep_workspace",null) ?: return
-        workDialog().setTitle(t(258)).setItems(projects.map{it.name+" · "+it.street}.toTypedArray()){_,i->
-            val project=projects[i].id;busy=true;worker.execute{
+    private fun chooseLocalDocumentProject(readOnly:Boolean=false) {
+        val workspace=prefs.getString("tep_workspace",null)
+        val localProjects=projects.toList()
+        if(workspace==null || localProjects.isEmpty()){Toast.makeText(this,t(15),Toast.LENGTH_LONG).show();return}
+        fun builder()=if(readOnly)AlertDialog.Builder(this) else workDialog()
+        builder().setTitle(t(258)).setItems(localProjects.map{it.name+" · "+it.street}.toTypedArray()){_,i->
+            val project=localProjects[i].id;busy=true;worker.execute{
                 val result=runCatching{dao.workspaceDocuments(project,workspace)}
                 runOnUiThread{
                     busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
                     result.onSuccess{rows->
                         if(rows.isEmpty()){Toast.makeText(this,t(15),Toast.LENGTH_LONG).show();return@onSuccess}
-                        workDialog().setTitle(t(258)).setItems(rows.map{documentLabel(it)}.toTypedArray()){_,j->openWorkspacePdf(rows[j])}.show()
+                        builder().setTitle(t(258)).setItems(rows.map{documentLabel(it)}.toTypedArray()){_,j->openWorkspacePdf(rows[j],allowSave=!readOnly)}.show()
                     }.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
                 }
             }
         }.show()
     }
-    private fun openWorkspacePdf(v:WorkspaceDocument) {
+    private fun openWorkspacePdf(v:WorkspaceDocument,allowSave:Boolean=true) {
         busy=true;worker.execute{
             val result=runCatching {
                 val original=WorkspaceLocalPdf.verified(filesDir,v)
@@ -4210,7 +4217,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             }
             runOnUiThread{
                 busy=false;if(isDestroyed || isFinishing){result.getOrNull()?.delete();return@runOnUiThread}
-                result.onSuccess{previewPdf(it)}.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+                result.onSuccess{previewPdf(it,allowSave=allowSave)}.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
             }
         }
     }

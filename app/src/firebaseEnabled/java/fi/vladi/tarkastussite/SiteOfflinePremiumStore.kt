@@ -34,11 +34,15 @@ internal class SiteOfflinePremiumStore(private val context: Context) {
         if (record.uid != status.uid) return false
         val now = record.time(wall, elapsed, bootCount) ?: return false
         if (now >= record.expiration) { clear(); return false }
-        if (now > record.highWater) {
-            // Keep the original same-boot anchor; a reboot never extends the verified period.
-            val next = record.copy(highWater = now)
+        val newKnownBoot = bootCount >= 0 && bootCount != record.verifiedBoot
+        if (now > record.highWater || newKnownBoot) {
+            // Validate reboot against the prior high-water mark, then resume monotonic
+            // progression on the new boot, including when the wall clock stops advancing.
+            val next = if (newKnownBoot) record.copy(
+                verifiedWall = now, verifiedElapsed = elapsed, verifiedBoot = bootCount, highWater = now,
+            ) else record.copy(highWater = now)
             cached = next
-            if (now - persistedHighWater >= 30_000L && write(next)) persistedHighWater = now
+            if ((newKnownBoot || now - persistedHighWater >= 30_000L) && write(next)) persistedHighWater = now
         }
         return true
     }

@@ -197,11 +197,12 @@ internal class SiteAccount(private val activity:Activity) {
                                 val expiry=(response["expiresAt"] as Number).toLong()
                                 val state=response["state"] as String
                                 if(response["eligible"]==true && state in setOf("ACTIVE","CANCELLED","GRACE_PERIOD") && expiry>System.currentTimeMillis()){
-                                    lease=PremiumLease.issue(uid,expiry,System.currentTimeMillis(),SystemClock.elapsedRealtime())
-                                    // Deploying a paid-period field is optional. Do not extrapolate a legacy verifier's expiry.
+                                    val driveLease=PremiumLease.issue(uid,expiry,System.currentTimeMillis(),SystemClock.elapsedRealtime())
+                                    lease=driveLease
+                                    // Without a server time/period pair, limit offline fallback to the already established lease.
                                     val offlineExpiry=(response["offlineExpiresAt"] as? Number)?.toLong()
                                     val serverTime=(response["verifiedAt"] as? Number)?.toLong()?.takeIf{it>0}
-                                    val bound=if(offlineExpiry!=null && serverTime!=null && offlineExpiry>serverTime)offlineExpiry else expiry
+                                    val bound=if(offlineExpiry!=null && serverTime!=null && offlineExpiry>serverTime)offlineExpiry else driveLease.expiresAt
                                     offlineStore.verified(uid,bound,serverTime)
                                 }else if(response["eligible"]==false || expiry<=System.currentTimeMillis()){
                                     clearLease();offlineStore.clear();freeKnown=response["eligible"]==false
