@@ -749,7 +749,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         when (screen) {
             SiteNavigation.HOME -> { homeScreen(); offerSiteGuideIfReady() }
             0 -> { body.addView(label(t(0),22f)); body.addView(addEntryButton(t(4)) { clientDialog(null) }); if(clients.isEmpty()) body.addView(label(t(15))); clients.forEach { c -> card(c.name, c.contact,editable=true) { clientDialog(c) } } }
-            1 -> { body.addView(label(t(1),22f)); body.addView(addEntryButton(t(5)) { projectDialog(null) }); if(projects.isEmpty()) body.addView(label(t(15))); projects.forEach { p -> card(p.name, listOf(p.street,p.city,p.country,clients.find { it.id==p.clientId }?.name.orEmpty()).filter{it.isNotBlank()}.joinToString(" · ")) {
+            1 -> { body.addView(label(t(1),22f)); body.addView(addEntryButton(t(5)) { projectDialog(null) })
+                if(projects.isNotEmpty() && prefs.contains("tep_workspace"))body.addView(button(t(258)){chooseLocalDocumentProject(readOnly=true)})
+                if(projects.isEmpty()) body.addView(label(t(15))); projects.forEach { p -> card(p.name, listOf(p.street,p.city,p.country,clients.find { it.id==p.clientId }?.name.orEmpty()).filter{it.isNotBlank()}.joinToString(" · ")) {
                     homeProjectId=p.id;prefs.edit().putString("home_project",p.id).apply();screen=SiteNavigation.HOME;render()
                 };body.addView(editEntryButton(t(5)+" · "+p.name){projectDialog(p)}) } }
             2 -> diaryScreen()
@@ -3346,15 +3348,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 }.setNegativeButton(t(14),null).show()
         })
     }
-    private fun showDriveFolderSharingGuide(){
-        if(!sharedWorkspaceAllowed())return
-        val copy=DriveFolderSharing.get(language)
-        workDialog().setTitle(copy.title).setMessage(copy.steps)
-            .setPositiveButton(copy.openDrive){_,_->
-                if(sharedWorkspaceAllowed())runCatching{startActivity(DriveFolderSharing.chooser())}
-                    .onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
-            }
-            .setNegativeButton(t(14),null).show()
+    private fun openDriveForSharing(){
+        if(sharedWorkspaceAllowed() && workspaceFolder()!=null){
+            runCatching{startActivity(DriveFolderSharing.chooser())}
+                .onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+        }
     }
 
     private fun driveWorkspaceSettings(){
@@ -3364,53 +3362,21 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val sharedAllowed=sharedWorkspaceAllowed()
         body.addView(label("Google Drive",20f))
         body.addView(label(t(245)+": "+t(if(connected)247 else 246)))
-        body.addView(label(copy.scope,14f))
         // Selecting one document is a read-only Android action; it does not connect a workspace.
         body.addView(button(DrivePdfLabels.get(language).open){pickDrivePdf()})
         if(!sharedAllowed){
             body.addView(label(t(365),14f))
             if(account.enabled)body.addView(button(t(353)){accountPageOpen=true;render();refreshPremium()})
         }else{
-            val share=DriveFolderSharing.get(language)
-            body.addView(button(share.title){showDriveFolderSharingGuide()})
             body.addView(button(if(connected)copy.changeFolder else copy.chooseFolder,::pickSharedFolder))
             if(connected){
+                body.addView(button(DriveFolderSharing.get(language).title,::openDriveForSharing))
                 body.addView(button(copy.sendProject){publishWorkspaceProject()})
                 body.addView(button(copy.receiveProject){browseWorkspace()})
                 body.addView(button(copy.sharedPdfs){showSharedPdfSources()})
             }
         }
         if(hasSelection)body.addView(button(t(251)){disconnectWorkspace()})
-        val advanced=LinearLayout(this).apply{
-            orientation=LinearLayout.VERTICAL
-            visibility=View.GONE
-        }
-        val disclose=Button(this).apply{
-            text=copy.advanced+" ▾"
-            isAllCaps=false
-            setOnClickListener {
-                if(!busy){
-                    val opening=advanced.visibility!=View.VISIBLE
-                    advanced.visibility=if(opening)View.VISIBLE else View.GONE
-                    text=copy.advanced+if(opening)" ▴" else " ▾"
-                }
-            }
-        }
-        body.addView(disclose)
-        body.addView(advanced)
-        val workspace=prefs.getString("tep_workspace",null)
-        advanced.addView(label(t(237)+": "+(workspace ?: "—")))
-        advanced.addView(label(t(241),14f))
-        advanced.addView(button(t(237)){workspaceDialog()})
-        advanced.addView(button(t(244)){showTepHistory()})
-        advanced.addView(button(t(258)){chooseLocalDocumentProject()})
-        advanced.addView(button(t(259)){showWorkspaceLog()})
-        advanced.addView(button(t(238)){chooseTepProject()})
-        advanced.addView(button(t(239)){
-            if(workspace==null){workspaceDialog();return@button}
-            try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="*/*";addCategory(Intent.CATEGORY_OPENABLE)},107)}
-            catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
-        })
     }
     private fun pdfLanguageTitle()=t(22)+" (PDF)"
     private fun languageSettings(panel:LinearLayout){
