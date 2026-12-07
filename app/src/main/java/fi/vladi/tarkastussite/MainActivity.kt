@@ -56,7 +56,10 @@ class MainActivity : Activity() {
             if(!timer.stopped)timerHandler.postDelayed(this,1000L)
         }
     }
+    private val guestTrialStore by lazy { GuestTrialStore(this) }
+    private var guestTrial: GuestTrial.Record? = null
     private var premiumForeground=false
+    private val trialTick=Runnable { updateGuestTrial() }
     private val premiumTick=object:Runnable{
         override fun run(){
             if(!premiumForeground || isDestroyed || isFinishing)return
@@ -278,6 +281,7 @@ class MainActivity : Activity() {
             insets
         }
         setContentView(root)
+        if (trialAvailable()) guestTrial = guestTrialStore.current()
         root.requestApplyInsets()
         render()
         if(welcomeVisible && !firstWelcome)welcomeHandler.postDelayed(finishGreeting,(welcomeDeadline-android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0))
@@ -294,6 +298,7 @@ class MainActivity : Activity() {
         premiumForeground=true
         premiumHandler.removeCallbacks(premiumTick)
         if(account.enabled && account.checkoutEnabled)premiumTick.run()
+        updateGuestTrial()
         runCatching{
             SiteCalendar.channel(this)
             val allowed=SiteCalendar.notificationsAllowed(this)
@@ -308,7 +313,7 @@ class MainActivity : Activity() {
     }
     override fun onPause(){
         timerHandler.removeCallbacks(timerTick)
-        premiumForeground=false;premiumHandler.removeCallbacks(premiumTick)
+        premiumForeground=false;premiumHandler.removeCallbacks(premiumTick);premiumHandler.removeCallbacks(trialTick)
         super.onPause()
     }
     override fun onNewIntent(intent:Intent){
@@ -349,7 +354,7 @@ class MainActivity : Activity() {
             if(!isFinishing && !isDestroyed && screen==SiteNavigation.HOME)render()
         }
     }
-    override fun onDestroy() { timerHandler.removeCallbacks(timerTick);timerText=null;premiumForeground=false;premiumHandler.removeCallbacks(premiumTick);welcomeHandler.removeCallbacks(finishGreeting);if(adsDelegate.isInitialized())ads.close();if(accountDelegate.isInitialized())account.close();worker.shutdown(); super.onDestroy() }
+    override fun onDestroy() { timerHandler.removeCallbacks(timerTick);timerText=null;premiumForeground=false;premiumHandler.removeCallbacks(premiumTick);premiumHandler.removeCallbacks(trialTick);welcomeHandler.removeCallbacks(finishGreeting);if(adsDelegate.isInitialized())ads.close();if(accountDelegate.isInitialized())account.close();worker.shutdown(); super.onDestroy() }
     private fun refresh(write: (() -> Unit)? = null) {
         if (busy) return
         busy = true
@@ -490,7 +495,7 @@ class MainActivity : Activity() {
         scroll.addView(body)
         frame.addView(scroll,if(wide)LinearLayout.LayoutParams(0,-1,1f) else LinearLayout.LayoutParams(-1,-1))
         root.addView(frame, LinearLayout.LayoutParams(-1,0,1f))
-        if(account.enabled && screen!=3)ads.attach(root,account.adsAllowed())
+        if(account.enabled && screen!=3)ads.attach(root,siteAdsAllowed())
         if (screen != 3 && !ready) { body.addView(label(t(19))); if(!busy) body.addView(button(t(151)){refresh()}); return }
         when (screen) {
             SiteNavigation.HOME -> homeScreen()
@@ -517,6 +522,7 @@ class MainActivity : Activity() {
     private fun homeScreen() {
         body.addView(label(t(270),24f).apply{setTypeface(null,Typeface.BOLD)})
         calendarPanel()
+        if (trialEnded() && guestTrial?.dismissed == false) addTrialEndedActions()
         val project=projects.find{it.id==homeProjectId}
         body.addView(button(t(272)+": "+(project?.name ?: t(31))){
             AlertDialog.Builder(this).setTitle(t(272)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()){_,i->
@@ -3134,6 +3140,48 @@ class MainActivity : Activity() {
         }
         d.show()
     }
+    private fun trialAvailable() = GuestTrial.offered(account.enabled, account.checkoutEnabled, BuildConfig.SITE_DEVELOPER_TEST)
+    private fun trialEnded() = trialAvailable() && guestTrial?.remaining == 0L && !account.premium() && !account.registrationReady
+    private fun siteAdsAllowed() = GuestTrial.adsAllowed(account.adsAllowed(), guestTrial)
+    private fun updateGuestTrial(refreshUi: Boolean = true) {
+        premiumHandler.removeCallbacks(trialTick)
+        if (!trialAvailable()) return
+        val wasActive = (guestTrial?.remaining ?: 0L) > 0L
+        guestTrial = guestTrialStore.current()
+        val remaining = guestTrial?.remaining ?: 0L
+        if (premiumForeground && remaining > 0L) premiumHandler.postDelayed(trialTick, remaining.coerceAtMost(60000L))
+        if (!refreshUi || wasActive == (remaining > 0L) || !::root.isInitialized || welcomeVisible || isDestroyed || isFinishing) return
+        if (!busy && (screen == SiteNavigation.HOME || (screen == 3 && accountPageOpen))) render()
+        else if (screen != 3) ads.attach(root, siteAdsAllowed())
+    }
+    private fun addTrialOffer() {
+        val copy = GuestTrialLabels.get(language)
+        val current = guestTrial
+        when {
+            current == null -> {
+                body.addView(label(copy.scope,14f))
+                body.addView(button(copy.start){
+                    if (guestTrialStore.start()) { updateGuestTrial(refreshUi = false); render() }
+                    else Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
+                })
+            }
+            current.remaining > 0L -> body.addView(label(copy.active,14f))
+            !current.dismissed -> addTrialEndedActions(onAccountPage = true)
+        }
+    }
+    private fun addTrialEndedActions(onAccountPage: Boolean = false) {
+        val copy = GuestTrialLabels.get(language)
+        body.addView(label(copy.ended,14f))
+        if (account.checkoutEnabled && !onAccountPage) body.addView(button(t(354)){
+            navigate(3); accountPageOpen=true; render(); refreshPremium()
+        })
+        body.addView(button(copy.continueFree){
+            if (guestTrialStore.dismiss()) {
+                guestTrial = guestTrialStore.current()
+                if (onAccountPage) navigate(SiteNavigation.HOME) else render()
+            } else Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
+        })
+    }
     private fun sharedWorkspaceAllowed():Boolean = account.enabled && account.premium()
     private fun workspaceFolder():String? {
         val uid=account.status().uid ?: return null
@@ -3152,7 +3200,7 @@ class MainActivity : Activity() {
         account.refresh{
             if(!isDestroyed && !isFinishing && !busy && ::root.isInitialized && !welcomeVisible){
                 if(screen==3 && !personalSettingsOpen)render()
-                else if(screen!=3)ads.attach(root,account.adsAllowed())
+                else if(screen!=3)ads.attach(root,siteAdsAllowed())
             }
         }
     }
@@ -3171,6 +3219,7 @@ class MainActivity : Activity() {
         body.addView(button("‹ "+t(3)){accountPageOpen=false;render()})
         body.addView(label(t(353),24f).apply{setTypeface(null,Typeface.BOLD)})
         val status=account.status()
+        if (trialAvailable() && !account.premium() && !account.registrationReady) addTrialOffer()
         if(!status.available){body.addView(label(t(18)));return}
         body.addView(label(if(account.premium())"Premium" else t(366),18f))
         body.addView(label(premiumTerms(language).first,14f))
