@@ -1695,14 +1695,14 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         var keep=false
         val f=form()
         val status=label(t(19))
-        val image=ImageView(this).apply{adjustViewBounds=true;contentDescription=t(36)}
+        val image=ZoomablePdfPageView(this).apply{contentDescription=t(36)}
         val nav=LinearLayout(this)
         val previous=Button(this).apply{text="‹";contentDescription="‹"}
         val next=Button(this).apply{text="›";contentDescription="›"}
         nav.addView(previous,LinearLayout.LayoutParams(0,-2,1f));nav.addView(status,LinearLayout.LayoutParams(0,-2,1f));nav.addView(next,LinearLayout.LayoutParams(0,-2,1f))
         f.addView(nav)
         f.addView(label(android.text.format.Formatter.formatFileSize(this,file.length()),14f))
-        f.addView(image)
+        f.addView(image,LinearLayout.LayoutParams(-1,dp((resources.configuration.screenHeightDp*.56f).toInt().coerceIn(160,640))))
         val dialog=AlertDialog.Builder(this).setTitle(t(36)).setView(ScrollView(this).apply{addView(f)})
             .setNegativeButton(t(14),null).apply{if(allowSave)setPositiveButton(t(40),null)}.create()
         fun controls(){
@@ -1721,7 +1721,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                         result.getOrNull()?.bitmap?.recycle();if(!keep)file.delete();return@runOnUiThread
                     }
                     result.onSuccess{page->
-                        image.setImageBitmap(page.bitmap);bitmap?.recycle();bitmap=page.bitmap
+                        image.bind(page.bitmap);bitmap?.recycle();bitmap=page.bitmap
                         index=page.index;count=page.count
                     }.onFailure{
                         Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
@@ -1732,7 +1732,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             }
         }
         dialog.setOnDismissListener{
-            closed=true;image.setImageDrawable(null);bitmap?.recycle();bitmap=null
+            closed=true;image.bind(null);bitmap?.recycle();bitmap=null
             if(!keep && !loading)file.delete()
         }
         dialog.show()
