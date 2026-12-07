@@ -989,11 +989,14 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         fun percent(value:Double)=number.format(value)+"%"
         val formatter=java.time.format.DateTimeFormatter.ofPattern("dd.MM",locale)
         var page:AlertDialog?=null
-        fun openModule(target:Int){
+        fun openModule(target:Int,currency:String?=null){
             page?.dismiss()
             homeProjectId=project.id
             prefs.edit().putString("home_project",project.id).apply()
-            navigate(target,true)
+            if(target==8 && currency!=null){
+                financeProjectId=project.id;financeEstimateId=null;financeCurrency=currency
+                screen=8;render()
+            }else navigate(target,true)
         }
         fun section(parent:LinearLayout,title:String):LinearLayout {
             val panel=LinearLayout(this).apply{
@@ -1025,6 +1028,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
         fun bars(panel:LinearLayout,values:List<ProjectChartView.Point>,color:Int){
             panel.addView(ProjectChartView(this,values,color,false),LinearLayout.LayoutParams(-1,dp(152)))
+            panel.addView(label(values.joinToString(" · "){it.label+": "+it.display},13f))
         }
         f.addView(label(project.name,23f).apply{setTypeface(null,Typeface.BOLD)})
         val address=listOf(project.street,project.city,clients.find{it.id==project.clientId}?.name.orEmpty()).filter{it.isNotBlank()}.joinToString(" · ")
@@ -1038,8 +1042,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             val localeCopy=ProjectChartData.netLabel(language)
             val currencyChoice=Spinner(this)
             currencyChoice.contentDescription=t(106)
-            fun adapter(values:List<String>)=android.widget.ArrayAdapter(this,android.R.layout.simple_spinner_item,values).apply{setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)}
-            currencyChoice.adapter=adapter(currencies)
+            fun chartAdapter(values:List<String>)=android.widget.ArrayAdapter(this,android.R.layout.simple_spinner_item,values).apply{setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)}
+            currencyChoice.adapter=chartAdapter(currencies)
             finance.addView(currencyChoice,LinearLayout.LayoutParams(-1,-2))
             val financeDetails=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
             finance.addView(financeDetails)
@@ -1061,7 +1065,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 val eligible=availableEstimates.filter{it.currency==currency && estimateLines.any{line->line.estimateId==it.id}}
                 if(eligible.isNotEmpty()){
                     financeDetails.addView(label(t(137),16f))
-                    val choice=Spinner(this).apply{contentDescription=t(137);adapter=adapter(listOf(t(138))+eligible.map{it.title+" · "+it.date})}
+                    val choice=Spinner(this).apply{contentDescription=t(137);adapter=chartAdapter(listOf(t(138))+eligible.map{it.title+" · "+it.date})}
                     financeDetails.addView(choice,LinearLayout.LayoutParams(-1,-2))
                     val budget=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
                     financeDetails.addView(budget)
@@ -1088,11 +1092,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     bars(financeDetails,data.week.map{(date,value)->ProjectChartView.Point(date.format(formatter),value.toDouble(),money(value),green)},green)
                 }else financeDetails.addView(label(t(15),14f))
                 financeDetails.addView(label(t(141),12f))
-                financeDetails.addView(button(t(128)){
-                    openModule(8)
-                    financeCurrency=currency
-                    render()
-                })
+                financeDetails.addView(button(t(128)){openModule(8,currency)})
             }
             currencyChoice.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
                 override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long){renderFinance(currencies[position])}
@@ -1135,9 +1135,10 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         if(!hasSafety)safety.addView(label(t(15))) else safety.addView(label(t(184),12f))
         safety.addView(button(t(153)){openModule(9)})
         val scroll=ScrollView(this).apply{isFillViewport=true;addView(f)}
-        page=workDialog().setTitle(t(273)).setView(scroll).setPositiveButton(t(14),null).create()
-        page.show()
-        page.window?.setLayout(dp(minOf(resources.configuration.screenWidthDp-24,720).coerceAtLeast(240)),-1)
+        val dialog=workDialog().setTitle(t(273)).setView(scroll).setPositiveButton(t(14),null).create()
+        page=dialog
+        dialog.show()
+        dialog.window?.setLayout(dp(minOf(resources.configuration.screenWidthDp-24,720).coerceAtLeast(240)),-1)
     }
 
     private fun addHomeExpenses(activeProject:Project?,today:LocalDate){
