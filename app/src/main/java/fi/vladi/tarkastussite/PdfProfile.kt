@@ -30,7 +30,7 @@ internal data class PdfProfile(
                 "first_name" to value("first_name",prefs.getString("profile_first_name","").orEmpty()),
                 "last_name" to value("last_name",prefs.getString("profile_last_name","").orEmpty()),
                 "company" to value("company"),"registration" to value("registration"),"legal_address" to value("legal_address"),
-                "ui_language" to value("ui_language",Labels.names[prefs.getString("ui_language","en")] ?: Labels.names.getValue("en")))
+                "ui_language" to value("ui_language",Labels.names[prefs.getString("ui_language","en").orEmpty()] ?: Labels.names.getValue("en")))
             return PdfProfile(listOf(extra.getValue("first_name"),extra.getValue("last_name")).filter{it.isNotBlank()}.joinToString(" "),
                 value("position"),value("header"),value("footer"),value("logo"),value("signature"),language,left,
                 value("phone",prefs.getString("profile_phone","").orEmpty()),value("email",prefs.getString("profile_email","").orEmpty()),
