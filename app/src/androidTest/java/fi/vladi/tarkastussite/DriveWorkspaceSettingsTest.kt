@@ -5,7 +5,6 @@ import android.content.Intent
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
 import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -21,7 +20,7 @@ class DriveWorkspaceSettingsTest {
         for(i in 0 until group.childCount)yieldAll(group.getChildAt(i).allViews())
     }
 
-    @Test fun normalSettingsHideTechnicalWorkspaceOptionsUntilExpanded() {
+    @Test fun normalSettingsContainOnlyUserFacingDriveActions() {
         val instrumentation=InstrumentationRegistry.getInstrumentation()
         val context=instrumentation.targetContext
         val prefs=context.getSharedPreferences("site_settings",Context.MODE_PRIVATE)
@@ -47,15 +46,10 @@ class DriveWorkspaceSettingsTest {
             assertTrue("Google Drive settings should be visible",opened)
             instrumentation.runOnMainSync {
                 fun texts()=activity.window.decorView.allViews().filterIsInstance<TextView>().filter{it.isShown}.map{it.text.toString()}.toList()
-                val technical=listOf("Workspace UUID","Revision history","Exchange log","Export TEP project","Import TEP")
+                val technical=listOf("Advanced","Workspace UUID","Revision history","Exchange log","Export TEP project","Import TEP","Local PDF documents")
                 assertTrue(texts().any{it.startsWith("Shared folder:")})
                 assertTrue("Single-file preview must be available even without a Workspace", "Open a PDF from Google Drive" in texts())
-                assertTrue(technical.none{text->texts().any{it.startsWith(text)}})
-                val advanced=activity.window.decorView.allViews().filterIsInstance<Button>().single{it.isShown && it.text.startsWith("Advanced")}
-                advanced.performClick()
-                assertTrue(technical.all{text->texts().any{it.startsWith(text)}})
-                advanced.performClick()
-                assertTrue(technical.none{text->texts().any{it.startsWith(text)}})
+                assertTrue("Folder settings must not contain a technical submenu",technical.none{text->texts().any{it.startsWith(text)}})
             }
         }finally{
             instrumentation.runOnMainSync{activity.finish()}

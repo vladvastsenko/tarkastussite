@@ -26,6 +26,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private var automaticUnlockOffered = false
     private var credentialSuccess: (() -> Unit)? = null
     private val pendingLockedResults = mutableListOf<Triple<Int, Int, Intent?>>()
+    private var sharedFolderPickerUid: String? = null
 
     private fun locked() = appLock.locked(prefs.getBoolean(SiteBiometric.PREFERENCE, false))
 
@@ -414,6 +415,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        sharedFolderPickerUid=state?.getString("sharedFolderPickerUid")
         language = prefs.getString("ui_language", "en") ?: "en"
         checklistProjectId=state?.getString("checklistProjectId");stockProjectId=state?.getString("stockProjectId")
         screen = state?.getInt("screen") ?: SiteNavigation.HOME
@@ -493,6 +495,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         if(locked()) render() else startUnlockedSite()
     }
     override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("sharedFolderPickerUid",sharedFolderPickerUid)
         outState.putBoolean("guideVisible", guideVisible)
         outState.putString("guideChapterId", guideChapterId)
         outState.putBoolean("guideHandledThisLaunch", guideHandledThisLaunch)
@@ -746,7 +749,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         when (screen) {
             SiteNavigation.HOME -> { homeScreen(); offerSiteGuideIfReady() }
             0 -> { body.addView(label(t(0),22f)); body.addView(addEntryButton(t(4)) { clientDialog(null) }); if(clients.isEmpty()) body.addView(label(t(15))); clients.forEach { c -> card(c.name, c.contact,editable=true) { clientDialog(c) } } }
-            1 -> { body.addView(label(t(1),22f)); body.addView(addEntryButton(t(5)) { projectDialog(null) }); if(projects.isEmpty()) body.addView(label(t(15))); projects.forEach { p -> card(p.name, listOf(p.street,p.city,p.country,clients.find { it.id==p.clientId }?.name.orEmpty()).filter{it.isNotBlank()}.joinToString(" · ")) {
+            1 -> { body.addView(label(t(1),22f)); body.addView(addEntryButton(t(5)) { projectDialog(null) })
+                if(projects.isNotEmpty() && prefs.contains("tep_workspace"))body.addView(button(t(258)){chooseLocalDocumentProject(readOnly=true)})
+                if(projects.isEmpty()) body.addView(label(t(15))); projects.forEach { p -> card(p.name, listOf(p.street,p.city,p.country,clients.find { it.id==p.clientId }?.name.orEmpty()).filter{it.isNotBlank()}.joinToString(" · ")) {
                     homeProjectId=p.id;prefs.edit().putString("home_project",p.id).apply();screen=SiteNavigation.HOME;render()
                 };body.addView(editEntryButton(t(5)+" · "+p.name){projectDialog(p)}) } }
             2 -> diaryScreen()
@@ -1719,7 +1724,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             return
         }
         if(requestCode==107 && resultCode==RESULT_OK) data?.data?.let{readTep(it)}
-        if(requestCode==108 && resultCode==RESULT_OK) data?.data?.let{connectWorkspace(it)}
+        if(requestCode==WorkspaceAccess.SHARED_FOLDER_REQUEST) finishSharedFolderPicker(resultCode,data)
         if(requestCode==109) {
             val project=pendingWorkspaceProject;val kind=pendingWorkspaceKind;val title=pendingWorkspaceTitle
             pendingWorkspaceProject=null;pendingWorkspaceKind=null;pendingWorkspaceTitle=null
@@ -3343,15 +3348,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 }.setNegativeButton(t(14),null).show()
         })
     }
-    private fun showDriveFolderSharingGuide(){
-        if(!sharedWorkspaceAllowed())return
-        val copy=DriveFolderSharing.get(language)
-        workDialog().setTitle(copy.title).setMessage(copy.steps)
-            .setPositiveButton(copy.openDrive){_,_->
-                if(sharedWorkspaceAllowed())runCatching{startActivity(DriveFolderSharing.chooser())}
-                    .onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
-            }
-            .setNegativeButton(t(14),null).show()
+    private fun openDriveForSharing(){
+        if(sharedWorkspaceAllowed() && workspaceFolder()!=null){
+            runCatching{startActivity(DriveFolderSharing.chooser())}
+                .onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+        }
     }
 
     private fun driveWorkspaceSettings(){
@@ -3361,57 +3362,21 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val sharedAllowed=sharedWorkspaceAllowed()
         body.addView(label("Google Drive",20f))
         body.addView(label(t(245)+": "+t(if(connected)247 else 246)))
-        body.addView(label(copy.scope,14f))
         // Selecting one document is a read-only Android action; it does not connect a workspace.
         body.addView(button(DrivePdfLabels.get(language).open){pickDrivePdf()})
         if(!sharedAllowed){
             body.addView(label(t(365),14f))
             if(account.enabled)body.addView(button(t(353)){accountPageOpen=true;render();refreshPremium()})
         }else{
-            val share=DriveFolderSharing.get(language)
-            body.addView(button(share.title){showDriveFolderSharingGuide()})
-            body.addView(button(if(connected)copy.changeFolder else copy.chooseFolder){
-                try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply{
-                    addFlags(WorkspaceAccess.GRANT or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
-                },108)}catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
-            })
+            body.addView(button(if(connected)copy.changeFolder else copy.chooseFolder,::pickSharedFolder))
             if(connected){
+                body.addView(button(DriveFolderSharing.get(language).title,::openDriveForSharing))
                 body.addView(button(copy.sendProject){publishWorkspaceProject()})
                 body.addView(button(copy.receiveProject){browseWorkspace()})
                 body.addView(button(copy.sharedPdfs){showSharedPdfSources()})
             }
         }
         if(hasSelection)body.addView(button(t(251)){disconnectWorkspace()})
-        val advanced=LinearLayout(this).apply{
-            orientation=LinearLayout.VERTICAL
-            visibility=View.GONE
-        }
-        val disclose=Button(this).apply{
-            text=copy.advanced+" ▾"
-            isAllCaps=false
-            setOnClickListener {
-                if(!busy){
-                    val opening=advanced.visibility!=View.VISIBLE
-                    advanced.visibility=if(opening)View.VISIBLE else View.GONE
-                    text=copy.advanced+if(opening)" ▴" else " ▾"
-                }
-            }
-        }
-        body.addView(disclose)
-        body.addView(advanced)
-        val workspace=prefs.getString("tep_workspace",null)
-        advanced.addView(label(t(237)+": "+(workspace ?: "—")))
-        advanced.addView(label(t(241),14f))
-        advanced.addView(button(t(237)){workspaceDialog()})
-        advanced.addView(button(t(244)){showTepHistory()})
-        advanced.addView(button(t(258)){chooseLocalDocumentProject()})
-        advanced.addView(button(t(259)){showWorkspaceLog()})
-        advanced.addView(button(t(238)){chooseTepProject()})
-        advanced.addView(button(t(239)){
-            if(workspace==null){workspaceDialog();return@button}
-            try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="*/*";addCategory(Intent.CATEGORY_OPENABLE)},107)}
-            catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
-        })
     }
     private fun pdfLanguageTitle()=t(22)+" (PDF)"
     private fun languageSettings(panel:LinearLayout){
@@ -4307,39 +4272,32 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             }
         }
     }
-    private fun connectWorkspace(uri:Uri) {
-        if(!sharedWorkspaceAllowed() || busy){Toast.makeText(this,t(365),Toast.LENGTH_LONG).show();return}
-        val uid=account.status().uid ?: return
-        val grant=WorkspaceAccess.GRANT
+    private fun pickSharedFolder() {
+        if(!sharedWorkspaceAllowed() || busy)return
+        sharedFolderPickerUid=account.status().uid ?: return
+        try{
+            startActivityForResult(WorkspaceAccess.sharedPickerIntent(),WorkspaceAccess.SHARED_FOLDER_REQUEST)
+        }catch(e:Exception){
+            sharedFolderPickerUid=null
+            Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
+        }
+    }
+    private fun finishSharedFolderPicker(resultCode:Int,data:Intent?) {
+        val pickerUid=sharedFolderPickerUid
+        sharedFolderPickerUid=null
+        val currentUid=account.status().uid
         val previous=prefs.getString("tep_tree",null)
         val privateTree=prefs.getString("private_backup_tree",null)
-        if(WorkspaceAccess.overlap(uri.toString(),privateTree)){
-            Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return
+        val result=runCatching {
+            WorkspaceAccess.acceptSharedPickerResult(resultCode,data,pickerUid,currentUid,previous,privateTree,
+                contentResolver::takePersistableUriPermission,
+                {WorkspaceAccess.persisted(contentResolver,it)},
+                {tree,uid->prefs.edit().putString("tep_tree",tree).putString("tep_tree_uid",uid)
+                    .remove("tep_tree_scoped").apply()},
+                {tree,flags->contentResolver.releasePersistableUriPermission(tree,flags)})
         }
-        busy=true
-        worker.execute{
-            val result=runCatching{
-                try{
-                    check(sharedWorkspaceAllowed() && account.status().uid==uid)
-                    WorkspaceAccess.keepSharedTree(uri,privateTree,contentResolver::takePersistableUriPermission){
-                        WorkspaceAccess.persisted(contentResolver,it)
-                    }
-                    check(sharedWorkspaceAllowed() && account.status().uid==uid)
-                    check(prefs.edit().putString("tep_tree",uri.toString()).putString("tep_tree_uid",uid)
-                        .remove("tep_tree_scoped").commit())
-                }catch(e:Exception){
-                    if(previous!=uri.toString())runCatching{contentResolver.releasePersistableUriPermission(uri,grant)}
-                    throw e
-                }
-                if(previous!=null && previous!=uri.toString() && previous!=privateTree)
-                    runCatching{contentResolver.releasePersistableUriPermission(Uri.parse(previous),grant)}
-            }
-            runOnUiThread{
-                busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
-                if(result.isFailure)Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
-                render()
-            }
-        }
+        if(result.isFailure)Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
+        if(result.getOrNull()==true)render()
     }
     private fun disconnectWorkspace() {
         workDialog().setTitle(t(251)).setNegativeButton(t(14),null).setPositiveButton(t(251)){_,_->
