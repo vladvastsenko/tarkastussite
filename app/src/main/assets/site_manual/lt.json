@@ -1,0 +1,109 @@
+{
+  "chapters": [
+    {
+      "id": "start",
+      "body": [
+        "Atidarę „Site“ pirmą kartą, pasirinkite programėlės kalbą ir palieskite Tęsti. Vietinėmis funkcijomis galite naudotis svečio režimu, nesukūrę paskyros.",
+        "Atverkite skiltį Klientai ir pridėkite užsakovą bei kontaktinius duomenis. Skiltyje Projektai sukurkite projektą, pasirinkite užsakovą ir įrašykite objekto adresą.",
+        "Pradiniame ekrane pasirinkite aktyvų projektą. Prieš išsaugodami kiekvieną naują įrašą patikrinkite, kuriam projektui jis priskirtas, ypač kai dirbate keliuose objektuose."
+      ],
+      "heading": "Parenkite pirmąjį statybų projektą"
+    },
+    {
+      "id": "profile",
+      "body": [
+        "Nustatymus atversite paspaudę krumpliaračio piktogramą viršuje dešinėje. Atverkite skiltį Asmens duomenys, įrašykite arba pakeiskite vardą, telefono numerį ir el. pašto adresą, išsaugokite. Programėlės kalbą galite pakeisti sąsajos kalbos nustatyme.",
+        "PDF nustatymuose galima pridėti pareigų pavadinimą, parašą, logotipą, antraštę ir poraštę. Nurodykite, ką įtraukti į dokumentą ir kurioje vietoje rodyti logotipą. Patikrinkite rezultatą peržiūroje. Ranka nupieštas parašas yra atvaizdas, o ne skaitmeninis parašas.",
+        "Dokumento kalbą pasirinkite eksportavimo dialogo lange. Pasikeis dokumento laukų pavadinimai, bet jūsų pastabos nebus išverstos ir jau išsaugotas PDF nepasikeis."
+      ],
+      "heading": "Asmens duomenys ir kalba"
+    },
+    {
+      "id": "calendar",
+      "body": [
+        "Pradinio ekrano kalendoriuje rodomas vienas mėnuo. Virš jo matomi tik šiandienos įvykiai. Mėnesį keiskite rodyklėmis, o datą palieskite, jei norite peržiūrėti ar pridėti įvykį. Kalendoriuje gali būti rodomi ir kai kurių projekto įrašų terminai. Norėdami nustatyti priminimą, atverkite atitinkamą įrašą.",
+        "Įveskite įvykio pavadinimą, datą ir laiką, įjunkite Priminimas ir nurodykite, prieš kiek minučių jį gauti. Įveskite 0, jei norite gauti priminimą įvykio pradžioje. Išsaugokite ir, kai bus paprašyta, leiskite „Android“ pranešimus. Jei jie užblokuoti, atverkite kalendoriaus pranešimų nustatymus arba „Android“ meniu Nustatymai → Programos → „Tarkastus Site“ → Pranešimai.",
+        "Jei jūsų programėlės versija palaiko tikslius priminimus, suteikite leidimą „Android“ skiltyje Žadintuvai ir priminimai. Be šio leidimo „Android“ gali pranešti vėliau. Prieš pasikliaudami priminimais statybvietėje, suplanuokite įvykį po kelių minučių ir patikrinkite, ar pranešimas gaunamas užrakintame ekrane."
+      ],
+      "heading": "Naudokitės kalendoriumi ir priminimais"
+    },
+    {
+      "id": "diary",
+      "body": [
+        "Atverkite skiltį Dienoraštis, pasirinkite projektą ir sukurkite įrašą reikiamai dienai. Prireikus nurodykite, kas buvo statybvietėje, atliktus darbus, pristatymus, pertraukas ir saugos pastebėjimus.",
+        "Pridėkite nuotraukų iš fotoaparato arba galerijos. Prieš bendrindami peržiūrėkite kiekvieną nuotrauką ir jos žymas. Žymos saugomos atskirai nuo originalios nuotraukos.",
+        "Atverkite su projektu ir data susietus įrašus. Eksportuodami žurnalą pasirinkite, kuriuos susietus duomenis įtraukti ir, jei ši parinktis siūloma, ar rodyti vardus."
+      ],
+      "heading": "Pildykite statybos darbų žurnalą"
+    },
+    {
+      "id": "time",
+      "body": [
+        "Pirmiausia pridėkite darbuotoją ir projektą. Skiltyje Darbo laiko apskaita įveskite pamainą ranka arba paleiskite laikmatį pasirinktam darbuotojui ir projektui. Per pertraukas laikmatį pristabdykite, tada tęskite ir darbo pabaigoje sustabdykite. Patikrinkite pasiūlytą pamainą ir išsaugokite: vien sustabdžius laikmatį pamaina neišsaugoma.",
+        "Patikrinkite datą, pradžios ir pabaigos laiką bei pertrauką. Jei naktinė pamaina baigiasi kitą dieną, pasirinkite tai nurodančią parinktį. Eksportuojamą laikotarpį parinkite naudodami darbuotojo, projekto ir datos filtrus. Modulis leidžia eksportuoti PDF ir XLSX formatais."
+      ],
+      "heading": "Apskaitykite darbo laiką"
+    },
+    {
+      "id": "plan",
+      "body": [
+        "Kurdami užduotis nurodykite projektą, datas ir būseną. Kai reikia, paskirkite atsakingą asmenį. Ganto diagramoje matysite datų ir priklausomybių ryšius. Kalendoriuje nurodytas terminas neatstoja darbų plano patikros.",
+        "Pasikartojančioms patikroms sukurkite kontrolinio sąrašo šabloną, kiekvienoje eilutėje įrašydami po vieną punktą. Pagal šabloną sukurkite sąrašą reikiamam projektui ir pažymėkite atliktus punktus."
+      ],
+      "heading": "Planuokite užduotis ir tikrinkite darbus"
+    },
+    {
+      "id": "cost",
+      "body": [
+        "Skiltyje Sąmatos ir pasiūlymai įveskite išlaidas, kiekius, vienetus, antkainį ir PVM. Užsakovui skirtą pasiūlymą peržiūrėkite atskirai nuo vidaus sąmatos. Prieš siųsdami patikrinkite valiutą ir mokesčių skaičiavimo prielaidas.",
+        "Papildomus ir pakeistus darbus registruokite atskirai ir stebėkite sprendimo būseną. Programėlė įrašo jūsų nurodytą sprendimą, bet nepasirašo užsakovo vardu.",
+        "Objekto finansų skiltyje registruokite pajamas ir išlaidas. Kvito nuotrauka gali padėti užpildyti laukus, tačiau prieš išsaugodami patikrinkite kiekvieną atpažintą reikšmę ir ištaisykite klaidas. Pirkimų vertes ir faktinius finansinius įrašus tvarkykite atskirai."
+      ],
+      "heading": "Tvarkykite sąmatas, pakeitimus ir išlaidas"
+    },
+    {
+      "id": "stock",
+      "body": [
+        "Pridėkite tiekėją, sukurkite pirkimą reikiamame projekte ir pristatymuose registruokite priimtus bei atmestus kiekius. Priimti kiekiai papildys projekto atsargas. Atsargų judėjimo įrašuose fiksuokite pradinį likutį, kitus gavimus ar sunaudojimą. Prieš registruodami patikrinkite medžiagą ir matavimo vienetą."
+      ],
+      "heading": "Tvarkykite pirkimų ir atsargų apskaitą"
+    },
+    {
+      "id": "safety",
+      "body": [
+        "Skiltyje Statybvietės sauga fiksuokite TR ar MVR pastebėjimus ir taisytinus trūkumus: nurodykite vietą, terminą ir pridėkite nuotraukų. Rodiklis skaičiuojamas pagal įvestus pastebėjimus ir nėra teisės aktų laikymosi įrodymas. Kilus tiesioginiam pavojui veikite vietoje, nelaukdami programėlės priminimo.",
+        "Skiltyje Priėmimas ir perdavimas įrašykite trūkumus ir jų būseną prieš užbaigdami priėmimą. Skiltyje Garantijos dokumentai nurodykite sutartyje nustatytas garantijos datas ir registruokite patikras arba pretenzijas."
+      ],
+      "heading": "Sauga, priėmimas ir garantija"
+    },
+    {
+      "id": "pdf",
+      "body": [
+        "Atverkite išsaugotą įrašą arba pasirinkite projektą ir datų intervalą atitinkamame modulyje. Pasirinkite PDF veiksmą ir, prieš sugeneruodami failą, nustatykite dokumento kalbą.",
+        "Peržiūroje patikrinkite projektą, datas, priedus, vardus, logotipą ir parašą. Rinkitės Išsaugoti arba Bendrinti pagal tai, ar galutinį failą norite pasilikti, ar nusiųsti.",
+        "Skiltyje Perdavimo dokumentacija peržiūrėkite dokumentų sąrašą ir pažymėkite tik gavėjui skirtus failus. Užsakovo paketas ir vidinis archyvas yra skirtingos paskirties.",
+        "Perduoti skirtas PDF ar ZIP yra galutinis eksportuotas failas, o ne redaguojamų „Site“ įrašų atsarginė kopija. Prieš bendrindami patikrinkite vardus, nuotraukas ir kitą konfidencialią informaciją."
+      ],
+      "heading": "Peržiūrėkite, išsaugokite ir bendrinkite dokumentus"
+    },
+    {
+      "id": "backup",
+      "heading": "Sukurkite privačią atsarginę kopiją ir atkurkite duomenis"
+    },
+    {
+      "id": "drive",
+      "heading": "Bendrinkite per „Google“ diską"
+    },
+    {
+      "id": "account",
+      "body": [
+        "Vietiniams įrašams ir eksportui prisijungti nereikia. Paskyros ir „Premium“ skiltis atskirta nuo vietinių projekto nustatymų. Jei programėlės versija tai palaiko, joje galima patikrinti prieigą ir valdyti paskyrą. Jei negalima atlikti pirkimo, toje versijoje nepavyks aktyvinti mokamos prenumeratos.",
+        "Jei negaunate priminimo, patikrinkite programėlei suteiktą pranešimų leidimą ir priminimo laiką. Jei aplanko nėra, patikrinkite paskyros prieigą, ar aplankas rodomas parinkiklyje ir ar programėlė turi teisę į jį rašyti. Jei nerandate tinkamų bendrinamų dokumentų, gali būti, kad tam projektui dar niekas nepaskelbta. Kol sprendžiate „Google“ disko problemas, pasilikite vietines kopijas."
+      ],
+      "heading": "Paskyra, prieiga ir pagalba"
+    }
+  ],
+  "title": "Naudotojo vadovas",
+  "intro": "Nuo pirmojo statybų projekto iki perdavimo: kaip su „Tarkastus Site“ valdyti statybvietę, rengti dokumentus ir saugoti įrašus.",
+  "contents": "Turinys"
+}

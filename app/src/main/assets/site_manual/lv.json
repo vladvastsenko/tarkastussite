@@ -1,0 +1,109 @@
+{
+  "chapters": [
+    {
+      "id": "start",
+      "body": [
+        "Pirmo reizi atverot Site, izvēlieties lietotnes valodu un pieskarieties pogai Turpināt. Lokālās funkcijas var izmantot viesa režīmā, neveidojot kontu.",
+        "Atveriet sadaļu Klienti un pievienojiet pasūtītāju un kontaktinformāciju. Sadaļā Projekti izveidojiet projektu, atlasiet pasūtītāju un ievadiet objekta adresi.",
+        "Sākumekrānā atlasiet aktīvo projektu. Pirms katra jauna ieraksta saglabāšanas pārbaudiet tam norādīto projektu, īpaši tad, ja pārslēdzaties starp objektiem."
+      ],
+      "heading": "Izveidojiet pirmo būvprojektu"
+    },
+    {
+      "id": "profile",
+      "body": [
+        "Iestatījumi atrodami zem zobrata ikonas augšējā labajā stūrī. Sadaļā Personas dati ievadiet vai labojiet vārdu, tālruņa numuru un e-pasta adresi, pēc tam saglabājiet. Lietotnes valodu mainiet saskarnes valodas iestatījumā.",
+        "PDF iestatījumos var pievienot amata nosaukumu, parakstu, logotipu, galveni un kājeni. Izvēlieties, ko iekļaut dokumentā un kur izvietot logotipu, pēc tam pārbaudiet priekšskatījumu. Ar roku uzzīmēts paraksts ir attēls, nevis digitālais paraksts.",
+        "Valodu izvēlieties eksportēšanas dialogā. Mainīsies dokumenta lauku apzīmējumi, taču jūsu ierakstītās piezīmes netiks tulkotas un jau saglabāts PDF nemainīsies."
+      ],
+      "heading": "Personas dati un valoda"
+    },
+    {
+      "id": "calendar",
+      "body": [
+        "Sākumekrāna kalendārā redzams viens mēnesis. Virs tā tiek rādīti tikai šodienas notikumi. Mēnesi pārslēdziet ar bultām. Pieskarieties datumam, lai atvērtu vai pievienotu notikumu. Kalendārā var parādīties arī atbalstītie projektu termiņi. Lai iestatītu atgādinājumu, atveriet attiecīgo ierakstu.",
+        "Notikumam norādiet nosaukumu, datumu un laiku. Ieslēdziet Atgādinājums un norādiet, cik minūtes pirms sākuma vēlaties saņemt paziņojumu. Ievadiet 0, lai paziņojumu saņemtu sākuma brīdī. Saglabājiet notikumu un pēc pieprasījuma atļaujiet Android paziņojumus. Ja tie ir bloķēti, atveriet kalendāra paziņojumu iestatījumus vai Android izvēlni Iestatījumi → Lietotnes → Tarkastus Site → Paziņojumi.",
+        "Ja jūsu lietotnes versijā ir pieejami precīzi atgādinājumi, atļaujiet tos Android sadaļā Modinātāji un atgādinājumi. Bez šīs atļaujas Android var nosūtīt paziņojumu vēlāk. Pirms paļaujaties uz atgādinājumiem būvlaukumā, izveidojiet pārbaudes notikumu dažas minūtes uz priekšu un bloķējiet ekrānu."
+      ],
+      "heading": "Lietojiet kalendāru un atgādinājumus"
+    },
+    {
+      "id": "diary",
+      "body": [
+        "Atveriet Dienasgrāmata, atlasiet projektu un izveidojiet ierakstu par pareizo datumu. Pēc vajadzības norādiet, kas bija objektā, paveiktos darbus, piegādes, pārtraukumus un drošības novērojumus.",
+        "Pievienojiet fotoattēlus no kameras vai galerijas. Pirms kopīgošanas pārbaudiet katru attēlu un tā atzīmes. Atzīmes tiek glabātas atsevišķi no sākotnējā attēla.",
+        "Atveriet ar projektu un datumu saistītos ierakstus. Eksportējot žurnālu, var izvēlēties, kurus saistītos datus iekļaut un, ja šāda iespēja ir pieejama, vai rādīt vārdus."
+      ],
+      "heading": "Kārtojiet būvdarbu žurnālu"
+    },
+    {
+      "id": "time",
+      "body": [
+        "Vispirms pievienojiet darbinieku un projektu. Sadaļā Darba laika uzskaite ievadiet maiņu manuāli vai palaidiet taimeri atlasītajam darbiniekam un projektam. Pārtraukumos apturiet taimeri uz laiku, pēc tam turpiniet un darba beigās izslēdziet. Pārbaudiet piedāvāto maiņu un saglabājiet to. Taimera izslēgšana vien maiņu nesaglabā.",
+        "Pārbaudiet datumu, sākumu, beigas un pārtraukumu. Nakts maiņai, kas beidzas nākamajā dienā, atlasiet attiecīgo opciju. Lai izvēlētos eksportējamo periodu, izmantojiet darbinieka, projekta un datuma filtrus. Modulis atbalsta PDF un XLSX."
+      ],
+      "heading": "Uzskaitiet darba laiku"
+    },
+    {
+      "id": "plan",
+      "body": [
+        "Veidojot uzdevumu, norādiet projektu, datumus un statusu. Vajadzības gadījumā nozīmējiet atbildīgo. Ganta diagrammā var redzēt datumu un atkarību saistību. Kalendārā ierakstīts termiņš neaizstāj būvdarbu plāna pārbaudi.",
+        "Atkārtotām pārbaudēm izveidojiet kontrolsaraksta veidni ar vienu punktu katrā rindā. No veidnes izveidojiet kontrolsarakstu attiecīgajam projektam un atzīmējiet izpildītos punktus."
+      ],
+      "heading": "Plānojiet uzdevumus un pārbaudiet darbus"
+    },
+    {
+      "id": "cost",
+      "body": [
+        "Sadaļā Tāmes un piedāvājumi ievadiet izmaksas, daudzumus, vienības, uzcenojumu un PVN. Klienta piedāvājumu skatiet atsevišķi no iekšējās tāmes. Pirms sūtīšanas pārbaudiet valūtu un nodokļu aprēķina pieņēmumus.",
+        "Papilddarbus un izmaiņu darbus reģistrējiet atsevišķi un uzraugiet lēmuma statusu. Lietotne saglabā jūsu ievadīto lēmumu, bet neparaksta to pasūtītāja vietā.",
+        "Sadaļā Objekta ekonomika reģistrējiet ieņēmumus un izdevumus. Čeka fotoattēls var palīdzēt aizpildīt laukus, taču pirms saglabāšanas pārbaudiet katru atpazīto vērtību un izlabojiet kļūdas. Neapvienojiet iepirkumu vērtības ar faktiskajiem finanšu ierakstiem."
+      ],
+      "heading": "Pārvaldiet tāmes, izmaiņas un izmaksas"
+    },
+    {
+      "id": "stock",
+      "body": [
+        "Pievienojiet piegādātāju, izveidojiet iepirkumu pareizajam projektam un reģistrējiet piegādēs pieņemto un noraidīto daudzumu. Pieņemtais daudzums tiek pieskaitīts projekta krājumiem. Sadaļā Krājumu kustība ievadiet sākuma atlikumu, citus saņemtos materiālus vai patēriņu. Pirms reģistrēšanas pārbaudiet materiālu un mērvienību."
+      ],
+      "heading": "Uzskaitiet iepirkumus un krājumus"
+    },
+    {
+      "id": "safety",
+      "body": [
+        "Sadaļā Būvlaukuma drošība reģistrējiet TR vai MVR novērojumus un novēršamos trūkumus, norādot vietu, termiņu un pievienojot fotoattēlus. Rādītājs ir balstīts uz ievadītajiem novērojumiem un nepierāda atbilstību normatīvajām prasībām. Tūlītēju apdraudējumu novērsiet uz vietas, negaidot lietotnes atgādinājumu.",
+        "Sadaļā Pieņemšana un nodošana pirms pieņemšanas pabeigšanas reģistrējiet trūkumus un to statusu. Sadaļā Garantijas dokumenti norādiet līgumā paredzētos garantijas datumus un reģistrējiet pārbaudes vai pretenzijas."
+      ],
+      "heading": "Drošība, pieņemšana un garantija"
+    },
+    {
+      "id": "pdf",
+      "body": [
+        "Atveriet saglabātu ierakstu vai atlasiet projektu un datumu intervālu attiecīgajā modulī. Izvēlieties PDF darbību un dokumenta valodu pirms faila izveides.",
+        "Priekšskatījumā pārbaudiet projektu, datumus, pielikumus, vārdus, logotipu un parakstu. Izvēlieties Saglabāt vai Kopīgot atkarībā no tā, vai vēlaties gatavo failu paturēt vai nosūtīt.",
+        "Sadaļā Nodošanas dokumentācija pārbaudiet dokumentu sarakstu un atlasiet tikai saņēmējam paredzētos failus. Klienta pakotnei un iekšējam arhīvam ir atšķirīgi mērķi.",
+        "Nodošanai paredzēts PDF vai ZIP fails ir gatavs eksports, nevis rediģējamu Site ierakstu rezerves kopija. Pirms kopīgošanas pārbaudiet vārdus, fotoattēlus un citu konfidenciālu saturu."
+      ],
+      "heading": "Priekšskatiet, saglabājiet un kopīgojiet dokumentus"
+    },
+    {
+      "id": "backup",
+      "heading": "Izveidojiet privātu dublējumu un atjaunojiet datus"
+    },
+    {
+      "id": "drive",
+      "heading": "Kopīgojiet, izmantojot Google disku"
+    },
+    {
+      "id": "account",
+      "body": [
+        "Lokālajiem ierakstiem un eksportēšanai nav jāpierakstās. Konts un Premium ir nodalīts no lokālā projekta iestatījumiem. Ja versija to atbalsta, tur var pārbaudīt piekļuvi un pārvaldīt kontu. Ja pirkuma noformēšana nav pieejama, šajā versijā nevar aktivizēt maksas abonementu.",
+        "Ja atgādinājums neparādās, pārbaudiet paziņojumu atļauju un atgādinājuma laiku. Ja mape nav redzama, pārbaudiet konta piekļuvi, vai mapi rāda atlasītājs un vai lietotne drīkst tajā rakstīt. Ja atbilstošu koplietotu dokumentu nav, iespējams, projektam vēl nekas nav publicēts. Kamēr novēršat Google diska problēmas, paturiet lokālās kopijas."
+      ],
+      "heading": "Konts, piekļuve un palīdzība"
+    }
+  ],
+  "title": "Lietotāja rokasgrāmata",
+  "intro": "No pirmā būvprojekta līdz nodošanai: kā pārvaldīt būvlaukumu, sagatavot dokumentus un aizsargāt savus datus lietotnē Tarkastus Site.",
+  "contents": "Saturs"
+}

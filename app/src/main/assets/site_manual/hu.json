@@ -1,0 +1,109 @@
+{
+  "chapters": [
+    {
+      "id": "start",
+      "body": [
+        "A Site első indításakor válassza ki az alkalmazás nyelvét, majd koppintson a „Folytatás” gombra. A helyi funkciókat fiók létrehozása nélkül, vendégként is használhatja.",
+        "Az „Ügyfelek” menüben adja meg a megrendelőt és elérhetőségeit. Nyissa meg a „Projektek” menüt, hozzon létre projektet, válassza ki a megrendelőt, majd töltse ki az építkezés címét.",
+        "A főképernyőn válassza ki az aktív projektet. Mentés előtt minden új bejegyzésnél ellenőrizze a kijelzett projektet, különösen, ha több építkezés között vált."
+      ],
+      "heading": "Az első építkezés beállítása"
+    },
+    {
+      "id": "profile",
+      "body": [
+        "A beállításokat a jobb felső sarokban lévő fogaskerékkel nyithatja meg. A személyes adatoknál adja meg vagy módosítsa nevét, telefonszámát és e-mail-címét, majd mentse a változásokat. Az alkalmazás nyelvét a felület nyelvi beállítása határozza meg.",
+        "A PDF-beállításoknál beosztást, aláírást, logót, fejlécet és láblécet adhat meg. Jelölje ki, mely elemek jelenjenek meg, állítsa be a logó helyét, és ellenőrizze az előnézetet. A rajzolt aláírás képként kerül a dokumentumba, nem digitális aláírásként.",
+        "Az exportálási párbeszédablakban válasszon nyelvet. Ez a dokumentum feliratait módosítja, de nem fordítja le a beírt megjegyzéseket, és a már mentett PDF-et sem változtatja meg."
+      ],
+      "heading": "Személyes adatok és nyelv"
+    },
+    {
+      "id": "calendar",
+      "body": [
+        "A főképernyő naptára egy hónapot mutat, fölötte csak a mai események jelennek meg. A nyilakkal válthat hónapot, a dátumra koppintva pedig megtekintheti vagy hozzáadhatja az eseményeket. A támogatott projekthatáridők is megjelenhetnek a naptárban; az emlékeztetőt az adott tétel megnyitásával állíthatja be.",
+        "Adja meg az esemény címét, dátumát és időpontját, kapcsolja be az emlékeztetőt, és állítsa be, hány perccel korábban érkezzen. A 0 az esemény kezdetét jelenti. Mentse az eseményt, és kérésre engedélyezze az Android értesítéseit. Ha letiltotta őket, nyissa meg a naptár értesítési beállításait vagy az Android Beállítások → Alkalmazások → Tarkastus Site → Értesítések menüjét.",
+        "Ha az Ön verziója támogatja a pontos emlékeztetőket, engedélyezze őket az Android „Ébresztők és emlékeztetők” beállításában. Enélkül késhet az értesítés. Mielőtt az építkezésen erre hagyatkozik, ellenőrizzen lezárt képernyő mellett egy néhány perccel későbbre beállított eseményt."
+      ],
+      "heading": "Naptár és emlékeztetők"
+    },
+    {
+      "id": "diary",
+      "body": [
+        "Nyissa meg a naplót, válasszon projektet, majd a megfelelő napra hozzon létre bejegyzést. Szükség szerint rögzítse a jelenlévőket, az elvégzett munkákat, a szállításokat, a leállásokat és a biztonsági észrevételeket.",
+        "Adjon hozzá fényképeket a kamerából vagy a galériából. Megosztás előtt ellenőrizze a képeket és a rajtuk lévő jelöléseket. A jelöléseket az alkalmazás az eredeti képtől külön tárolja.",
+        "Nyissa meg a projekthez és dátumhoz tartozó kapcsolódó bejegyzéseket. A napló exportálásakor kiválaszthatja a kapcsolódó adatok körét, illetve, ahol elérhető, a nevek megjelenítését."
+      ],
+      "heading": "Építési napló vezetése"
+    },
+    {
+      "id": "time",
+      "body": [
+        "Először adjon hozzá munkatársat és projektet. A munkaidő-nyilvántartásban rögzítse kézzel a műszakot, vagy indítsa el az időmérőt a kiválasztott munkatárshoz és projekthez. Szünetben állítsa meg átmenetileg, folytassa, majd a végén állítsa le. Ellenőrizze és mentse a javasolt műszakot: az időmérő leállítása önmagában nem menti el.",
+        "Ellenőrizze a dátumot, a kezdést, a befejezést és a szünetet. Éjszakai műszaknál válassza a következő napi befejezést. Az exportálandó időszak összeállításához használja a munkatárs-, projekt- és dátumszűrőket. PDF- és XLSX-formátum áll rendelkezésre."
+      ],
+      "heading": "Munkaidő nyilvántartása"
+    },
+    {
+      "id": "plan",
+      "body": [
+        "A feladatokhoz adjon meg projektet, dátumokat és állapotot. Ha szükséges, jelöljön ki felelőst. A Gantt-nézetben ellenőrizze az időpontokat és a függőségeket. A naptári határidő nem váltja ki az ütemterv ellenőrzését.",
+        "Ismétlődő ellenőrzésekhez hozzon létre ellenőrzőlista-sablont (soronként egy tétellel), és a sablonból készítsen listát a megfelelő projekthez. A tételeket az elvégzésük után jelölje meg."
+      ],
+      "heading": "Feladatok tervezése és ellenőrzése"
+    },
+    {
+      "id": "cost",
+      "body": [
+        "A költségbecslések és ajánlatok menüjében adja meg a költségeket, mennyiségeket, mértékegységeket, a felárat és az áfát. A megrendelői ajánlat előnézetét a belső költségbecsléstől külön ellenőrizze. Küldés előtt tekintse át a pénznemet és az alkalmazott adózási feltételezéseket.",
+        "A pót- vagy módosított munkákat külön rögzítse, és kövesse a döntés állapotát. Az alkalmazás nyilvántartja az Ön által rögzített döntést, de nem írja alá a megrendelő nevében.",
+        "Az építkezés pénzügyeinél vezesse a bevételeket és kiadásokat. A nyugta fényképe segíthet a mezők kitöltésében, de mentés előtt ellenőrizzen és szükség esetén javítson minden felismert értéket. A beszerzési értékeket és a tényleges pénzügyi tételeket kezelje külön."
+      ],
+      "heading": "Költségbecslések, változások és költségek"
+    },
+    {
+      "id": "stock",
+      "body": [
+        "Adjon hozzá beszállítót, hozza létre a beszerzést a megfelelő projektben, majd rögzítse a szállításokat az átvett és visszautasított mennyiséggel. Az átvett mennyiség növeli a projekt készletét. A készletmozgásoknál rögzítse a nyitókészletet, az egyéb bevételezéseket vagy a felhasználást. Mentés előtt ellenőrizze az anyagot és a mértékegységet."
+      ],
+      "heading": "Beszerzések és készlet"
+    },
+    {
+      "id": "safety",
+      "body": [
+        "A munkabiztonsági részen rögzítse a TR- vagy MVR-megfigyeléseket és a javítandó hiányosságokat a helyszínnel, határidővel és fényképekkel együtt. A pontszám a rögzített megfigyeléseken alapul, nem igazolja a jogszabályoknak való megfelelést. Közvetlen veszély esetén azonnal intézkedjen, ne várjon az alkalmazás emlékeztetőjére.",
+        "Az átvétel és átadás modulban még az átvétel lezárása előtt rögzítse a hibákat és állapotukat. A jótállás dátumait a szerződésből vegye át. A felülvizsgálatokat és jótállási igényeket a jótállási dokumentumoknál kövesse."
+      ],
+      "heading": "Biztonság, átvétel és jótállás"
+    },
+    {
+      "id": "pdf",
+      "body": [
+        "Nyisson meg egy mentett bejegyzést, vagy válassza ki a projektet és az időszakot a megfelelő modulban. Válassza a PDF-műveletet, majd a létrehozás előtt állítsa be a dokumentum nyelvét.",
+        "Ellenőrizze az előnézetben a projektet, a dátumokat, a mellékleteket, a neveket, a logót és az aláírást. A kész fájl megtartásához vagy továbbításához tudatosan válassza a mentést vagy megosztást.",
+        "Az átadási dokumentációnál tekintse át a dokumentumjegyzéket, és csak a címzettnek szánt fájlokat válassza ki. A megrendelői csomag és a belső archívum külön célt szolgál.",
+        "A PDF vagy az átadási ZIP kész export, nem a szerkeszthető Site-adatok biztonsági mentése. Megosztás előtt ellenőrizze a neveket, fényképeket és más bizalmas anyagokat."
+      ],
+      "heading": "Dokumentumok előnézete, mentése és megosztása"
+    },
+    {
+      "id": "backup",
+      "heading": "Privát biztonsági mentés és visszaállítás"
+    },
+    {
+      "id": "drive",
+      "heading": "Megosztás a Google Drive-on"
+    },
+    {
+      "id": "account",
+      "body": [
+        "A helyi bejegyzésekhez és az exportáláshoz nem kell bejelentkezni. A fiók és a Premium beállításai elkülönülnek a helyi projektbeállításoktól. Ha az adott verzió támogatja, itt ellenőrizheti hozzáférését, vagy itt kezelheti a fiókot; ha a vásárlás nem érhető el, ebből a verzióból nem aktiválható fizetős előfizetés.",
+        "Ha nem érkezik meg az emlékeztető, ellenőrizze az alkalmazás értesítési engedélyét és az emlékeztető időzítését. Ha hiányzik egy mappa, ellenőrizze, hogy a fiók hozzáfér-e, megjelenik-e a választóban, és írhat-e bele az alkalmazás. Az üres találati lista jelentheti azt is, hogy az adott projekthez még nem tettek közzé dokumentumot. A Drive-hiba elhárítása közben őrizze meg a helyi másolatokat."
+      ],
+      "heading": "Fiók, hozzáférés és segítség"
+    }
+  ],
+  "title": "Felhasználói útmutató",
+  "intro": "Az első építési projekt létrehozásától az átadásig: építkezés irányítása, dokumentumok készítése és az adatok védelme a Tarkastus Site alkalmazásban.",
+  "contents": "Tartalom"
+}

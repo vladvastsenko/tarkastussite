@@ -1,0 +1,109 @@
+{
+  "chapters": [
+    {
+      "id": "start",
+      "body": [
+        "Wählen Sie beim ersten Start von Site die Sprache der App und tippen Sie auf „Weiter“. Die lokalen Funktionen stehen Ihnen im Gastmodus ohne Konto zur Verfügung.",
+        "Öffnen Sie „Kunden“ und erfassen Sie den Kunden und seine Kontaktdaten. Legen Sie unter „Projekte“ ein Projekt an, wählen Sie den Kunden aus und geben Sie die Baustellenadresse ein.",
+        "Wählen Sie auf der Startseite das aktive Projekt aus. Prüfen Sie vor dem Speichern bei jedem neuen Eintrag, welches Projekt angezeigt wird, besonders beim Wechsel zwischen Baustellen."
+      ],
+      "heading": "Erste Baustelle anlegen"
+    },
+    {
+      "id": "profile",
+      "body": [
+        "Über das Zahnrad oben rechts gelangen Sie zu den Einstellungen. Öffnen Sie „Persönliche Daten“, bearbeiten Sie Name, Telefonnummer und E-Mail-Adresse und speichern Sie die Änderungen. Die Sprache der App ändern Sie über die Einstellung für die Oberflächensprache.",
+        "In den PDF-Einstellungen können Sie Position, Unterschrift, Logo sowie Kopf- und Fußzeile hinterlegen. Legen Sie fest, welche Angaben erscheinen sollen, wählen Sie die Logoposition und prüfen Sie die Vorschau. Eine gezeichnete Unterschrift ist ein Bild, keine digitale Signatur.",
+        "Wählen Sie die Sprache im Exportdialog. Dadurch ändern sich die Bezeichnungen im Dokument; Ihre Notizen werden nicht übersetzt und bereits gespeicherte PDFs nicht verändert."
+      ],
+      "heading": "Persönliche Daten und Sprache"
+    },
+    {
+      "id": "calendar",
+      "body": [
+        "Der Kalender auf der Startseite zeigt einen Monat. Darüber erscheinen nur die heutigen Termine. Wechseln Sie den Monat mit den Pfeilen und tippen Sie auf ein Datum, um einen Termin anzusehen oder anzulegen. Auch bestimmte Projektfristen können im Kalender erscheinen. Öffnen Sie den betreffenden Eintrag, um die Erinnerung einzustellen.",
+        "Geben Sie Titel, Datum und Uhrzeit ein, aktivieren Sie „Erinnerung“ und legen Sie den Vorlauf in Minuten fest. Mit 0 werden Sie zum Terminbeginn erinnert. Speichern Sie den Termin und erlauben Sie Android-Benachrichtigungen auf Nachfrage. Haben Sie diese blockiert, öffnen Sie die Benachrichtigungseinstellungen des Kalenders oder unter Android „Einstellungen → Apps → Tarkastus Site → Benachrichtigungen“.",
+        "Unterstützt Ihre Version minutengenaue Erinnerungen, erlauben Sie diese in Android unter „Alarme und Erinnerungen“. Ohne diese Option kann Android die Benachrichtigung später zustellen. Testen Sie vor dem Einsatz auf der Baustelle einen wenige Minuten entfernten Termin bei gesperrtem Bildschirm."
+      ],
+      "heading": "Kalender und Erinnerungen nutzen"
+    },
+    {
+      "id": "diary",
+      "body": [
+        "Öffnen Sie das „Bautagebuch“, wählen Sie das Projekt und erstellen Sie einen Eintrag für den richtigen Tag. Erfassen Sie bei Bedarf anwesende Personen, ausgeführte Arbeiten, Lieferungen, Unterbrechungen und Sicherheitsbeobachtungen.",
+        "Fügen Sie Fotos über die Kamera oder Galerie hinzu. Prüfen Sie jedes Bild und seine Anmerkungen vor dem Teilen. Markierungen werden getrennt vom Originalbild gespeichert.",
+        "Öffnen Sie die zu Projekt und Datum gehörenden Einträge. Beim Export des Bautagebuchs können Sie die zu übernehmenden Daten und, sofern angeboten, die Anzeige von Namen auswählen."
+      ],
+      "heading": "Bautagebuch führen"
+    },
+    {
+      "id": "time",
+      "body": [
+        "Legen Sie zunächst einen Mitarbeiter und ein Projekt an. Erfassen Sie unter „Zeiterfassung“ eine Schicht von Hand oder starten Sie den Zeitmesser für den gewählten Mitarbeiter und das Projekt. Halten Sie ihn in Pausen an, setzen Sie ihn danach fort und stoppen Sie ihn zum Schluss. Prüfen und speichern Sie den Schichtvorschlag: Allein durch das Stoppen wird keine Schicht gespeichert.",
+        "Prüfen Sie Datum, Beginn, Ende und Pause. Wählen Sie bei einer Nachtschicht die Option für ein Ende am Folgetag. Bereiten Sie den Exportzeitraum mit den Filtern nach Mitarbeiter, Projekt und Datum vor. Das Modul bietet PDF- und XLSX-Export."
+      ],
+      "heading": "Arbeitszeit erfassen"
+    },
+    {
+      "id": "plan",
+      "body": [
+        "Erstellen Sie Aufgaben mit Projekt, Terminen und Status. Weisen Sie bei Bedarf eine verantwortliche Person zu. Das Gantt-Diagramm zeigt den Zusammenhang zwischen Terminen und Abhängigkeiten. Ein Termin im Kalender ersetzt nicht die Prüfung des Arbeitsplans.",
+        "Legen Sie für wiederkehrende Prüfungen eine Checklisten-Vorlage an, mit einem Punkt pro Zeile. Erstellen Sie daraus eine Checkliste für das entsprechende Projekt und haken Sie erledigte Punkte ab."
+      ],
+      "heading": "Aufgaben planen und Arbeiten prüfen"
+    },
+    {
+      "id": "cost",
+      "body": [
+        "Erfassen Sie unter „Kostenvoranschläge und Angebote“ Kosten, Mengen, Einheiten, Zuschläge und Mehrwertsteuer. Rufen Sie die Vorschau des Kundenangebots getrennt von der internen Kalkulation auf. Prüfen Sie vor dem Versenden Währung und Besteuerungsgrundlagen.",
+        "Erfassen Sie Zusatz- und Änderungsleistungen getrennt und verfolgen Sie den Entscheidungsstatus. Die App speichert die von Ihnen eingegebene Entscheidung; sie unterschreibt nicht für den Kunden.",
+        "Erfassen Sie Einnahmen und Ausgaben unter „Baustellenfinanzen“. Ein Foto des Belegs kann beim Ausfüllen helfen. Prüfen und korrigieren Sie jedoch jeden erkannten Wert vor dem Speichern. Halten Sie Einkaufswerte und tatsächlich verbuchte Beträge auseinander."
+      ],
+      "heading": "Kostenvoranschläge, Änderungen und Kosten verwalten"
+    },
+    {
+      "id": "stock",
+      "body": [
+        "Legen Sie einen Lieferanten an, erfassen Sie den Einkauf für das richtige Projekt und tragen Sie anschließend Lieferungen mit angenommenen und abgelehnten Mengen ein. Angenommene Mengen erhöhen den Projektbestand. Erfassen Sie über Bestandsbewegungen Anfangsbestände, sonstige Zugänge oder Verbrauch. Prüfen Sie vor jeder Buchung Material und Einheit."
+      ],
+      "heading": "Einkäufe und Materialbestand organisieren"
+    },
+    {
+      "id": "safety",
+      "body": [
+        "Halten Sie unter „Baustellensicherheit“ TR- oder MVR-Beobachtungen und festgestellte Mängel mit Korrekturbedarf, Ort, Frist und Belegfotos fest. Der Kennwert beruht auf den erfassten Beobachtungen und ist kein Nachweis der Rechtskonformität. Reagieren Sie auf akute Gefahren sofort und warten Sie nicht auf eine App-Erinnerung.",
+        "Erfassen Sie unter „Abnahme und Übergabe“ Mängel und deren Status vor Abschluss der Abnahme. Übernehmen Sie die Gewährleistungsfristen aus dem Vertrag und verfolgen Sie Prüfungen oder Forderungen unter „Gewährleistungsunterlagen“."
+      ],
+      "heading": "Sicherheit, Abnahme und Gewährleistung"
+    },
+    {
+      "id": "pdf",
+      "body": [
+        "Öffnen Sie einen gespeicherten Eintrag oder wählen Sie im passenden Modul Projekt und Zeitraum. Rufen Sie die PDF-Funktion auf und wählen Sie vor der Erstellung die Dokumentsprache.",
+        "Prüfen Sie in der Vorschau Projekt, Daten, Anlagen, Namen, Logo und Unterschrift. Wählen Sie „Speichern“ oder „Teilen“ bewusst, je nachdem, ob Sie die fertige Datei behalten oder versenden möchten.",
+        "Prüfen Sie bei den Übergabeunterlagen das Dokumentenverzeichnis und wählen Sie nur die für den Empfänger vorgesehenen Dateien. Kundenpaket und internes Archiv dienen unterschiedlichen Zwecken.",
+        "Ein PDF oder Übergabe-ZIP ist ein fertiger Export, keine Sicherung bearbeitbarer Site-Daten. Prüfen Sie Namen, Fotos und andere vertrauliche Angaben vor der Weitergabe."
+      ],
+      "heading": "Dokumentvorschau, Speichern und Teilen"
+    },
+    {
+      "id": "backup",
+      "heading": "Private Sicherung erstellen und wiederherstellen"
+    },
+    {
+      "id": "drive",
+      "heading": "Über Google Drive teilen"
+    },
+    {
+      "id": "account",
+      "body": [
+        "Für lokale Einträge und Exporte ist keine Anmeldung erforderlich. „Konto und Premium“ ist von den lokalen Projekteinstellungen getrennt. Dort können Sie den Zugriff prüfen und, wenn Ihre Version es unterstützt, das Konto verwalten. Ist die Kaufabwicklung nicht verfügbar, lässt sich in dieser Version kein kostenpflichtiges Abonnement aktivieren.",
+        "Prüfen Sie bei einer ausgebliebenen Erinnerung die Benachrichtigungsberechtigung und den eingestellten Erinnerungszeitpunkt. Fehlt ein Ordner, prüfen Sie den Kontozugriff, die Anzeige in der Dateiauswahl und die Schreibrechte der App. Werden keine passenden freigegebenen Dokumente angezeigt, wurde für das Projekt möglicherweise noch nichts veröffentlicht. Behalten Sie Ihre lokalen Kopien, bis das Drive-Problem behoben ist."
+      ],
+      "heading": "Konto, Zugang und Hilfe"
+    }
+  ],
+  "title": "Benutzerhandbuch",
+  "intro": "Vom ersten Bauprojekt bis zur Übergabe: So organisieren Sie Ihre Baustelle, erstellen Unterlagen und sichern Ihre Daten in Tarkastus Site.",
+  "contents": "Inhalt"
+}
