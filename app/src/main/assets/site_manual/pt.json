@@ -14,7 +14,7 @@
       "body": [
         "Abra as definições através da roda dentada no canto superior direito. Em «Dados pessoais», altere o nome, o telefone e o endereço de correio eletrónico e guarde. Para mudar o idioma da aplicação, utilize a definição do idioma da interface.",
         "Nas definições de PDF pode acrescentar cargo, assinatura, logótipo, cabeçalho e rodapé. Selecione os elementos a incluir, escolha a posição do logótipo e consulte a pré-visualização. Uma assinatura desenhada é uma imagem, não uma assinatura digital.",
-        "Escolha o idioma na janela de exportação. Os rótulos do documento mudam, mas as notas que escreveu não são traduzidas e os PDF já guardados não são alterados."
+        "Escolha o idioma dos PDF em Definições → Dados pessoais. A opção altera os nomes dos campos, não as notas nem os PDF guardados."
       ],
       "heading": "Dados pessoais e idioma"
     },
@@ -79,7 +79,7 @@
     {
       "id": "pdf",
       "body": [
-        "Abra um registo guardado ou escolha o projeto e o intervalo de datas no módulo adequado. Selecione a opção de PDF, e depois o idioma do documento, antes de o gerar.",
+        "Abra um registo ou selecione a obra e o período. O PDF usa automaticamente o idioma guardado.",
         "Na pré-visualização, confira projeto, datas, anexos, nomes, logótipo e assinatura. Escolha «Guardar» para conservar o ficheiro final ou «Partilhar» para o enviar.",
         "Na documentação de entrega, reveja o índice e selecione apenas os ficheiros destinados ao destinatário. O dossiê do cliente e o arquivo interno têm fins diferentes.",
         "Um PDF ou ZIP de entrega é uma exportação final, não uma cópia de segurança dos registos editáveis do Site. Reveja nomes, fotografias e outras informações confidenciais antes de partilhar."

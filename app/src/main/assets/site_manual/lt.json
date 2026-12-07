@@ -14,7 +14,7 @@
       "body": [
         "Nustatymus atversite paspaudę krumpliaračio piktogramą viršuje dešinėje. Atverkite skiltį Asmens duomenys, įrašykite arba pakeiskite vardą, telefono numerį ir el. pašto adresą, išsaugokite. Programėlės kalbą galite pakeisti sąsajos kalbos nustatyme.",
         "PDF nustatymuose galima pridėti pareigų pavadinimą, parašą, logotipą, antraštę ir poraštę. Nurodykite, ką įtraukti į dokumentą ir kurioje vietoje rodyti logotipą. Patikrinkite rezultatą peržiūroje. Ranka nupieštas parašas yra atvaizdas, o ne skaitmeninis parašas.",
-        "Dokumento kalbą pasirinkite eksportavimo dialogo lange. Pasikeis dokumento laukų pavadinimai, bet jūsų pastabos nebus išverstos ir jau išsaugotas PDF nepasikeis."
+        "PDF kalbą pasirinkite skiltyje Nustatymai → Asmens duomenys. Pasikeis laukų pavadinimai, bet ne jūsų pastabos ar išsaugoti PDF failai."
       ],
       "heading": "Asmens duomenys ir kalba"
     },
@@ -79,7 +79,7 @@
     {
       "id": "pdf",
       "body": [
-        "Atverkite išsaugotą įrašą arba pasirinkite projektą ir datų intervalą atitinkamame modulyje. Pasirinkite PDF veiksmą ir, prieš sugeneruodami failą, nustatykite dokumento kalbą.",
+        "Atverkite įrašą arba pasirinkite projektą ir laikotarpį. Kuriant PDF automatiškai naudojama nustatyta kalba.",
         "Peržiūroje patikrinkite projektą, datas, priedus, vardus, logotipą ir parašą. Rinkitės Išsaugoti arba Bendrinti pagal tai, ar galutinį failą norite pasilikti, ar nusiųsti.",
         "Skiltyje Perdavimo dokumentacija peržiūrėkite dokumentų sąrašą ir pažymėkite tik gavėjui skirtus failus. Užsakovo paketas ir vidinis archyvas yra skirtingos paskirties.",
         "Perduoti skirtas PDF ar ZIP yra galutinis eksportuotas failas, o ne redaguojamų „Site“ įrašų atsarginė kopija. Prieš bendrindami patikrinkite vardus, nuotraukas ir kitą konfidencialią informaciją."

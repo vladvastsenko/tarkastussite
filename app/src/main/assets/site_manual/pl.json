@@ -14,7 +14,7 @@
       "body": [
         "Ustawienia otworzysz ikoną koła zębatego w prawym górnym rogu. W sekcji „Dane osobowe” edytuj i zapisz imię i nazwisko, telefon oraz adres e-mail. Język aplikacji zmienisz w ustawieniu języka interfejsu.",
         "W ustawieniach PDF możesz dodać stanowisko, podpis, logo, nagłówek i stopkę. Zaznacz elementy, które mają się pojawić, wybierz położenie logo i sprawdź podgląd. Odręcznie narysowany podpis jest obrazem, a nie podpisem cyfrowym.",
-        "W oknie eksportu wybierz język. Zmieni to etykiety dokumentu, ale nie przetłumaczy wpisanych uwag ani nie zmodyfikuje zapisanych plików PDF."
+        "Ustaw język PDF w sekcji Ustawienia → Dane osobowe. Zmienia to nazwy pól, nie notatki ani wcześniej zapisane pliki PDF."
       ],
       "heading": "Dane osobowe i język"
     },
@@ -79,7 +79,7 @@
     {
       "id": "pdf",
       "body": [
-        "Otwórz zapisany wpis lub wybierz projekt i zakres dat w odpowiednim module. Wybierz operację PDF, a przed wygenerowaniem dokumentu wybierz jego język.",
+        "Otwórz wpis lub wybierz projekt i okres. PDF automatycznie używa ustawionego języka.",
         "Sprawdź podgląd: projekt, daty, załączniki, nazwiska, logo i podpis. Świadomie wybierz „Zapisz” lub „Udostępnij”, aby zachować lub wysłać gotowy plik.",
         "Przy dokumentacji odbiorowej sprawdź wykaz dokumentów i zaznacz tylko pliki przeznaczone dla odbiorcy. Pakiet dla klienta i archiwum wewnętrzne służą różnym celom.",
         "PDF lub ZIP przekazania to gotowy eksport, a nie kopia zapasowa edytowalnych danych Site. Przed udostępnieniem sprawdź dane osobowe, zdjęcia i inne poufne materiały."

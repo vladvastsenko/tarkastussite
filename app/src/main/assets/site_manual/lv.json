@@ -14,7 +14,7 @@
       "body": [
         "Iestatījumi atrodami zem zobrata ikonas augšējā labajā stūrī. Sadaļā Personas dati ievadiet vai labojiet vārdu, tālruņa numuru un e-pasta adresi, pēc tam saglabājiet. Lietotnes valodu mainiet saskarnes valodas iestatījumā.",
         "PDF iestatījumos var pievienot amata nosaukumu, parakstu, logotipu, galveni un kājeni. Izvēlieties, ko iekļaut dokumentā un kur izvietot logotipu, pēc tam pārbaudiet priekšskatījumu. Ar roku uzzīmēts paraksts ir attēls, nevis digitālais paraksts.",
-        "Valodu izvēlieties eksportēšanas dialogā. Mainīsies dokumenta lauku apzīmējumi, taču jūsu ierakstītās piezīmes netiks tulkotas un jau saglabāts PDF nemainīsies."
+        "Izvēlieties PDF valodu sadaļā Iestatījumi → Personas dati. Tā maina lauku nosaukumus, nevis piezīmes vai jau saglabātos PDF failus."
       ],
       "heading": "Personas dati un valoda"
     },
@@ -79,7 +79,7 @@
     {
       "id": "pdf",
       "body": [
-        "Atveriet saglabātu ierakstu vai atlasiet projektu un datumu intervālu attiecīgajā modulī. Izvēlieties PDF darbību un dokumenta valodu pirms faila izveides.",
+        "Atveriet ierakstu vai izvēlieties projektu un periodu. PDF automātiski izmanto iestatījumos izvēlēto valodu.",
         "Priekšskatījumā pārbaudiet projektu, datumus, pielikumus, vārdus, logotipu un parakstu. Izvēlieties Saglabāt vai Kopīgot atkarībā no tā, vai vēlaties gatavo failu paturēt vai nosūtīt.",
         "Sadaļā Nodošanas dokumentācija pārbaudiet dokumentu sarakstu un atlasiet tikai saņēmējam paredzētos failus. Klienta pakotnei un iekšējam arhīvam ir atšķirīgi mērķi.",
         "Nodošanai paredzēts PDF vai ZIP fails ir gatavs eksports, nevis rediģējamu Site ierakstu rezerves kopija. Pirms kopīgošanas pārbaudiet vārdus, fotoattēlus un citu konfidenciālu saturu."

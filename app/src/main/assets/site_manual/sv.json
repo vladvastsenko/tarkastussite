@@ -14,7 +14,7 @@
       "body": [
         "Inställningarna finns under kugghjulet uppe till höger. Öppna Personuppgifter, ändra namn, telefonnummer och e-postadress och spara. Välj ett annat gränssnittsspråk om du vill ändra appens språk.",
         "I PDF-inställningarna kan du lägga till befattning, underskrift, logotyp, sidhuvud och sidfot. Välj vilka uppgifter som ska visas och var logotypen ska placeras. Kontrollera förhandsgranskningen. En ritad underskrift är en bild, inte en digital signatur.",
-        "Välj språk i exportdialogen. Det ändrar fältnamnen i dokumentet men översätter inte dina egna anteckningar och ändrar inte en PDF som du redan sparat."
+        "Välj PDF-språk under Inställningar → Personuppgifter. Det ändrar fältnamnen, inte dina anteckningar eller redan sparade PDF-filer."
       ],
       "heading": "Personuppgifter och språk"
     },
@@ -79,7 +79,7 @@
     {
       "id": "pdf",
       "body": [
-        "Öppna en sparad post eller välj projekt och datumintervall i rätt modul. Välj PDF-funktionen och sedan dokumentspråk innan du skapar filen.",
+        "Öppna en sparad post eller välj projekt och period. PDF-funktionen använder automatiskt språket från inställningarna.",
         "Kontrollera projekt, datum, bilagor, namn, logotyp och underskrift i förhandsgranskningen. Välj Spara eller Dela beroende på om du vill behålla eller skicka den färdiga filen.",
         "I Överlämningsdokumentation kontrollerar du dokumentförteckningen och väljer bara filer som är avsedda för mottagaren. Kundpaketet och det interna arkivet har olika syften.",
         "En PDF eller ZIP för överlämning är en färdig export, inte en säkerhetskopia av redigerbara Site-poster. Kontrollera namn, foton och andra känsliga uppgifter innan du delar."

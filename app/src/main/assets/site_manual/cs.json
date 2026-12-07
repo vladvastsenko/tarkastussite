@@ -14,7 +14,7 @@
       "body": [
         "Nastavení otevřete ozubeným kolečkem vpravo nahoře. V části „Osobní údaje“ upravte a uložte jméno, telefon a e-mail. Jazyk aplikace změníte nastavením jazyka rozhraní.",
         "V nastavení PDF lze přidat pracovní pozici, podpis, logo, záhlaví a zápatí. Zvolte, které položky zahrnout, vyberte umístění loga a zkontrolujte náhled. Nakreslený podpis je obrázek, nikoli digitální podpis.",
-        "Jazyk zvolte v dialogu exportu. Změní se popisky dokumentu, nikoli zadané poznámky ani již uložené PDF."
+        "Jazyk PDF nastavte v části Nastavení → Osobní údaje. Změní se názvy polí, nikoli vaše poznámky ani uložené soubory PDF."
       ],
       "heading": "Osobní údaje a jazyk"
     },
@@ -79,7 +79,7 @@
     {
       "id": "pdf",
       "body": [
-        "Otevřete uložený záznam nebo vyberte projekt a období v příslušném modulu. Zvolte akci PDF a před vytvořením vyberte jazyk dokumentu.",
+        "Otevřete záznam nebo vyberte stavbu a období. PDF automaticky použije uložený jazyk.",
         "Prohlédněte náhled. Ověřte projekt, data, přílohy, jména, logo a podpis. Podle účelu zvolte „Uložit“ nebo „Sdílet“, abyste hotový soubor uchovali nebo odeslali.",
         "U dokumentace k předání zkontrolujte seznam dokumentů a vyberte pouze soubory určené příjemci. Balíček pro zákazníka a interní archiv slouží odlišným účelům.",
         "PDF nebo předávací ZIP je hotový export, nikoli záloha upravitelných záznamů Site. Před sdílením prověřte jména, fotografie a další důvěrné údaje."

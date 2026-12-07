@@ -14,7 +14,7 @@
       "body": [
         "Abre los ajustes con el engranaje de la parte superior derecha. Entra en «Datos personales», modifica tu nombre, teléfono y correo electrónico y guarda los cambios. Para cambiar el idioma de la aplicación, ajusta el idioma de la interfaz.",
         "En los ajustes de PDF puedes añadir un cargo, la firma, un logotipo, la cabecera y el pie de página. Selecciona qué elementos incluir, elige la posición del logotipo y revisa la vista previa. Una firma trazada es una imagen, no una firma digital.",
-        "Elige el idioma en el diálogo de exportación. Cambian los rótulos del documento, pero no se traducen las notas que hayas escrito ni se modifica un PDF ya guardado."
+        "Elige el idioma de los PDF en Ajustes → Datos personales. Cambian los nombres de los campos, no tus notas ni los PDF guardados."
       ],
       "heading": "Datos personales e idioma"
     },
@@ -79,7 +79,7 @@
     {
       "id": "pdf",
       "body": [
-        "Abre un registro guardado o elige el proyecto y el intervalo de fechas en el módulo correspondiente. Elige la acción de PDF y selecciona el idioma del documento antes de generarlo.",
+        "Abre un registro o selecciona la obra y el período. El PDF usa automáticamente el idioma guardado.",
         "Revisa la vista previa: comprueba el proyecto, las fechas, los adjuntos, los nombres, el logotipo y la firma. Pulsa «Guardar» para conservar el archivo definitivo o «Compartir» para enviarlo.",
         "Al preparar la documentación de entrega, comprueba el índice y elige solo los archivos destinados al receptor. El paquete del cliente y el archivo interno tienen finalidades distintas.",
         "Un PDF o un ZIP de entrega es una exportación final, no una copia de seguridad de registros editables de Site. Revisa nombres, fotos y otros datos confidenciales antes de compartir."

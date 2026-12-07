@@ -14,7 +14,7 @@
       "body": [
         "Über das Zahnrad oben rechts gelangen Sie zu den Einstellungen. Öffnen Sie „Persönliche Daten“, bearbeiten Sie Name, Telefonnummer und E-Mail-Adresse und speichern Sie die Änderungen. Die Sprache der App ändern Sie über die Einstellung für die Oberflächensprache.",
         "In den PDF-Einstellungen können Sie Position, Unterschrift, Logo sowie Kopf- und Fußzeile hinterlegen. Legen Sie fest, welche Angaben erscheinen sollen, wählen Sie die Logoposition und prüfen Sie die Vorschau. Eine gezeichnete Unterschrift ist ein Bild, keine digitale Signatur.",
-        "Wählen Sie die Sprache im Exportdialog. Dadurch ändern sich die Bezeichnungen im Dokument; Ihre Notizen werden nicht übersetzt und bereits gespeicherte PDFs nicht verändert."
+        "Wählen Sie die PDF-Sprache unter Einstellungen → Persönliche Daten. Das ändert die Feldnamen, nicht Ihre Notizen oder bereits gespeicherte PDFs."
       ],
       "heading": "Persönliche Daten und Sprache"
     },
@@ -79,7 +79,7 @@
     {
       "id": "pdf",
       "body": [
-        "Öffnen Sie einen gespeicherten Eintrag oder wählen Sie im passenden Modul Projekt und Zeitraum. Rufen Sie die PDF-Funktion auf und wählen Sie vor der Erstellung die Dokumentsprache.",
+        "Öffnen Sie einen Eintrag oder wählen Sie Projekt und Zeitraum. Das PDF verwendet automatisch die gespeicherte Sprache.",
         "Prüfen Sie in der Vorschau Projekt, Daten, Anlagen, Namen, Logo und Unterschrift. Wählen Sie „Speichern“ oder „Teilen“ bewusst, je nachdem, ob Sie die fertige Datei behalten oder versenden möchten.",
         "Prüfen Sie bei den Übergabeunterlagen das Dokumentenverzeichnis und wählen Sie nur die für den Empfänger vorgesehenen Dateien. Kundenpaket und internes Archiv dienen unterschiedlichen Zwecken.",
         "Ein PDF oder Übergabe-ZIP ist ein fertiger Export, keine Sicherung bearbeitbarer Site-Daten. Prüfen Sie Namen, Fotos und andere vertrauliche Angaben vor der Weitergabe."

@@ -14,7 +14,7 @@
       "body": [
         "Innstillinger ligger under tannhjulet øverst til høyre. Åpne Personopplysninger, endre og lagre navn, telefon og e-postadresse. Bruk innstillingen for grensesnittspråk til å endre språket i appen.",
         "I PDF-innstillingene kan du legge til stillingstittel, signatur, logo, topptekst og bunntekst. Velg hva som skal vises, angi plasseringen til logoen og kontroller forhåndsvisningen. En tegnet underskrift er et bilde, ikke en digital signatur.",
-        "Velg språk i eksportdialogen. Dette endrer feltnavnene i dokumentet, men oversetter ikke notatene du har skrevet, og endrer ikke en PDF du allerede har lagret."
+        "Velg PDF-språk under Innstillinger → Personopplysninger. Det endrer feltnavn, ikke notatene dine eller PDF-er du allerede har lagret."
       ],
       "heading": "Personopplysninger og språk"
     },
@@ -79,7 +79,7 @@
     {
       "id": "pdf",
       "body": [
-        "Åpne en lagret registrering eller velg prosjekt og tidsrom i riktig modul. Velg PDF-funksjonen og deretter dokumentspråk før du genererer filen.",
+        "Åpne en lagret oppføring eller velg prosjekt og periode. PDF-funksjonen bruker språket fra innstillingene automatisk.",
         "Kontroller prosjekt, datoer, vedlegg, navn, logo og signatur i forhåndsvisningen. Velg Lagre eller Del etter om du skal beholde eller sende den ferdige filen.",
         "Under Overleveringsdokumentasjon kontrollerer du dokumentoversikten og velger bare filer mottakeren skal ha. Kundepakken og det interne arkivet har ulike formål.",
         "En PDF- eller ZIP-fil til overlevering er en ferdig eksport, ikke en sikkerhetskopi av redigerbare Site-registreringer. Gå gjennom navn, bilder og annet konfidensielt innhold før du deler."
