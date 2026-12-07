@@ -1,0 +1,108 @@
+package fi.vladi.tarkastussite
+
+import android.content.Context
+import android.content.Intent
+import android.os.SystemClock
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class SiteGuideFlowTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context = instrumentation.targetContext
+
+    @Test fun offlineBundleCoversEveryActiveLanguageAndShowsCurrentDriveAndZipLabels() {
+        for (locale in Labels.names.keys) {
+            val manual = checkNotNull(SiteGuide.load(context, locale))
+            assertEquals(13, manual.chapters.size)
+            assertTrue(manual.title.isNotBlank())
+            assertTrue(manual.intro.length > 30)
+            assertTrue(manual.chapters.all { it.heading.isNotBlank() && it.paragraphs.all(String::isNotBlank) })
+            assertTrue(DriveWorkspaceLabels.get(locale).sharedPdfs in manual.chapters.single { it.id == "drive" }.paragraphs.joinToString())
+            assertTrue(Labels.text(locale, 263) in manual.chapters.single { it.id == "backup" }.paragraphs.joinToString())
+        }
+        assertEquals("Руководство пользователя", SiteGuide.load(context, "ru")?.title)
+        assertEquals(SiteGuide.load(context, "en"), SiteGuide.load(context, "../unknown"))
+    }
+
+    @Test fun firstHomeReminderOpensLocalManualAndRememberedOptOutKeepsSettingsEntry() {
+        val prefs = context.getSharedPreferences("site_settings", Context.MODE_PRIVATE)
+        val reminder = context.getSharedPreferences(SiteGuidePreference.PREFS, Context.MODE_PRIVATE)
+        val previousLanguage = prefs.getString("ui_language", null)
+        val previousOnboarding = prefs.all["onboarding_complete"] as? Boolean
+        val previousLegacy = prefs.all["skip_welcome"] as? Boolean
+        val previousSuppressed = reminder.all[SiteGuidePreference.DONT_SHOW] as? Boolean
+        prefs.edit().putString("ui_language", "en").remove("onboarding_complete").remove("skip_welcome").commit()
+        reminder.edit().remove(SiteGuidePreference.DONT_SHOW).commit()
+        var activity: MainActivity? = null
+        try {
+            activity = launch()
+            awaitNode("Continue")
+            assertNull(findNode("Don't show again"))
+            click("Continue")
+            awaitNode("Please read the user guide")
+            val checkbox = awaitNode("Don't show again")
+            assertTrue(checkbox.isCheckable)
+            assertFalse(checkbox.isChecked)
+            click("Don't show again")
+            click("Open user guide")
+            awaitNode("User guide")
+            click("1. " + checkNotNull(SiteGuide.load(context, "en")).chapters.first().heading)
+            awaitNode(checkNotNull(SiteGuide.load(context, "en")).chapters.first().paragraphs.first())
+            instrumentation.runOnMainSync { activity?.finish() }
+            activity = null
+
+            activity = launch()
+            awaitNode("Settings", byDescription = true)
+            assertTrue(SiteGuidePreference.isSuppressed(context))
+            assertNull(findNode("Don't show again"))
+            click("Settings", byDescription = true)
+            click("Open user guide")
+            awaitNode("User guide")
+        } finally {
+            instrumentation.runOnMainSync { activity?.finish() }
+            prefs.edit().apply {
+                if (previousLanguage == null) remove("ui_language") else putString("ui_language", previousLanguage)
+                if (previousOnboarding == null) remove("onboarding_complete") else putBoolean("onboarding_complete", previousOnboarding)
+                if (previousLegacy == null) remove("skip_welcome") else putBoolean("skip_welcome", previousLegacy)
+            }.commit()
+            reminder.edit().apply {
+                if (previousSuppressed == null) remove(SiteGuidePreference.DONT_SHOW)
+                else putBoolean(SiteGuidePreference.DONT_SHOW, previousSuppressed)
+            }.commit()
+        }
+    }
+
+    private fun launch() = instrumentation.startActivitySync(
+        Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    ) as MainActivity
+
+    private fun findNode(name: String, byDescription: Boolean = false): AccessibilityNodeInfo? {
+        fun find(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+            node ?: return null
+            val key = if (byDescription) node.contentDescription else node.text
+            if (node.isVisibleToUser && key?.toString()?.equals(name, ignoreCase = true) == true) return node
+            for (index in 0 until node.childCount) find(node.getChild(index))?.let { return it }
+            return null
+        }
+        return find(instrumentation.uiAutomation.rootInActiveWindow)
+    }
+
+    private fun awaitNode(name: String, byDescription: Boolean = false): AccessibilityNodeInfo {
+        val deadline = SystemClock.elapsedRealtime() + 15_000
+        while (SystemClock.elapsedRealtime() < deadline) {
+            findNode(name, byDescription)?.let { return it }
+            SystemClock.sleep(100)
+        }
+        throw AssertionError("Missing visible accessibility node: $name")
+    }
+
+    private fun click(name: String, byDescription: Boolean = false) {
+        val node = awaitNode(name, byDescription)
+        assertTrue("Click failed: $name", node.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+    }
+}

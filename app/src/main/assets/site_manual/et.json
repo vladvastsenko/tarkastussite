@@ -1,0 +1,109 @@
+{
+  "chapters": [
+    {
+      "id": "start",
+      "body": [
+        "Site’i esmakordsel käivitamisel vali rakenduse keel ja puuduta nuppu Jätka. Kohalikke funktsioone saad kasutada külalisena, ilma kontot loomata.",
+        "Ava Kliendid ning lisa tellija ja kontaktandmed. Ava Objektid, loo projekt, vali tellija ja sisesta ehitusplatsi aadress.",
+        "Vali avalehel aktiivne projekt. Enne uue kirje salvestamist kontrolli, milline projekt on sellele valitud, eriti kui töötad mitmel objektil."
+      ],
+      "heading": "Loo esimene ehitusprojekt"
+    },
+    {
+      "id": "profile",
+      "body": [
+        "Seaded leiad ülevalt paremalt hammasratta ikooni alt. Ava Isikuandmed, muuda nime, telefoninumbrit ja e-posti aadressi ning salvesta. Rakenduse keele saad valida kasutajaliidese keele seadmest.",
+        "PDF-i seadetes saad lisada ametinimetuse, allkirja, logo, päise ja jaluse. Vali, mida soovid dokumendis kuvada ja kuhu logo paigutada. Kontrolli tulemust eelvaates. Joonistatud allkiri on pilt, mitte digitaalallkiri.",
+        "Vali dokumendi keel eksportimise dialoogis. See muudab dokumendi väljade nimetusi, kuid ei tõlgi sisestatud märkmeid ega muuda juba salvestatud PDF-i."
+      ],
+      "heading": "Isikuandmed ja keel"
+    },
+    {
+      "id": "calendar",
+      "body": [
+        "Avalehe kalender kuvab ühe kuu. Selle kohal kuvatakse ainult tänased sündmused. Kuu vahetamiseks kasuta nooli ning sündmuse vaatamiseks või lisamiseks puuduta kuupäeva. Kalendris võidakse kuvada ka toetatud projektitähtaegu. Meeldetuletuse seadistamiseks ava vastav kirje.",
+        "Sisesta sündmuse pealkiri, kuupäev ja kellaaeg. Lülita sisse Meeldetuletus ning määra, mitu minutit varem soovid teadet saada. Sisesta 0, kui soovid teadet sündmuse alguses. Salvesta ja luba Androidi märguanded, kui rakendus seda küsib. Kui need on blokeeritud, ava kalendri märguannete seaded või vali Androidis Seaded → Rakendused → Tarkastus Site → Märguanded.",
+        "Kui sinu rakenduse versioon toetab täpseid meeldetuletusi, luba need Androidi seadetes jaotises Äratused ja meeldetuletused. Ilma selle loata võib Android teate hiljem kuvada. Enne töömaal meeldetuletustele lootma jäämist katseta lukustatud ekraaniga mõne minuti pärast algavat sündmust."
+      ],
+      "heading": "Kasuta kalendrit ja meeldetuletusi"
+    },
+    {
+      "id": "diary",
+      "body": [
+        "Ava Päevik, vali projekt ja loo kirje õige kuupäeva kohta. Märgi vajaduse korral üles, kes viibis objektil, millised tööd tehti, millised tarned saabusid, mis tööd katkestas ja mida tööohutuse kohta täheldati.",
+        "Lisa fotod kaamerast või galeriist. Enne jagamist vaata üle iga foto ja selle märgised. Märgised salvestatakse algfotost eraldi.",
+        "Ava projekti ja kuupäevaga seotud kirjed. Päeviku eksportimisel saad valida kaasatavad seotud andmed ja vastava võimaluse korral otsustada, kas nimed kuvatakse."
+      ],
+      "heading": "Pea ehituspäevikut"
+    },
+    {
+      "id": "time",
+      "body": [
+        "Lisa esmalt töötaja ja projekt. Jaotises Tööajaarvestus sisesta vahetus käsitsi või käivita valitud töötaja ja projekti jaoks taimer. Peata taimer pausi ajaks, seejärel jätka ning töö lõpus lõpeta ajaarvestus. Vaata pakutud vahetus üle ja salvesta. Ainult taimeri peatamine vahetust ei salvesta.",
+        "Kontrolli kuupäeva, algus- ja lõpuaega ning pausi. Öövahetuse puhul vali, et vahetus lõpeb järgmisel päeval. Ekspordiperioodi ettevalmistamiseks kasuta töötaja, projekti ja kuupäeva filtreid. Moodul toetab eksporti PDF- ja XLSX-vormingusse."
+      ],
+      "heading": "Arvesta tööaega"
+    },
+    {
+      "id": "plan",
+      "body": [
+        "Lisa ülesannetele projekt, kuupäevad ja olek. Määra vastutav isik, kui see on vajalik. Gantti vaates näed, kuidas kuupäevad ja sõltuvused omavahel seostuvad. Kalendrisse märgitud tähtaeg ei asenda tööplaani jälgimist.",
+        "Korduvate kontrollide jaoks loo kontrollnimekirja mall, kus igal real on üks punkt. Koosta malli põhjal sobiva projekti kontrollnimekiri ja märgi tehtud punktid."
+      ],
+      "heading": "Kavanda ülesandeid ja kontrolli töid"
+    },
+    {
+      "id": "cost",
+      "body": [
+        "Sisesta jaotises Eelarved ja pakkumised kulud, kogused, ühikud, juurdehindlus ja käibemaks. Vaata kliendile mõeldud pakkumist sisemisest kalkulatsioonist eraldi. Enne saatmist kontrolli valuutat ja maksuarvestuse aluseid.",
+        "Registreeri lisa- ja muudatustööd eraldi ning jälgi vastava otsuse olekut. Rakendus salvestab sisestatud otsuse, kuid ei allkirjasta seda tellija nimel.",
+        "Registreeri objekti tulud ja kulud jaotises Objekti majandus. Tšeki foto võib aidata välju täita, kuid enne salvestamist vaata iga tuvastatud väärtus üle ja paranda vead. Hoia ostusummad ja tegelikud finantskanded lahus."
+      ],
+      "heading": "Halda kalkulatsioone, muudatusi ja kulusid"
+    },
+    {
+      "id": "stock",
+      "body": [
+        "Lisa tarnija, registreeri ost õige projekti alla ning märgi tarnete puhul vastuvõetud ja tagasi lükatud kogused. Vastuvõetud kogused lisatakse projekti lattu. Algseisu, muid laekumisi ja tarbimist registreeri laoliikumistena. Enne liikumise salvestamist kontrolli materjali ja mõõtühikut."
+      ],
+      "heading": "Pea arvestust ostude ja laoseisu üle"
+    },
+    {
+      "id": "safety",
+      "body": [
+        "Registreeri jaotises Ehitusohutus TR- või MVR-vaatlused ja parandamist vajavad puudused koos asukoha, tähtaja ja fotodega. Indeks põhineb registreeritud vaatlustel ega tõenda õigusaktide nõuetele vastavust. Vahetu ohu korral tegutse kohapeal, ära jää rakenduse meeldetuletust ootama.",
+        "Registreeri jaotises Vastuvõtt ja üleandmine puudused ning nende olek enne vastuvõtu lõpetamist. Sisesta lepingujärgsed garantiikuupäevad ning jälgi kontrolle ja nõudeid jaotises Garantiidokumendid."
+      ],
+      "heading": "Tööohutus, vastuvõtt ja garantii"
+    },
+    {
+      "id": "pdf",
+      "body": [
+        "Ava salvestatud kirje või vali sobivas moodulis projekt ja ajavahemik. Vali PDF-i toiming ja seejärel dokumendi keel, enne kui faili lood.",
+        "Kontrolli eelvaates projekti, kuupäevi, manuseid, nimesid, logo ja allkirja. Vali Salvesta või Jaga vastavalt sellele, kas soovid faili alles hoida või saata.",
+        "Vaata jaotises Üleandmisdokumentatsioon üle dokumentide loend ja vali ainult adressaadile ette nähtud failid. Tellijale mõeldud pakett ja sisearhiiv teenivad eri eesmärke.",
+        "Üleandmiseks mõeldud PDF või ZIP on valmis ekspordifail, mitte Site’i muudetavate kirjete varukoopia. Enne jagamist kontrolli nimesid, fotosid ja muud konfidentsiaalset sisu."
+      ],
+      "heading": "Vaata dokumente eelvaates, salvesta ja jaga"
+    },
+    {
+      "id": "backup",
+      "heading": "Tee privaatne varukoopia ja taasta andmed"
+    },
+    {
+      "id": "drive",
+      "heading": "Jaga Google Drive’i kaudu"
+    },
+    {
+      "id": "account",
+      "body": [
+        "Kohalike kirjete ja ekspordifailide kasutamiseks pole vaja kontole sisse logida. Konto ja Premium on projekti kohalikest seadetest eraldi. Kui versioon seda toetab, saad seal juurdepääsu kontrollida ja kontot hallata. Kui ostuvõimalus puudub, ei saa selles versioonis tasulist tellimust aktiveerida.",
+        "Kui meeldetuletus ei ilmu, kontrolli rakenduse märguandeluba ja meeldetuletuse ajastust. Kui kaust puudub, kontrolli konto juurdepääsu, kas kaustavalija seda näitab ja kas rakendus saab sinna kirjutada. Kui sobivaid jagatud dokumente ei leidu, ei pruugi projekti jaoks olla veel midagi avaldatud. Drive’i tõrke lahendamise ajal hoia kohalikud koopiad alles."
+      ],
+      "heading": "Konto, juurdepääs ja abi"
+    }
+  ],
+  "title": "Kasutusjuhend",
+  "intro": "Esimesest ehitusprojektist üleandmiseni: kuidas Tarkastus Site’is ehitusplatsi juhtida, dokumente koostada ja andmeid kaitsta.",
+  "contents": "Sisukord"
+}

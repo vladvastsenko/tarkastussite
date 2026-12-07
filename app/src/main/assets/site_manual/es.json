@@ -1,0 +1,109 @@
+{
+  "chapters": [
+    {
+      "id": "start",
+      "body": [
+        "La primera vez que abras Site, elige el idioma de la aplicación y pulsa «Continuar». Puedes usar las funciones locales como invitado, sin crear una cuenta.",
+        "Abre «Clientes» y añade el cliente y sus datos de contacto. Abre «Proyectos», crea un proyecto, selecciona el cliente e introduce la dirección de la obra.",
+        "Selecciona el proyecto activo en «Inicio». Comprueba qué proyecto figura en cada nuevo registro antes de guardarlo, sobre todo si alternas entre obras."
+      ],
+      "heading": "Configurar tu primera obra"
+    },
+    {
+      "id": "profile",
+      "body": [
+        "Abre los ajustes con el engranaje de la parte superior derecha. Entra en «Datos personales», modifica tu nombre, teléfono y correo electrónico y guarda los cambios. Para cambiar el idioma de la aplicación, ajusta el idioma de la interfaz.",
+        "En los ajustes de PDF puedes añadir un cargo, la firma, un logotipo, la cabecera y el pie de página. Selecciona qué elementos incluir, elige la posición del logotipo y revisa la vista previa. Una firma trazada es una imagen, no una firma digital.",
+        "Elige el idioma en el diálogo de exportación. Cambian los rótulos del documento, pero no se traducen las notas que hayas escrito ni se modifica un PDF ya guardado."
+      ],
+      "heading": "Datos personales e idioma"
+    },
+    {
+      "id": "calendar",
+      "body": [
+        "El calendario de «Inicio» muestra un mes. Encima solo aparecen los eventos de hoy. Usa las flechas para cambiar de mes y pulsa una fecha para ver o añadir un evento. Algunos plazos de proyecto también pueden aparecer en el calendario; abre el elemento correspondiente para configurar el recordatorio.",
+        "Introduce el título, la fecha y la hora del evento, activa «Recordatorio» e indica cuántos minutos antes quieres recibirlo. Si pones 0, se te avisará al empezar. Guarda y, cuando se te solicite, autoriza las notificaciones de Android. Si las has bloqueado, abre los ajustes de notificaciones del calendario o «Ajustes de Android → Aplicaciones → Tarkastus Site → Notificaciones».",
+        "Si tu versión incluye recordatorios exactos, permítelos en «Alarmas y recordatorios» de Android para recibirlos a la hora indicada. Sin ese permiso, Android puede avisar más tarde. Antes de depender de los avisos en obra, prueba con un evento programado unos minutos más tarde y bloquea la pantalla."
+      ],
+      "heading": "Usar el calendario y los recordatorios"
+    },
+    {
+      "id": "diary",
+      "body": [
+        "Abre el diario, elige el proyecto y crea una anotación para el día que corresponda. Si procede, registra quién estuvo en la obra, las tareas realizadas, las entregas, las interrupciones y las observaciones de seguridad.",
+        "Añade fotos desde la cámara o la galería. Revisa cada foto y sus anotaciones antes de compartirla. Las marcas se guardan por separado y no modifican la imagen original.",
+        "Abre los registros vinculados al proyecto y a la fecha. Al exportar el diario, elige qué datos relacionados incluir y, cuando exista la opción, si deben verse los nombres."
+      ],
+      "heading": "Llevar un diario de obra"
+    },
+    {
+      "id": "time",
+      "body": [
+        "Añade primero un trabajador y un proyecto. En el control horario, introduce el turno manualmente o inicia el cronómetro para el trabajador y el proyecto seleccionados. Páralo durante las pausas, reanúdalo y detenlo al terminar. Comprueba y guarda el turno propuesto: detener el cronómetro no guarda el turno por sí solo.",
+        "Comprueba la fecha, la hora de inicio y fin y la pausa. Si es un turno nocturno, selecciona la opción que indica que acaba al día siguiente. Usa los filtros de trabajador, proyecto y fecha para preparar el periodo que exportarás. El módulo permite exportar a PDF y XLSX."
+      ],
+      "heading": "Registrar la jornada laboral"
+    },
+    {
+      "id": "plan",
+      "body": [
+        "Crea tareas con su proyecto, fechas y estado. Asigna un responsable cuando corresponda. Usa el diagrama de Gantt para entender cómo encajan las fechas y las dependencias entre tareas. Un plazo en el calendario no sustituye la revisión del plan de trabajo.",
+        "Para comprobaciones recurrentes, crea una plantilla de lista de verificación con un elemento por línea. Úsala para crear una lista en el proyecto correspondiente y marca los elementos al completarlos."
+      ],
+      "heading": "Planificar y comprobar los trabajos"
+    },
+    {
+      "id": "cost",
+      "body": [
+        "En «Presupuestos y ofertas» introduce los costes, las cantidades, las unidades, el recargo y el IVA. Previsualiza la oferta al cliente por separado del cálculo interno. Comprueba la moneda y los criterios fiscales antes de enviarla.",
+        "Registra por separado los trabajos adicionales o modificados y sigue el estado de su decisión. La aplicación conserva la decisión que introduces, pero no la firma en nombre del cliente.",
+        "Registra los ingresos y gastos en las finanzas de la obra. Una foto del justificante puede ayudar a rellenar campos, pero revisa todos los valores reconocidos y corrígelos antes de guardar. Mantén separados el importe de los pedidos y los movimientos financieros efectivos."
+      ],
+      "heading": "Gestionar presupuestos, cambios y costes"
+    },
+    {
+      "id": "stock",
+      "body": [
+        "Añade un proveedor, crea la compra para el proyecto correcto y registra las entregas con las cantidades aceptadas y rechazadas. Las cantidades aceptadas se incorporan a las existencias del proyecto. Usa los movimientos de existencias para indicar el saldo inicial, otras entradas o el consumo. Comprueba el material y su unidad antes de registrar cada movimiento."
+      ],
+      "heading": "Organizar las compras y las existencias"
+    },
+    {
+      "id": "safety",
+      "body": [
+        "En «Seguridad en obra» registra observaciones TR o MVR y las incidencias que requieran corrección, con su ubicación, plazo y fotografías justificativas. El índice se basa en lo observado y registrado, no es una prueba de cumplimiento legal. Ante un peligro inmediato, actúa en la obra sin esperar a que te avise la aplicación.",
+        "Usa «Recepción y entrega» para registrar los defectos y su estado antes de cerrar la recepción. Registra las fechas de garantía según el contrato y lleva el seguimiento de las inspecciones o reclamaciones en los documentos de garantía."
+      ],
+      "heading": "Seguridad, recepción y garantía"
+    },
+    {
+      "id": "pdf",
+      "body": [
+        "Abre un registro guardado o elige el proyecto y el intervalo de fechas en el módulo correspondiente. Elige la acción de PDF y selecciona el idioma del documento antes de generarlo.",
+        "Revisa la vista previa: comprueba el proyecto, las fechas, los adjuntos, los nombres, el logotipo y la firma. Pulsa «Guardar» para conservar el archivo definitivo o «Compartir» para enviarlo.",
+        "Al preparar la documentación de entrega, comprueba el índice y elige solo los archivos destinados al receptor. El paquete del cliente y el archivo interno tienen finalidades distintas.",
+        "Un PDF o un ZIP de entrega es una exportación final, no una copia de seguridad de registros editables de Site. Revisa nombres, fotos y otros datos confidenciales antes de compartir."
+      ],
+      "heading": "Previsualizar, guardar y compartir documentos"
+    },
+    {
+      "id": "backup",
+      "heading": "Crear y restaurar una copia de seguridad privada"
+    },
+    {
+      "id": "drive",
+      "heading": "Compartir a través de Google Drive"
+    },
+    {
+      "id": "account",
+      "body": [
+        "No hace falta iniciar sesión para usar los registros ni exportar datos locales. «Cuenta y Premium» es independiente de los ajustes locales del proyecto. Úsalo para consultar el acceso o gestionar tu cuenta si la versión lo permite. Si no está disponible el proceso de compra, no podrás activar una suscripción de pago desde esa versión.",
+        "Si no llega un recordatorio, revisa el permiso de notificaciones de la aplicación y la hora del aviso. Si falta una carpeta, comprueba si la cuenta tiene acceso, si aparece en el selector y si la aplicación puede escribir en ella. Si no hay documentos compartidos que coincidan, quizá no se haya publicado ninguno para ese proyecto. Conserva las copias locales mientras resuelves el problema de Drive."
+      ],
+      "heading": "Cuenta, acceso y ayuda"
+    }
+  ],
+  "title": "Guía de usuario",
+  "intro": "Desde la primera obra hasta la entrega: cómo organizar la obra, preparar documentos y proteger tus registros en Tarkastus Site.",
+  "contents": "Índice"
+}

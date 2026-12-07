@@ -1,0 +1,109 @@
+{
+  "chapters": [
+    {
+      "id": "start",
+      "body": [
+        "Al primo avvio di Site, scegli la lingua dell’app e tocca «Continua». Puoi usare le funzioni locali come ospite, senza creare un account.",
+        "Apri «Clienti» e aggiungi il cliente e i suoi recapiti. Apri «Progetti», crea un progetto, seleziona il cliente e inserisci l’indirizzo del cantiere.",
+        "Dalla schermata iniziale scegli il progetto attivo. Prima di salvare un nuovo record, controlla il progetto indicato, soprattutto se passi da un cantiere all’altro."
+      ],
+      "heading": "Impostare il primo cantiere"
+    },
+    {
+      "id": "profile",
+      "body": [
+        "Apri le impostazioni dall’ingranaggio in alto a destra. In «Dati personali», modifica nome, telefono e indirizzo e-mail, poi salva. Per cambiare la lingua dell’app, usa l’impostazione della lingua dell’interfaccia.",
+        "Nelle impostazioni PDF puoi aggiungere qualifica, firma, logo, intestazione e piè di pagina. Seleziona gli elementi da includere, scegli la posizione del logo e controlla l’anteprima. Una firma disegnata è un’immagine, non una firma digitale.",
+        "Scegli la lingua nella finestra di esportazione. Cambiano le etichette del documento, non le note inserite né i PDF già salvati."
+      ],
+      "heading": "Dati personali e lingua"
+    },
+    {
+      "id": "calendar",
+      "body": [
+        "Il calendario della schermata iniziale mostra un mese. Sopra compaiono solo gli eventi di oggi. Usa le frecce per cambiare mese e tocca una data per consultare o aggiungere un evento. Nel calendario possono apparire anche alcune scadenze di progetto: apri la voce interessata per impostarne un promemoria.",
+        "Inserisci titolo, data e ora dell’evento, attiva «Promemoria» e imposta l’anticipo in minuti. Inserisci 0 per riceverlo all’inizio dell’evento. Salva e autorizza le notifiche Android quando richiesto. Se le hai bloccate, apri le impostazioni delle notifiche del calendario o «Impostazioni Android → App → Tarkastus Site → Notifiche».",
+        "Se la tua versione consente promemoria puntuali, autorizzali nelle impostazioni Android «Sveglie e promemoria» per riceverli all’ora esatta. Altrimenti Android potrebbe inviarli in ritardo. Prima di affidarti a questi avvisi in cantiere, prova con un evento previsto pochi minuti dopo e lo schermo bloccato."
+      ],
+      "heading": "Usare il calendario e i promemoria"
+    },
+    {
+      "id": "diary",
+      "body": [
+        "Apri il giornale, scegli il progetto e aggiungi una voce per il giorno corretto. Annota secondo necessità le presenze, i lavori eseguiti, le consegne, le interruzioni e le osservazioni sulla sicurezza.",
+        "Aggiungi foto dalla fotocamera o dalla galleria. Controlla ogni immagine e le sue annotazioni prima di condividerla. Le annotazioni sono salvate separatamente dall’immagine originale.",
+        "Apri le registrazioni collegate al progetto e alla data. Quando esporti il giornale, puoi scegliere quali dati collegati includere e, se previsto, se visualizzare i nomi."
+      ],
+      "heading": "Tenere il giornale di cantiere"
+    },
+    {
+      "id": "time",
+      "body": [
+        "Aggiungi prima un lavoratore e un progetto. Nella rilevazione delle ore, inserisci un turno a mano oppure avvia il cronometro per il lavoratore e il progetto scelti. Mettilo in pausa durante le interruzioni, riprendilo e poi fermalo. Verifica e salva il turno proposto: fermare il cronometro non salva il turno.",
+        "Verifica la data, l’inizio, la fine e la pausa. Per un turno notturno seleziona l’opzione che indica la fine il giorno successivo. Usa i filtri per lavoratore, progetto e data per preparare il periodo da esportare. Il modulo esporta in PDF e XLSX."
+      ],
+      "heading": "Registrare il tempo di lavoro"
+    },
+    {
+      "id": "plan",
+      "body": [
+        "Crea le attività indicando progetto, date e stato. Assegna un responsabile quando opportuno. Usa il diagramma di Gantt per esaminare le date e le dipendenze fra attività. Una scadenza nel calendario non sostituisce la verifica del piano di lavoro.",
+        "Per verifiche ricorrenti crea un modello di lista di controllo, con una voce per riga. Usalo per creare la lista del progetto interessato e spunta le voci man mano che le completi."
+      ],
+      "heading": "Pianificare e verificare i lavori"
+    },
+    {
+      "id": "cost",
+      "body": [
+        "In «Preventivi e offerte» inserisci costi, quantità, unità, ricarico e IVA. Controlla l’anteprima dell’offerta al cliente separatamente dal preventivo interno. Prima di inviare, verifica la valuta e le condizioni fiscali applicate.",
+        "Registra separatamente i lavori extra o in variante e segui lo stato della decisione. L’app registra la decisione inserita, senza firmarla per conto del cliente.",
+        "In «Finanze di cantiere» registra incassi e spese. Una foto della ricevuta può aiutare a compilare i campi, ma rileggi ogni valore riconosciuto e correggilo prima di salvare. Tieni distinti gli importi degli acquisti e i movimenti finanziari effettivi."
+      ],
+      "heading": "Gestire preventivi, varianti e costi"
+    },
+    {
+      "id": "stock",
+      "body": [
+        "Aggiungi un fornitore, crea un acquisto per il progetto corretto e registra le consegne indicando quantità accettate e rifiutate. Le quantità accettate alimentano le scorte di progetto. Usa i movimenti di magazzino per indicare la giacenza iniziale, altre entrate o i consumi. Prima di registrare il movimento verifica materiale e unità."
+      ],
+      "heading": "Organizzare acquisti e scorte"
+    },
+    {
+      "id": "safety",
+      "body": [
+        "In «Sicurezza di cantiere», registra le osservazioni TR o MVR e le non conformità da correggere, con posizione, scadenza e foto. Il punteggio deriva dalle osservazioni registrate e non dimostra il rispetto di norme o obblighi di legge. Intervieni subito sui pericoli in cantiere, senza aspettare un avviso dell’app.",
+        "In «Accettazione e consegna» registra difetti e relativo stato prima di completare l’accettazione. Riporta le date di garanzia previste dal contratto e segui verifiche e reclami nei documenti di garanzia."
+      ],
+      "heading": "Sicurezza, accettazione e garanzia"
+    },
+    {
+      "id": "pdf",
+      "body": [
+        "Apri una registrazione salvata o seleziona progetto e intervallo di date nel modulo opportuno. Scegli l’azione PDF e la lingua del documento prima di generarlo.",
+        "Controlla in anteprima progetto, date, allegati, nomi, logo e firma. Scegli «Salva» per conservare il file definitivo o «Condividi» per inviarlo.",
+        "Per i documenti di consegna, controlla l’indice e seleziona solo i file destinati al destinatario. Il fascicolo per il cliente e l’archivio interno hanno finalità diverse.",
+        "Un PDF o uno ZIP di consegna è un’esportazione definitiva, non una copia di sicurezza delle registrazioni modificabili in Site. Prima di condividere controlla nomi, foto e altri elementi riservati."
+      ],
+      "heading": "Visualizzare, salvare e condividere i documenti"
+    },
+    {
+      "id": "backup",
+      "heading": "Creare e ripristinare una copia di sicurezza privata"
+    },
+    {
+      "id": "drive",
+      "heading": "Condividere tramite Google Drive"
+    },
+    {
+      "id": "account",
+      "body": [
+        "Non serve accedere per utilizzare le registrazioni o esportare i documenti locali. La sezione «Account e Premium» è distinta dalle impostazioni locali del progetto. Usala per controllare l’accesso o gestire l’account, se la versione lo consente. Se il pagamento non è disponibile, da quella versione non puoi attivare un abbonamento a pagamento.",
+        "Se non arriva un promemoria, controlla il permesso di inviare notifiche e l’ora impostata. Se manca una cartella, verifica l’accesso dell’account, se il selettore la mostra e se l’app ci può scrivere. Se non compaiono documenti condivisi corrispondenti, forse per quel progetto non è stato ancora pubblicato nulla. Conserva le copie locali finché non hai risolto i problemi con Drive."
+      ],
+      "heading": "Account, accesso e assistenza"
+    }
+  ],
+  "title": "Guida utente",
+  "intro": "Dal primo cantiere alla consegna: come organizzare il lavoro, preparare i documenti e proteggere i dati con Tarkastus Site.",
+  "contents": "Indice"
+}
