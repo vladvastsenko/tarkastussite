@@ -1319,7 +1319,7 @@ class MainActivity : Activity() {
             if(resultCode==RESULT_OK && uri!=null && project!=null && kind!=null && title!=null) confirmWorkspacePdf(project,kind,title,uri)
         }
         if(requestCode==110 && resultCode==RESULT_OK) data?.data?.let{restoreSiteBackup(it)}
-        if(requestCode==111 && resultCode==RESULT_OK) data?.data?.let{connectPrivateBackup(it,data.flags)}
+        if(requestCode==WorkspaceAccess.PRIVATE_BACKUP_REQUEST && resultCode==RESULT_OK) data?.data?.let{connectPrivateBackup(it,data.flags)}
         if(requestCode==102) {
             val name=pendingPdf; pendingPdf=null
             val uri=data?.data
@@ -3290,7 +3290,7 @@ class MainActivity : Activity() {
         body.addView(button(if(folder==null)drive.chooseFolder else drive.changeFolder){
             try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply{
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
-            },111)}catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+            },WorkspaceAccess.PRIVATE_BACKUP_REQUEST)}catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
         })
         if(folder!=null){
             body.addView(button(t(372)){uploadPrivateBackup(folder)})
