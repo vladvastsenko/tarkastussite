@@ -175,6 +175,29 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun safeOfflineIntent(intent:Intent){
         runCatching{startActivity(intent)}.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
     }
+    private fun canStartOfflineTrial():Boolean =
+        trialAvailable() && guestTrial==null && !account.status().signedIn
+
+    private fun offlinePremiumInfo(copy:SiteOfflineLabels.Copy):AlertDialog {
+        val actions=form()
+        actions.addView(label(copy.benefit+"\n\n"+premiumTerms(language).first,16f))
+        actions.addView(button(copy.network){
+            safeOfflineIntent(Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS))
+        })
+        if(account.checkoutEnabled)actions.addView(button(copy.subscription){
+            val uri=Uri.parse("https://play.google.com/store/account/subscriptions")
+            safeOfflineIntent(Intent(Intent.ACTION_VIEW,uri))
+        })
+        val dialog=AlertDialog.Builder(this).setTitle(copy.learn)
+            .setView(ScrollView(this).apply{addView(actions)})
+            .setNegativeButton(t(14),null)
+        if(canStartOfflineTrial()){
+            val trial=GuestTrialLabels.get(language)
+            actions.addView(label(trial.scope,14f))
+            dialog.setPositiveButton(trial.start){_,_->startSiteTrial()}
+        }
+        return dialog.create()
+    }
     private fun showOrHideOfflineGate(){
         if(!premiumForeground || isFinishing || isDestroyed || locked() || firstWelcome)return
         if(!workRestricted()){
@@ -185,19 +208,13 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val actions=form()
         actions.addView(label(copy.note,16f))
         actions.addView(button(copy.retry){internet.check();showOrHideOfflineGate()})
-        if(trialAvailable() && guestTrial==null && !account.status().signedIn){
+        if(canStartOfflineTrial()){
             val trial=GuestTrialLabels.get(language)
             actions.addView(label(trial.scope,14f))
             actions.addView(button(trial.start){startSiteTrial()})
         }
 
-        actions.addView(button(copy.learn){
-            AlertDialog.Builder(this).setTitle(copy.learn).setMessage(copy.benefit+"\n\n"+premiumTerms(language).first)
-                .setNegativeButton(t(14),null).setPositiveButton(copy.subscription){_,_->
-                    val uri=Uri.parse("https://play.google.com/store/account/subscriptions")
-                    safeOfflineIntent(Intent(Intent.ACTION_VIEW,uri))
-                }.show()
-        })
+        actions.addView(button(copy.learn){offlinePremiumInfo(copy).show()})
         actions.addView(button(copy.documents){
             AlertDialog.Builder(this).setTitle(copy.documents).setItems(arrayOf(copy.documents,t(258))){_,index->
                 if(index==0)pickDrivePdf() else chooseLocalDocumentProject(readOnly=true)
