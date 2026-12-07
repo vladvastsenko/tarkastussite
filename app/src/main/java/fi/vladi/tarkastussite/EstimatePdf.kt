@@ -10,7 +10,7 @@ import android.text.TextPaint
 import java.io.File
 
 internal object EstimatePdf {
-    data class PhotoPage(val caption:String,val load:()->android.graphics.Bitmap)
+    data class PhotoPage(val caption:String,val preserveDetail:Boolean=false,val load:()->android.graphics.Bitmap)
     fun write(file:File,blocks:List<String>,photos:List<PhotoPage> = emptyList(),profile:PdfProfile=PdfProfile()) {
         require(blocks.isNotEmpty())
         fun render(document:PdfDocument?,total:Int):Int {
@@ -54,12 +54,19 @@ internal object EstimatePdf {
                     canvas.save();canvas.translate(36f,y);layout.draw(canvas);canvas.restore()
                     y+=layout.height+12
                     val bitmap=photo.load()
+                    var drawing=bitmap
                     try {
                         val scale=minOf(523f/bitmap.width,(profile.bodyBottom-y)/bitmap.height,1f)
-                        canvas.drawBitmap(bitmap,null,android.graphics.RectF(36f,y,36f+bitmap.width*scale,y+bitmap.height*scale),Paint(Paint.FILTER_BITMAP_FLAG))
+                        drawing=profile.photoQuality.draw(canvas,bitmap,
+                            android.graphics.RectF(36f,y,36f+bitmap.width*scale,y+bitmap.height*scale),photo.preserveDetail)
                         if(photoIndex==photos.lastIndex)profile.sign(canvas)
                         finish()
-                    } finally {bitmap.recycle()}
+                    } finally {
+                        try { finish() } finally {
+                            if(drawing!==bitmap)drawing.recycle()
+                            bitmap.recycle()
+                        }
+                    }
                 }
                 finish()
             }

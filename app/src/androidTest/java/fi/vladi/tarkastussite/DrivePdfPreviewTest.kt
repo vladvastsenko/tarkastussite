@@ -54,6 +54,47 @@ class DrivePdfPreviewTest {
         } finally {dir.deleteRecursively()}
     }
 
+    @Test fun ordinaryPreviewCanOpenOverFiftyMegabytesWithoutRaisingWorkspaceLimit() {
+        val cache=InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+        val dir=kotlin.io.path.createTempDirectory(cache.toPath(),"drive-large-pdf-").toFile()
+        try {
+            val file=java.io.File(dir,"source.pdf")
+            largePdf(file)
+            assertTrue(file.length()>50L*1024*1024)
+            assertEquals(16*1024*1024,WorkspaceDocuments.LIMIT)
+            val copy=file.inputStream().use{DrivePdfPreview.copy(dir,it)}
+            assertEquals(file.length(),copy.length())
+            val page=PdfPreviewPage.read(copy,0)
+            try { assertEquals(1,page.count) } finally { page.bitmap.recycle() }
+        } finally {dir.deleteRecursively()}
+    }
+
+    private fun largePdf(file:java.io.File) {
+        java.io.RandomAccessFile(file,"rw").use { out ->
+            fun append(value:String) {out.write(value.toByteArray(Charsets.US_ASCII))}
+            val offsets=mutableListOf<Long>()
+            fun obj(value:String) {
+                offsets.add(out.filePointer)
+                append("${offsets.size} 0 obj\n$value\nendobj\n")
+            }
+            append("%PDF-1.4\n")
+            obj("<< /Type /Catalog /Pages 2 0 R >>")
+            obj("<< /Type /Pages /Count 1 /Kids [3 0 R] >>")
+            obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 500] /Contents 4 0 R >>")
+            obj("<< /Length 0 >>\nstream\nendstream")
+            // Unreferenced, bounded stream makes the file large without burdening page rendering.
+            val payload=51*1024*1024
+            offsets.add(out.filePointer)
+            append("5 0 obj\n<< /Length $payload >>\nstream\n")
+            out.seek(out.filePointer+payload)
+            append("\nendstream\nendobj\n")
+            val xref=out.filePointer
+            append("xref\n0 6\n0000000000 65535 f \n")
+            offsets.forEach{append(it.toString().padStart(10,'0')+" 00000 n \n")}
+            append("trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n$xref\n%%EOF\n")
+        }
+    }
+
     private fun fixture():ByteArray {
         val document=PdfDocument()
         try {

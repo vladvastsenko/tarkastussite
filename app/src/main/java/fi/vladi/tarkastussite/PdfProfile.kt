@@ -12,7 +12,7 @@ import android.util.Base64
 internal data class PdfProfile(
     val name:String="", val position:String="", val header:String="", val footer:String="",
     val logo:String="", val signature:String="", val language:String="en", val logoLeft:Boolean=false,
-    val phone:String="", val email:String=""
+    val phone:String="", val email:String="", val photoQuality:PdfPhotoQuality=PdfPhotoQuality.ORDINARY
 ) {
     companion object {
         const val PREFIX="pdf_profile_"
@@ -26,7 +26,7 @@ internal data class PdfProfile(
             fun value(key:String,raw:String=prefs.getString(PREFIX+key,"").orEmpty())=select(raw,enabled(prefs,key))
             val fullName=listOf("first_name","last_name").map{value(it,prefs.getString("profile_"+it,"").orEmpty())}.filter{it.isNotBlank()}.joinToString(" ")
             return PdfProfile(fullName,value("position"),value("header"),value("footer"),value("logo"),value("signature"),language,prefs.getString(PREFIX+"logo_side","right")=="left",
-                value("phone",prefs.getString("profile_phone","").orEmpty()),value("email",prefs.getString("profile_email","").orEmpty()))
+                value("phone",prefs.getString("profile_phone","").orEmpty()),value("email",prefs.getString("profile_email","").orEmpty()),PdfPhotoQuality.read(prefs.getString(PdfPhotoQuality.PREFERENCE,null)))
         }
     }
     private val logoBitmap by lazy { decode(logo) }

@@ -44,6 +44,9 @@ internal object PhotoMarkupRenderer {
         }
         canvas.restore()
     }
+    fun hasMarks(dao:SiteDao,kind:String,id:String):Boolean =
+        dao.photoMarkup(kind,id)?.let{PhotoMarks.decode(it.marks).isNotEmpty()} ?: false
+
     /** Caller owns the decoded image and must recycle it after the PDF page is finished. */
     fun renderBitmap(dao:SiteDao,kind:String,id:String):Bitmap {
         val bytes=original(dao,kind,id)

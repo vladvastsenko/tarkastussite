@@ -78,9 +78,9 @@ internal object DiaryPdf {
                         if(y+h+35>profile.bodyBottom) start()
                         text(t(32)+" "+(i+1))
                         page?.canvas?.let{canvas->
-                            pageBitmaps.add(bitmap)
                             val w=bitmap.width*scale
-                            canvas.drawBitmap(bitmap,null,RectF(36f,y,36f+w,y+h),Paint(Paint.FILTER_BITMAP_FLAG))
+                            pageBitmaps.add(profile.photoQuality.draw(canvas, bitmap, RectF(36f,y,36f+w,y+h),
+                                PhotoMarkupRenderer.hasMarks(dao,"diary",photo.id)))
                         }
                         y+=h+12
                     } finally { if(bitmap !in pageBitmaps) bitmap.recycle() }
