@@ -684,7 +684,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             if(firstWelcome){super.onBackPressed();return}
             welcomeHandler.removeCallbacks(finishGreeting);welcomeVisible=false;render();return
         }
-        if(screen==3 && (personalSettingsOpen || accountPageOpen)){personalSettingsOpen=false;accountPageOpen=false;render();return}
+        if(screen==3 && (personalSettingsOpen || accountPageOpen)){closeSettingsSubpage();return}
         if(screen!=SiteNavigation.HOME){navigate(SiteNavigation.HOME);return}
         super.onBackPressed()
     }
@@ -3430,15 +3430,32 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         panel.addView(editEntryButton(t(323)){personalSettingsOpen=true;render()})
         body.addView(panel,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
     }
+    private fun closeSettingsSubpage(){
+        personalSettingsOpen=false
+        accountPageOpen=false
+        render()
+    }
+
     private fun personalSettingsEditor(){
-        body.addView(button(t(3)){personalSettingsOpen=false;render()})
         val first=prefs.getString("profile_first_name","").orEmpty()
         val last=prefs.getString("profile_last_name","").orEmpty()
         val panel=LinearLayout(this).apply{
             orientation=LinearLayout.VERTICAL;background=background(Color.WHITE)
             setPadding(dp(12),dp(10),dp(12),dp(10))
         }
-        panel.addView(label(t(320),20f).apply{setTypeface(null,Typeface.BOLD)})
+        val heading=LinearLayout(this).apply{
+            orientation=LinearLayout.HORIZONTAL
+            gravity=android.view.Gravity.CENTER_VERTICAL
+        }
+        heading.addView(button("‹",::closeSettingsSubpage).apply{
+            contentDescription=t(3)
+            textSize=26f
+            minWidth=0
+            minimumWidth=0
+            setPadding(0,0,0,0)
+        },LinearLayout.LayoutParams(dp(48),dp(48)))
+        heading.addView(label(t(320),20f).apply{setTypeface(null,Typeface.BOLD)},LinearLayout.LayoutParams(0,-2,1f))
+        panel.addView(heading)
         panel.addView(editEntryButton(t(321)+": "+first.ifBlank{"—"}){editPersonalSettings()})
         profileVisibility(panel,"first_name",321)
         panel.addView(editEntryButton(t(322)+": "+last.ifBlank{"—"}){editPersonalSettings()})
