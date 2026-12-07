@@ -17,8 +17,21 @@ internal object WorkspaceProtocol {
     /** Keep existing direct workspaces intact. In a nonempty ordinary folder, isolate Site files. */
     fun transport(t:WorkspaceTransport,scoped:Boolean):WorkspaceTransport {
         if(!scoped)return t
-        require(SITE_FOLDER in t.names(t.root))
-        return scopeAt(t,t.directory(t.root,SITE_FOLDER))
+        return scopeAt(t,requireNotNull(t.existingDirectory(t.root,SITE_FOLDER)))
+    }
+    /** Selecting a directory grants access; it does not initialize project exchange. */
+    fun validateSelection(t:WorkspaceTransport) {
+        require(PRIVATE_MARKER !in t.names(t.root))
+    }
+    fun existing(t:WorkspaceTransport):Connection? {
+        val names=t.names(t.root)
+        require(PRIVATE_MARKER !in names)
+        if(MARKER in names)return Connection(readMarker(t),false)
+        val root=t.existingDirectory(t.root,SITE_FOLDER) ?: return null
+        val scoped=scopeAt(t,root)
+        val childNames=scoped.names(root)
+        require(PRIVATE_MARKER !in childNames)
+        return if(MARKER in childNames)Connection(readMarker(scoped),true) else null
     }
     fun connect(t:WorkspaceTransport,preferredId:String?,accepts:(String)->Boolean):Connection {
         val names=t.names(t.root)
@@ -65,8 +78,9 @@ internal object WorkspaceProtocol {
             t.create(t.root,MARKER,"application/json",marker(id))
         }
         require(readMarker(t)==id)
-        val exchange=t.directory(t.root,"_TEP")
-        return Folders(t.directory(exchange,"Packages"),t.directory(exchange,"Commits"))
+        val exchange=if(initialize)t.directory(t.root,"_TEP") else requireNotNull(t.existingDirectory(t.root,"_TEP"))
+        return if(initialize)Folders(t.directory(exchange,"Packages"),t.directory(exchange,"Commits"))
+        else Folders(requireNotNull(t.existingDirectory(exchange,"Packages")),requireNotNull(t.existingDirectory(exchange,"Commits")))
     }
     private fun commit(t:WorkspaceTransport,f:Folders,id:String,name:String):Commit {
         require(name.endsWith(".json"))

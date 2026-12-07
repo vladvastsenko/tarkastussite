@@ -10,6 +10,7 @@ import java.io.InputStream
 internal interface WorkspaceTransport {
     fun names(folder:String):List<String>
     fun directory(parent:String,name:String):String
+    fun existingDirectory(parent:String,name:String):String? = if(name in names(parent)) directory(parent,name) else null
     fun read(folder:String,name:String,limit:Int):ByteArray
     fun create(folder:String,name:String,mime:String,bytes:ByteArray)
     val root:String
@@ -102,6 +103,10 @@ internal class SafWorkspace(private val resolver:ContentResolver,private val tre
         return uri(id)
     }
     override fun names(folder:String)=index.names(folder,children(folder))
+    override fun existingDirectory(parent:String,name:String):String? = child(parent,name)?.let {
+        require(it.mime==Document.MIME_TYPE_DIR)
+        it.id
+    }
     override fun directory(parent:String,name:String):String {
         val old=child(parent,name)
         if(old!=null){require(old.mime==Document.MIME_TYPE_DIR);return old.id}

@@ -3476,9 +3476,22 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 WorkspaceAccess.persisted(contentResolver,Uri.parse(it))
         }
     }
-    private fun workspaceTransport(uri:Uri):WorkspaceTransport {
-        check(sharedWorkspaceAllowed() && workspaceFolder()==uri.toString())
-        return WorkspaceProtocol.transport(SafWorkspace(contentResolver,uri),prefs.getBoolean("tep_tree_scoped",false))
+    private fun resolveWorkspace(folder:String,initialize:Boolean=false,expectedId:String?=null):Pair<WorkspaceTransport,String>? {
+        val uid=requireNotNull(account.status().uid)
+        fun active()=sharedWorkspaceAllowed() && workspaceFolder()==folder && account.status().uid==uid
+        check(active())
+        val uri=Uri.parse(folder)
+        check(!WorkspaceAccess.providerOverlap(contentResolver,folder,prefs.getString("private_backup_tree",null)))
+        val localIds=(dao.tepRoots().map{it.workspaceId}+dao.documentWorkspaces()).toSet()
+        fun accepts(id:String)=active() && localIds.all{it==id} && (expectedId==null || expectedId==id)
+        val root=SafWorkspace(contentResolver,uri)
+        val connection=if(initialize){
+            WorkspaceProtocol.connect(root,localIds.singleOrNull() ?: prefs.getString("tep_workspace",null),::accepts)
+        }else WorkspaceProtocol.existing(root) ?: return null
+        check(accepts(connection.id))
+        val transport=WorkspaceProtocol.transport(root,connection.scoped)
+        check(prefs.edit().putString("tep_workspace",connection.id).commit())
+        return transport to connection.id
     }
     private fun refreshPremium(){
         if(!account.enabled || !account.checkoutEnabled)return
@@ -3971,7 +3984,6 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     private fun confirmWorkspacePdf(project:String,kind:String,title:String,uri:Uri) {
         if(!sharedWorkspaceAllowed()){Toast.makeText(this,t(365),Toast.LENGTH_LONG).show();return}
-        val workspace=prefs.getString("tep_workspace",null) ?: return
         val folder=workspaceFolder() ?: return
         AlertDialog.Builder(this).setTitle(t(if(kind=="plan")255 else 256)).setMessage(title+"\n"+t(231))
             .setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
@@ -3982,7 +3994,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                         WorkspaceDocuments.checkPdf(bytes)
                         val temp=File.createTempFile("validate-",".pdf",cacheDir)
                         try {temp.writeBytes(bytes);WorkspaceLocalPdf.validate(temp)} finally {temp.delete()}
-                        WorkspaceDocuments.publish(workspaceTransport(Uri.parse(folder)),workspace,project,kind,title,bytes)
+                        val (transport,workspace)=requireNotNull(resolveWorkspace(folder,initialize=true))
+                        WorkspaceDocuments.publish(transport,workspace,project,kind,title,bytes)
                     }
                     logWorkspace("pdf_publish",result.isSuccess,result.getOrNull()?.id.orEmpty())
                     runOnUiThread{
@@ -3995,13 +4008,12 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     private fun syncSharedPdfs(project:String){
         if(!sharedWorkspaceAllowed() || busy)return
-        val workspace=prefs.getString("tep_workspace",null) ?: return
         val folder=workspaceFolder() ?: return
         busy=true
         worker.execute{
             var downloaded=0;var existing=0;var failed=0
             val result=runCatching{
-                val transport=workspaceTransport(Uri.parse(folder))
+                val (transport,workspace)=resolveWorkspace(folder) ?: return@runCatching 0
                 val refs=WorkspaceDocuments.list(transport,workspace,project)
                 require(refs.size<=2000)
                 for(ref in refs){
@@ -4039,10 +4051,12 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
     }
     private fun browseWorkspaceDocuments(project:String) {
-        val workspace=prefs.getString("tep_workspace",null) ?: return
         val folder=workspaceFolder() ?: return
         busy=true;worker.execute{
-            val result=runCatching{WorkspaceDocuments.list(workspaceTransport(Uri.parse(folder)),workspace,project)}
+            val result=runCatching{
+                val (transport,workspace)=resolveWorkspace(folder) ?: return@runCatching emptyList()
+                WorkspaceDocuments.list(transport,workspace,project)
+            }
             runOnUiThread{
                 busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
                 result.onSuccess{rows->
@@ -4052,7 +4066,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                         AlertDialog.Builder(this).setTitle(t(258)).setMessage(documentLabel(ref.value)).setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
                             busy=true;worker.execute{
                                 val loaded=runCatching{
-                                    val bytes=WorkspaceDocuments.fetch(workspaceTransport(Uri.parse(folder)),ref)
+                                    val (transport,_)=requireNotNull(resolveWorkspace(folder,expectedId=ref.value.workspaceId))
+                                    val bytes=WorkspaceDocuments.fetch(transport,ref)
                                     check(sharedWorkspaceAllowed() && workspaceFolder()==folder)
                                     WorkspaceLocalPdf.save(filesDir,dao,ref.value,bytes)
                                 }
@@ -4131,16 +4146,10 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 try{
                     check(sharedWorkspaceAllowed() && account.status().uid==uid && WorkspaceAccess.persisted(contentResolver,uri))
                     check(!WorkspaceAccess.providerOverlap(contentResolver,uri.toString(),privateTree))
-                    val localIds=(dao.tepRoots().map{it.workspaceId}+dao.documentWorkspaces()).toSet()
-                    val connection=WorkspaceProtocol.connect(SafWorkspace(contentResolver,uri),
-                        localIds.singleOrNull() ?: prefs.getString("tep_workspace",null)){id->
-                        check(sharedWorkspaceAllowed() && account.status().uid==uid)
-                        localIds.all{it==id}
-                    }
+                    WorkspaceProtocol.validateSelection(SafWorkspace(contentResolver,uri))
                     check(sharedWorkspaceAllowed() && account.status().uid==uid)
                     check(prefs.edit().putString("tep_tree",uri.toString()).putString("tep_tree_uid",uid)
-                        .putBoolean("tep_tree_scoped",connection.scoped)
-                        .putString("tep_workspace",connection.id).commit())
+                        .remove("tep_tree_scoped").commit())
                 }catch(e:Exception){
                     if(previous!=uri.toString())runCatching{contentResolver.releasePersistableUriPermission(uri,grant)}
                     throw e
@@ -4165,7 +4174,6 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     private fun publishWorkspaceProject() {
         if(!sharedWorkspaceAllowed()){Toast.makeText(this,t(365),Toast.LENGTH_LONG).show();return}
-        val id=prefs.getString("tep_workspace",null) ?: return
         val folder=workspaceFolder() ?: return
         if(projects.isEmpty()){Toast.makeText(this,t(16),Toast.LENGTH_LONG).show();return}
         val copy=DriveWorkspaceLabels.get(language)
@@ -4176,8 +4184,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     val device=prefs.getString("tep_device",null) ?: java.util.UUID.randomUUID().toString().also{prefs.edit().putString("tep_device",it).commit()}
                     busy=true;worker.execute{
                         val result=runCatching{
-                            val transport=workspaceTransport(Uri.parse(folder))
-                            WorkspaceProtocol.check(transport,id)
+                            val (transport,id)=requireNotNull(resolveWorkspace(folder,initialize=true))
                             val rows=dao.exportTepRoots(id,device,project.id)
                             val out=java.io.ByteArrayOutputStream()
                             fi.vladi.tarkastussite.tep.Tep.write(out,id,"site","0.1.0",rows)
@@ -4195,14 +4202,17 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     private fun browseWorkspace() {
         if(!sharedWorkspaceAllowed()){Toast.makeText(this,t(365),Toast.LENGTH_LONG).show();return}
-        val id=prefs.getString("tep_workspace",null) ?: return
         val folder=workspaceFolder() ?: return
         val copy=DriveWorkspaceLabels.get(language)
         busy=true;worker.execute{
-            val result=runCatching{WorkspaceProtocol.list(workspaceTransport(Uri.parse(folder)),id)}
+            val result=runCatching{
+                val (transport,id)=resolveWorkspace(folder) ?: return@runCatching null
+                id to WorkspaceProtocol.list(transport,id)
+            }
             runOnUiThread{
                 busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
-                result.onSuccess{rows->
+                result.onSuccess{exchange->
+                    val (id,rows)=exchange ?: run{Toast.makeText(this,t(15),Toast.LENGTH_LONG).show();return@onSuccess}
                     if(rows.isEmpty()){Toast.makeText(this,t(15),Toast.LENGTH_LONG).show();return@onSuccess}
                     val formatter=java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.MEDIUM)
                         .withLocale(java.util.Locale.forLanguageTag(language)).withZone(java.time.ZoneId.systemDefault())
@@ -4211,7 +4221,10 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     }
                     AlertDialog.Builder(this).setTitle(copy.receiveProject).setItems(choices.toTypedArray()){_,i->
                         busy=true;worker.execute{
-                            val loaded=runCatching{WorkspaceProtocol.fetch(workspaceTransport(Uri.parse(folder)),id,rows[i])}
+                            val loaded=runCatching{
+                                val (transport,_)=requireNotNull(resolveWorkspace(folder,expectedId=id))
+                                WorkspaceProtocol.fetch(transport,id,rows[i])
+                            }
                             runOnUiThread{
                                 busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
                                 loaded.onSuccess{confirmTepImport(id,it,folder)}.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
@@ -4253,7 +4266,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     require(dao.tepRoots().all{it.workspaceId==id} && dao.documentWorkspaces().all{it==id})
                     val folder=prefs.getString("tep_tree",null)
                     val activeFolder=workspaceFolder()
-                    if(activeFolder!=null && sharedWorkspaceAllowed())WorkspaceProtocol.check(workspaceTransport(Uri.parse(activeFolder)),id)
+                    if(activeFolder!=null && sharedWorkspaceAllowed())resolveWorkspace(activeFolder,expectedId=id)
                     else if(folder!=null)require(prefs.getString("tep_workspace",null)==id)
                 }
                 runOnUiThread{

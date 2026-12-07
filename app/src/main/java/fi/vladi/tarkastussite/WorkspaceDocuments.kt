@@ -15,12 +15,14 @@ internal object WorkspaceDocuments {
     fun checkPdf(bytes:ByteArray) {
         require(bytes.size in 8..LIMIT && bytes.copyOfRange(0,5).contentEquals("%PDF-".toByteArray(Charsets.US_ASCII)))
     }
-    private fun folder(t:WorkspaceTransport,workspace:String,project:String,kind:String,source:String):String {
+    private fun folder(t:WorkspaceTransport,workspace:String,project:String,kind:String,source:String,create:Boolean=false):String? {
         WorkspaceProtocol.check(t,workspace);require(SiteTep.validId(project) && source in sources)
-        val p=t.directory(t.directory(t.root,"Projects"),project)
+        fun child(parent:String,name:String)=if(create)t.directory(parent,name)else t.existingDirectory(parent,name)
+        val projects=child(t.root,"Projects") ?: return null
+        val p=child(projects,project) ?: return null
         return when(kind) {
-            "plan"->t.directory(p,"Plans")
-            "report"->t.directory(t.directory(p,"Reports"),source.replaceFirstChar{it.uppercaseChar()})
+            "plan"->child(p,"Plans")
+            "report"->child(p,"Reports")?.let{child(it,source.replaceFirstChar{c->c.uppercaseChar()})}
             else->error("Unsupported document kind")
         }
     }
@@ -38,7 +40,7 @@ internal object WorkspaceDocuments {
     }
     fun publish(t:WorkspaceTransport,workspace:String,project:String,kind:String,title:String,bytes:ByteArray):WorkspaceDocument {
         checkPdf(bytes);require(title.isNotBlank() && title.length<=200 && title.none{it.code<32})
-        val f=folder(t,workspace,project,kind,"site")
+        val f=requireNotNull(folder(t,workspace,project,kind,"site",create=true))
         val id=UUID.randomUUID().toString()
         val raw=buildJsonObject {
             put("protocol","TEP-PDF");put("formatVersion","1.0");put("workspaceId",workspace);put("projectId",project)
@@ -58,6 +60,7 @@ internal object WorkspaceDocuments {
             sources.map{Triple("report",it,folder(t,workspace,project,"report",it))}
         val result=mutableListOf<Ref>()
         for((kind,source,f) in folders) {
+            if(f==null)continue
             val names=t.names(f).toSet()
             for(name in names.filter{it.endsWith(".json") && SiteTep.validId(it.removeSuffix(".json"))}) {
                 val id=name.removeSuffix(".json");if(id+".pdf" !in names)continue
@@ -70,7 +73,7 @@ internal object WorkspaceDocuments {
     }
     fun fetch(t:WorkspaceTransport,ref:Ref):ByteArray {
         val v=ref.value
-        val f=folder(t,v.workspaceId,v.projectId,v.kind,v.sourceApp);require(f==ref.folder)
+        val f=requireNotNull(folder(t,v.workspaceId,v.projectId,v.kind,v.sourceApp));require(f==ref.folder)
         val current=decode(t.read(f,v.id+".json",16384),v.workspaceId,v.projectId,v.kind,if(v.kind=="plan")null else v.sourceApp,v.id)
         require(current.descriptorHash==v.descriptorHash)
         val bytes=t.read(f,v.id+".pdf",LIMIT);checkPdf(bytes)

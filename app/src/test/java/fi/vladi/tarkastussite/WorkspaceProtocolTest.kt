@@ -59,6 +59,30 @@ class WorkspaceProtocolTest {
         assertTrue(runCatching{WorkspaceProtocol.connect(t,localId){it==localId}}.isFailure)
         assertEquals(snapshot,t.files)
     }
+    @Test fun selectNonemptyFolderDoesNotPrepareExchangeOrTouchExistingPdf(){
+        val t=Memory()
+        t.create(t.root,"previous.pdf","application/pdf",byteArrayOf(1,2))
+        val before=t.files.toMap()
+        val noWrites=object:WorkspaceTransport by t {
+            override fun directory(parent:String,name:String):String=error("Unexpected directory creation")
+            override fun create(folder:String,name:String,mime:String,bytes:ByteArray)=error("Unexpected write")
+        }
+        WorkspaceProtocol.validateSelection(noWrites)
+        assertNull(WorkspaceProtocol.existing(noWrites))
+        assertEquals(before,t.files)
+        assertEquals(setOf(t.root),t.dirs)
+        val first=WorkspaceProtocol.connect(t,id){true}
+        assertEquals(WorkspaceProtocol.Connection(id,true),first)
+        val second=WorkspaceProtocol.existing(noWrites)
+        assertEquals(first,second)
+        assertArrayEquals(byteArrayOf(1,2),t.files.getValue("root/previous.pdf"))
+    }
+    @Test fun rejectPrivateSelectionEvenBeforeAnyExchange(){
+        val t=Memory()
+        t.create(t.root,"site-private-backups.json","application/json",byteArrayOf(1))
+        assertThrows(IllegalArgumentException::class.java){WorkspaceProtocol.validateSelection(t)}
+        assertEquals(listOf("site-private-backups.json"),t.names(t.root))
+    }
     @Test fun ordinaryFolderKeepsOtherAppsFilesOutsideDedicatedSiteFolder(){
         val t=Memory()
         t.directory(t.root,"TarkastusCloud_Sync")
