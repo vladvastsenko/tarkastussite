@@ -14,6 +14,18 @@ internal object WorkspaceAccess {
         resolver.persistedUriPermissions.any{it.uri==uri && it.isReadPermission && it.isWritePermission}
     }.getOrDefault(false)
 
+    /** The picker is the authority for the selected tree. Do not query remote child
+     * listings (or create Site metadata) while recording the Android grant. */
+    fun keepSharedTree(
+        tree:Uri, privateTree:String?, acquire:(Uri,Int)->Unit, hasGrant:(Uri)->Boolean,
+    ) {
+        require(tree.scheme=="content" && !tree.authority.isNullOrBlank() &&
+            DocumentsContract.isTreeUri(tree) && DocumentsContract.getTreeDocumentId(tree).isNotBlank())
+        require(!overlap(tree.toString(),privateTree))
+        if(!hasGrant(tree))acquire(tree,GRANT)
+        check(hasGrant(tree))
+    }
+
     fun overlap(left:String?,right:String?):Boolean {
         if(left==null || right==null)return false
         if(left==right)return true
