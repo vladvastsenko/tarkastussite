@@ -55,13 +55,23 @@ class SiteOfflineGateAndroidTest {
                     update.invoke(activity)
                     val gate=gateField.get(activity) as AlertDialog
                     assertTrue(gate.isShowing)
+                    val trialField=fields.getDeclaredField("guestTrial").apply{isAccessible=true}
+                    val trial=GuestTrial.start(null,GuestTrial.Time(System.currentTimeMillis(),android.os.SystemClock.elapsedRealtime(),1))
+                    trialField.set(activity,trial)
+                    update.invoke(activity)
+                    assertFalse("Active guest trial also unlocks offline work",gate.isShowing)
+                    assertFalse("The guest timer cannot grant the account-bound Drive lease",account.premium())
+                    trialField.set(activity,trial?.copy(remaining=0L))
+                    update.invoke(activity)
+                    val expiredGate=gateField.get(activity) as AlertDialog
+                    assertTrue("Free restriction returns when the trial expires",expiredGate.isShowing)
                     activity.onBackPressed()
-                    assertTrue("Underlying activity Back does not dismiss the gate",gate.isShowing)
+                    assertTrue("Underlying activity Back does not dismiss the gate",expiredGate.isShowing)
                     assertTrue(draftWindow!!.window!!.callback.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_ENTER)))
                     assertEquals("An unfinished project report",input.text.toString())
                     online.setBoolean(net,true)
                     update.invoke(activity)
-                    assertFalse(gate.isShowing)
+                    assertFalse(expiredGate.isShowing)
                     assertTrue(draftWindow!!.isShowing)
                     assertEquals("An unfinished project report",input.text.toString())
                 }finally{enabled.setBoolean(account,false)}
