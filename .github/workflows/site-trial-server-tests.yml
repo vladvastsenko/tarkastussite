@@ -1,0 +1,30 @@
+name: Site trial server tests
+on:
+  push:
+    branches: [feature/site-trial-callable]
+  pull_request:
+    paths:
+      - "trial-server/**"
+      - ".github/workflows/site-trial-server-tests.yml"
+permissions:
+  contents: read
+jobs:
+  server-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: trial-server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: trial-server/package-lock.json
+      - run: npm ci --no-fund --no-audit
+      - run: node --check index.js && npm test
+      - name: Load Firebase exports without production credentials
+        env:
+          GCLOUD_PROJECT: demo-tarkastus-site-trial
+        run: node -e 'const api=require("./index"); if (typeof api.verifySiteTrial!=="function" || typeof api.cleanupDeletedSiteTrial!=="function") process.exit(1)'

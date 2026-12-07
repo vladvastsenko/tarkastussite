@@ -43,6 +43,13 @@ jobs:
         run: gradle --no-daemon :app:compileDebugKotlin :app:compileDebugAndroidTestKotlin :app:compileDeveloperKotlin :app:testDeveloperUnitTest -PsiteFirebase=true
       - name: Compile real checkout configuration (no purchase or APK distribution)
         run: gradle --no-daemon :app:compileDebugKotlin :app:testDebugUnitTest -PsiteFirebase=true -PsitePremiumCheckout=true
+      - name: Compile explicit server trial without Play checkout
+        run: |
+          gradle --no-daemon :app:compileDebugKotlin :app:testDebugUnitTest -PsiteFirebase=true -PsiteTrialServer=true -PsitePremiumCheckout=false
+          config=app/build/generated/source/buildConfig/debug/fi/vladi/tarkastussite/BuildConfig.java
+          grep -F 'SITE_TRIAL_SERVER = true;' "$config"
+          grep -F 'SITE_CHECKOUT = false;' "$config"
+          grep -F 'SITE_DEVELOPER_TEST = false;' "$config"
       - name: Remove Firebase config
         if: always()
         run: rm -f app/google-services.json
