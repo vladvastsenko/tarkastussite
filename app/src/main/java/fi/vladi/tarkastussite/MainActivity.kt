@@ -414,6 +414,14 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        onBackPressedDispatcher.addCallback(this,object:androidx.activity.OnBackPressedCallback(true){
+            override fun handleOnBackPressed(){
+                if(handleSiteBack())return
+                isEnabled=false
+                try{onBackPressedDispatcher.onBackPressed()}
+                finally{isEnabled=true}
+            }
+        })
         language = prefs.getString("ui_language", "en") ?: "en"
         checklistProjectId=state?.getString("checklistProjectId");stockProjectId=state?.getString("stockProjectId")
         screen = state?.getInt("screen") ?: SiteNavigation.HOME
@@ -671,22 +679,22 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
         screen=id;render()
     }
-    @Suppress("DEPRECATION")
-    override fun onBackPressed() {
-        if(locked()){finish();return}
-        if(!firstWelcome && interceptOfflineWork())return
-        if (guideVisible) {
-            if (guideChapterId != null) { guideChapterId = null; render() } else closeSiteGuide()
-            return
+    /** Handle the same screens for a button or the modern system Back gesture. */
+    private fun handleSiteBack():Boolean {
+        if(locked()){finish();return true}
+        if(!firstWelcome && interceptOfflineWork())return true
+        if(guideVisible){
+            if(guideChapterId!=null){guideChapterId=null;render()}else closeSiteGuide()
+            return true
         }
-        if(busy)return
+        if(busy)return true
         if(welcomeVisible){
-            if(firstWelcome){super.onBackPressed();return}
-            welcomeHandler.removeCallbacks(finishGreeting);welcomeVisible=false;render();return
+            if(firstWelcome)return false
+            welcomeHandler.removeCallbacks(finishGreeting);welcomeVisible=false;render();return true
         }
-        if(screen==3 && (personalSettingsOpen || accountPageOpen)){closeSettingsSubpage();return}
-        if(screen!=SiteNavigation.HOME){navigate(SiteNavigation.HOME);return}
-        super.onBackPressed()
+        if(screen==3 && (personalSettingsOpen || accountPageOpen)){closeSettingsSubpage();return true}
+        if(screen!=SiteNavigation.HOME){navigate(SiteNavigation.HOME);return true}
+        return false
     }
     private fun navigationTile(id:Int,key:Int,selected:Boolean=false,projectScope:Boolean=false):LinearLayout {
         val green=Color.rgb(35,101,93)
