@@ -803,6 +803,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             metricText(t(27),details.deliveriesToday.toString(),10)
         )
         daily.chunked(columns).forEach(::rowOf)
+        addHomeExpenses(project,today)
         body.addView(metricText(t(57)+" · "+t(50),WorkTime.formatDuration(details.minutesWeek),4))
         if(details.taskTotal>0){
             val tasksPanel=LinearLayout(this).apply{
@@ -827,6 +828,32 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             })
         }
         for(group in SiteNavigation.homeGroups) addModuleGroup(group)
+    }
+    private fun addHomeExpenses(activeProject:Project?,today:LocalDate){
+        val totals=DashboardExpenses.calculate(projects,financialEntries,today,activeProject?.id)
+        val copy=DashboardExpenseLabels.get(language)
+        val panel=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL;background=background(Color.WHITE)
+            setPadding(dp(10),dp(8),dp(10),dp(8))
+        }
+        panel.addView(label(t(130)+" · "+copy.vat,18f).apply{setTypeface(null,Typeface.BOLD)})
+        val todayCaption=listOfNotNull(copy.today,activeProject?.name).joinToString(" · ")
+        panel.addView(label(todayCaption,16f).apply{setTypeface(null,Typeface.BOLD)})
+        panel.addView(label(DashboardExpenses.render(totals.today).ifBlank{t(15)}))
+        panel.addView(label(copy.byProject,16f).apply{setTypeface(null,Typeface.BOLD)})
+        if(totals.projects.isEmpty())panel.addView(label(t(15)))
+        for(row in totals.projects){
+            val name=listOf(row.project.name,row.project.street).filter{it.isNotBlank()}.joinToString(" · ")
+            panel.addView(button(name+"\n"+DashboardExpenses.render(row.totals)){
+                if(!busy){
+                    financeProjectId=row.project.id
+                    financeEstimateId=null
+                    financeCurrency=defaultCurrency().takeIf{it in row.totals} ?: row.totals.keys.first()
+                    screen=8;render()
+                }
+            })
+        }
+        body.addView(panel,LinearLayout.LayoutParams(-1,-2).apply{setMargins(dp(3),dp(3),dp(3),dp(8))})
     }
     private fun calendarPanel(){
         val panel=LinearLayout(this).apply{
