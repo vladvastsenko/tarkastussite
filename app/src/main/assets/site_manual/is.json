@@ -1,0 +1,109 @@
+{
+  "chapters": [
+    {
+      "id": "start",
+      "body": [
+        "Þegar Site er opnað í fyrsta sinn skaltu velja tungumál forritsins og ýta á „Halda áfram“. Þú getur notað aðgerðir á tækinu sem gestur án þess að stofna reikning.",
+        "Opnaðu „Viðskiptavinir“ og bættu við viðskiptavini og samskiptaupplýsingum. Opnaðu „Verkefni“, stofnaðu verkefni, veldu viðskiptavininn og sláðu inn heimilisfang verksvæðisins.",
+        "Veldu virkt verkefni á heimaskjánum. Athugaðu hvaða verkefni birtist við hverja nýja færslu áður en þú vistar hana, sérstaklega þegar þú skiptir milli verksvæða."
+      ],
+      "heading": "Settu upp fyrsta verksvæðið"
+    },
+    {
+      "id": "profile",
+      "body": [
+        "Opnaðu stillingar með tannhjólinu efst til hægri. Opnaðu „Persónuupplýsingar“, breyttu nafni, símanúmeri og netfangi og vistaðu. Veldu tungumál viðmótsins til að breyta tungumáli forritsins.",
+        "Í PDF-stillingunum má bæta við starfsheiti, undirskrift, merki, haus og fæti. Merktu við þau atriði sem eiga að fylgja skjalinu, veldu staðsetningu merkisins og athugaðu forskoðunina. Teiknuð undirskrift er mynd en ekki stafræn undirskrift.",
+        "Veldu tungumál í útflutningsglugganum. Það breytir heitum reita í skjalinu, en þýðir hvorki athugasemdirnar þínar né breytir PDF-skjölum sem þú hefur þegar vistað."
+      ],
+      "heading": "Persónuupplýsingar og tungumál"
+    },
+    {
+      "id": "calendar",
+      "body": [
+        "Dagatalið á heimaskjánum sýnir einn mánuð. Aðeins viðburðir dagsins birtast fyrir ofan það. Notaðu örvarnar til að skipta um mánuð og ýttu síðan á dagsetningu til að skoða eða bæta við viðburði. Verkefnafrestir sem forritið styður geta einnig birst á dagatalinu. Opnaðu viðeigandi lið til að stilla áminningu.",
+        "Sláðu inn heiti, dagsetningu og tíma viðburðar, kveiktu á „Áminning“ og veldu hve mörgum mínútum fyrr hún á að berast. Sláðu inn 0 til að fá áminningu þegar viðburður hefst. Vistaðu og leyfðu tilkynningar þegar Android biður um heimild. Ef þú hefur lokað fyrir þær skaltu opna tilkynningastillingar dagatalsins eða Stillingar Android → Forrit → Tarkastus Site → Tilkynningar.",
+        "Ef útgáfan þín býður upp á áminningar á nákvæmum tíma skaltu veita heimild fyrir þeim í stillingu Android fyrir vekjara og áminningar. Án hennar kann Android að birta tilkynninguna seinna. Áður en þú treystir á áminningar á verksvæðinu skaltu prófa viðburð eftir nokkrar mínútur með læstan skjá."
+      ],
+      "heading": "Notaðu dagatalið og áminningar"
+    },
+    {
+      "id": "diary",
+      "body": [
+        "Opnaðu „Dagbók“, veldu verkefni og stofnaðu færslu fyrir réttan dag. Skráðu eftir þörfum hverjir voru á svæðinu, lokið verk, afhendingar, truflanir og öryggisathuganir.",
+        "Bættu við myndum úr myndavél eða myndasafni. Skoðaðu hverja mynd og merkingar á henni áður en þú deilir. Merkingarnar eru vistaðar aðskildar frá upprunalegu myndinni.",
+        "Opnaðu tengdar færslur fyrir verkefnið og dagsetninguna. Þegar dagbókin er flutt út geturðu valið hvaða tengdu upplýsingar fylgja og, ef valkosturinn er í boði, hvort nöfn birtast."
+      ],
+      "heading": "Haltu verkdagbók"
+    },
+    {
+      "id": "time",
+      "body": [
+        "Bættu fyrst við starfsmanni og verkefni. Í „Tímaskráning“ skaltu skrá vakt handvirkt eða ræsa tímamæli fyrir valinn starfsmann og verkefni. Gerðu hlé á mælingu í pásum, haltu henni síðan áfram og stöðvaðu hana að lokum. Yfirfarðu tillöguna að vakt og vistaðu hana: vaktin vistast ekki sjálfkrafa þegar tímamælirinn er stöðvaður.",
+        "Athugaðu dagsetningu, upphaf, lok og hlé. Fyrir næturvakt skaltu velja að vaktinni ljúki næsta dag. Notaðu síur fyrir starfsmann, verkefni og dagsetningu til að afmarka tímabilið fyrir útflutning. Bæði PDF og XLSX eru í boði."
+      ],
+      "heading": "Skráðu vinnutíma"
+    },
+    {
+      "id": "plan",
+      "body": [
+        "Stofnaðu verkþætti með verkefni, dagsetningum og stöðu. Tilgreindu ábyrgðarmann eftir þörfum. Notaðu Gantt-yfirlitið til að sjá hvernig dagsetningar og verkþættir sem eru háðir hver öðrum tengjast. Frestur í dagatalinu kemur ekki í stað yfirferðar á verkáætlun.",
+        "Fyrir endurteknar athuganir skaltu útbúa sniðmát gátlista (eitt atriði í hverri línu) og búa svo til gátlista fyrir viðeigandi verkefni. Merktu við atriði þegar þeim er lokið."
+      ],
+      "heading": "Skipuleggðu verkþætti og athugaðu vinnu"
+    },
+    {
+      "id": "cost",
+      "body": [
+        "Í „Kostnaðaráætlanir og tilboð“ slærðu inn kostnað, magn, mælieiningar, álagningu og virðisaukaskatt. Skoðaðu tilboð fyrir viðskiptavin sérstaklega, aðskilið frá innri kostnaðaráætlun. Athugaðu gjaldmiðil og forsendur skatta áður en þú sendir tilboðið.",
+        "Skráðu aukaverk eða breytingar á verkum sérstaklega og fylgstu með stöðu ákvörðunarinnar. Forritið skráir ákvörðunina sem þú slærð inn en undirritar hana ekki fyrir hönd viðskiptavinarins.",
+        "Notaðu „Fjármál byggingarstaðar“ til að halda utan um skráðar tekjur og útgjöld. Mynd af kvittun getur auðveldað útfyllingu, en farðu yfir hvert aflesið gildi og leiðréttu ef þarf áður en þú vistar. Haltu innkaupsverði aðskildu frá raunverulegum fjárhagsfærslum."
+      ],
+      "heading": "Haltu utan um kostnaðaráætlanir, breytingar og kostnað"
+    },
+    {
+      "id": "stock",
+      "body": [
+        "Bættu við birgi og stofnaðu innkaup fyrir rétt verkefni. Skráðu svo afhendingar með samþykktu og höfnuðu magni. Samþykkt magn bætist við birgðir verkefnisins. Í birgðahreyfingum skráirðu upphafsstöðu, aðrar móttökur og notkun. Athugaðu efni og mælieiningu áður en hreyfing er skráð."
+      ],
+      "heading": "Hafðu yfirsýn yfir innkaup og birgðir"
+    },
+    {
+      "id": "safety",
+      "body": [
+        "Í „Öryggi á byggingarstað“ skaltu skrá TR- eða MVR-athuganir og atriði sem þarf að leiðrétta ásamt staðsetningu, fresti og ljósmyndum. Stigagjöfin byggist á skráðum athugunum og er ekki sönnun þess að kröfur laga og reglna séu uppfylltar. Bregstu strax við yfirvofandi hættu á svæðinu án þess að bíða eftir áminningu.",
+        "Í „Móttaka og afhending“ eru gallar og staða þeirra skráð áður en úttekt er lokið. Skráðu ábyrgðardagsetningar samkvæmt samningi og fylgstu með skoðunum eða ábyrgðarkröfum í „Ábyrgðarskjöl“."
+      ],
+      "heading": "Öryggi, úttekt og ábyrgð"
+    },
+    {
+      "id": "pdf",
+      "body": [
+        "Opnaðu vistaða færslu eða veldu verkefni og tímabil í viðeigandi hluta forritsins. Veldu PDF-aðgerðina þar og síðan tungumál skjalsins áður en það er búið til.",
+        "Skoðaðu forskoðunina. Athugaðu verkefni, dagsetningar, viðhengi, nöfn, merki og undirskrift. Veldu „Vista“ til að geyma lokaskrána eða „Deila“ til að senda hana.",
+        "Í „Afhendingargögn“ skaltu fara yfir skjalaskrána og velja aðeins þær skrár sem viðtakandinn á að fá. Skjalapakki viðskiptavinar og innra skjalasafn þjóna ólíkum tilgangi.",
+        "PDF-skjal eða ZIP-afhendingarpakki er tilbúinn útflutningur, ekki öryggisafrit af færslum sem hægt er að breyta í Site. Farðu yfir nöfn, myndir og önnur trúnaðargögn áður en þú deilir."
+      ],
+      "heading": "Forskoðaðu, vistaðu og deildu skjölum"
+    },
+    {
+      "id": "backup",
+      "heading": "Taktu einkaafrit og endurheimtu gögn"
+    },
+    {
+      "id": "drive",
+      "heading": "Deildu í gegnum Google Drive"
+    },
+    {
+      "id": "account",
+      "body": [
+        "Ekki þarf að skrá sig inn til að vinna með færslur á tækinu eða flytja út gögn. „Reikningur og Premium“ er aðskilið frá staðbundnum verkefnisstillingum. Þar má skoða aðgang eða sjá um reikninginn ef útgáfan styður það. Ef greiðslur eru ekki í boði geturðu ekki virkjað greidda áskrift úr þeirri útgáfu.",
+        "Ef áminning berst ekki skaltu athuga bæði tilkynningaheimild forritsins og tímastillingu áminningar. Ef möppu vantar skaltu athuga heimildir reikningsins, hvort möppuvalið sýnir hana og hvort forritið megi skrifa í hana. Ef engin samnýtt skjöl passa við verkefnið hefur hugsanlega ekkert verið birt fyrir það enn. Geymdu afrit á tækinu á meðan þú leysir vandamál með Drive."
+      ],
+      "heading": "Reikningur, aðgangur og aðstoð"
+    }
+  ],
+  "title": "Notendahandbók",
+  "intro": "Frá fyrsta byggingarverkefni til afhendingar: hvernig á að halda utan um framkvæmdasvæðið, útbúa skjöl og verja gögnin þín í Tarkastus Site.",
+  "contents": "Efnisyfirlit"
+}

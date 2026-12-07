@@ -7,6 +7,7 @@ import android.os.Build
 import android.provider.DocumentsContract
 
 internal object WorkspaceAccess {
+    const val PRIVATE_BACKUP_REQUEST=114
     const val GRANT=Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 
     fun persisted(resolver:ContentResolver,uri:Uri):Boolean=runCatching {

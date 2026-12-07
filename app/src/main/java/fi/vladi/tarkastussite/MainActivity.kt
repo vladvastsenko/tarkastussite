@@ -41,6 +41,13 @@ class MainActivity : Activity() {
     private var estimateProjectId:String?=null
     private var welcomeVisible = false
     private var firstWelcome = false
+    private var guideVisible = false
+    private var guideChapterId: String? = null
+    private var guideHandledThisLaunch = false
+    private var guideDontShowChecked = false
+    private var guideForeground = false
+    private var guideDialog: AlertDialog? = null
+    private var guideManual: Pair<String, SiteGuide.Manual>? = null
     private var welcomeDeadline = 0L
     private val welcomeHandler=android.os.Handler(android.os.Looper.getMainLooper())
     private val premiumHandler=android.os.Handler(android.os.Looper.getMainLooper())
@@ -56,7 +63,10 @@ class MainActivity : Activity() {
             if(!timer.stopped)timerHandler.postDelayed(this,1000L)
         }
     }
+    private val guestTrialStore by lazy { GuestTrialStore(this) }
+    private var guestTrial: GuestTrial.Record? = null
     private var premiumForeground=false
+    private val trialTick=Runnable { updateGuestTrial() }
     private val premiumTick=object:Runnable{
         override fun run(){
             if(!premiumForeground || isDestroyed || isFinishing)return
@@ -224,6 +234,10 @@ class MainActivity : Activity() {
         val completed=SiteProfile.onboarded(prefs.getBoolean("onboarding_complete",false),prefs.contains("skip_welcome"))
         if(completed && !prefs.getBoolean("onboarding_complete",false))prefs.edit().putBoolean("onboarding_complete",true).apply()
         firstWelcome=state?.getBoolean("firstWelcome") ?: !completed
+        guideVisible=state?.getBoolean("guideVisible") == true
+        guideChapterId=state?.getString("guideChapterId")
+        guideHandledThisLaunch=state?.getBoolean("guideHandledThisLaunch") == true
+        guideDontShowChecked=state?.getBoolean("guideDontShowChecked") == true
         welcomeVisible=state?.getBoolean("welcomeVisible") ?: true
         welcomeDeadline=state?.getLong("welcomeDeadline") ?: (android.os.SystemClock.elapsedRealtime()+SiteProfile.GREETING_MS)
         if(welcomeVisible && !firstWelcome && welcomeDeadline<=android.os.SystemClock.elapsedRealtime())welcomeVisible=false
@@ -278,22 +292,31 @@ class MainActivity : Activity() {
             insets
         }
         setContentView(root)
+        if (trialAvailable()) guestTrial = guestTrialStore.current()
         root.requestApplyInsets()
         render()
         if(welcomeVisible && !firstWelcome)welcomeHandler.postDelayed(finishGreeting,(welcomeDeadline-android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0))
         refresh()
     }
-    override fun onSaveInstanceState(outState: Bundle) { outState.putString("checklistProjectId",checklistProjectId);outState.putString("stockProjectId",stockProjectId);outState.putInt("screen", screen); outState.putBoolean("personalSettingsOpen",personalSettingsOpen);outState.putBoolean("accountPageOpen",accountPageOpen); outState.putString("calendarDay",calendarDay.toString());outState.putString("calendarStart",calendarStart.toString()); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("firstWelcome",firstWelcome); outState.putLong("welcomeDeadline",welcomeDeadline); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); outState.putString("selectedHandoverId",selectedHandoverId); outState.putString("handoverProjectId",handoverProjectId); outState.putString("selectedWarrantyId",selectedWarrantyId); outState.putString("warrantyProjectId",warrantyProjectId); outState.putString("pendingWarrantyEvent",pendingWarrantyEvent); outState.putString("pendingWarrantyPhase",pendingWarrantyPhase); outState.putString("bundleProjectId",bundleProjectId);outState.putBoolean("bundleInternal",bundleInternal);outState.putStringArrayList("bundleSelection",ArrayList(bundleSelection)); outState.putString("pendingWorkspaceProject",pendingWorkspaceProject);outState.putString("pendingWorkspaceKind",pendingWorkspaceKind);outState.putString("pendingWorkspaceTitle",pendingWorkspaceTitle); outState.putString("homeProjectId",homeProjectId);outState.putString("estimateProjectId",estimateProjectId); outState.putString("pendingCameraName",pendingCameraName);outState.putInt("pendingCameraTarget",pendingCameraTarget);outState.putString("pendingHandoverDefect",pendingHandoverDefect);outState.putString("pendingHandoverPhase",pendingHandoverPhase);markupView?.let{view->
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("guideVisible", guideVisible)
+        outState.putString("guideChapterId", guideChapterId)
+        outState.putBoolean("guideHandledThisLaunch", guideHandledThisLaunch)
+        outState.putBoolean("guideDontShowChecked", guideDontShowChecked)
+        outState.putString("checklistProjectId",checklistProjectId);outState.putString("stockProjectId",stockProjectId);outState.putInt("screen", screen); outState.putBoolean("personalSettingsOpen",personalSettingsOpen);outState.putBoolean("accountPageOpen",accountPageOpen); outState.putString("calendarDay",calendarDay.toString());outState.putString("calendarStart",calendarStart.toString()); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("firstWelcome",firstWelcome); outState.putLong("welcomeDeadline",welcomeDeadline); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); outState.putString("selectedHandoverId",selectedHandoverId); outState.putString("handoverProjectId",handoverProjectId); outState.putString("selectedWarrantyId",selectedWarrantyId); outState.putString("warrantyProjectId",warrantyProjectId); outState.putString("pendingWarrantyEvent",pendingWarrantyEvent); outState.putString("pendingWarrantyPhase",pendingWarrantyPhase); outState.putString("bundleProjectId",bundleProjectId);outState.putBoolean("bundleInternal",bundleInternal);outState.putStringArrayList("bundleSelection",ArrayList(bundleSelection)); outState.putString("pendingWorkspaceProject",pendingWorkspaceProject);outState.putString("pendingWorkspaceKind",pendingWorkspaceKind);outState.putString("pendingWorkspaceTitle",pendingWorkspaceTitle); outState.putString("homeProjectId",homeProjectId);outState.putString("estimateProjectId",estimateProjectId); outState.putString("pendingCameraName",pendingCameraName);outState.putInt("pendingCameraTarget",pendingCameraTarget);outState.putString("pendingHandoverDefect",pendingHandoverDefect);outState.putString("pendingHandoverPhase",pendingHandoverPhase);markupView?.let{view->
             val name=markupDraftName ?: PhotoDraft.newName().also{markupDraftName=it}
             if(runCatching{PhotoDraft.write(cacheDir,name,view.values())}.isFailure)Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
         }
         outState.putString("markupDraftName",markupDraftName);outState.putString("markupKind",markupKind);outState.putString("markupId",markupId);super.onSaveInstanceState(outState) }
     override fun onResume(){
         super.onResume()
+        guideForeground = true
+        offerSiteGuideIfReady()
         timerHandler.removeCallbacks(timerTick);if(timerText!=null)timerTick.run()
         premiumForeground=true
         premiumHandler.removeCallbacks(premiumTick)
         if(account.enabled && account.checkoutEnabled)premiumTick.run()
+        updateGuestTrial()
         runCatching{
             SiteCalendar.channel(this)
             val allowed=SiteCalendar.notificationsAllowed(this)
@@ -307,8 +330,9 @@ class MainActivity : Activity() {
         }
     }
     override fun onPause(){
+        guideForeground = false
         timerHandler.removeCallbacks(timerTick)
-        premiumForeground=false;premiumHandler.removeCallbacks(premiumTick)
+        premiumForeground=false;premiumHandler.removeCallbacks(premiumTick);premiumHandler.removeCallbacks(trialTick)
         super.onPause()
     }
     override fun onNewIntent(intent:Intent){
@@ -349,7 +373,9 @@ class MainActivity : Activity() {
             if(!isFinishing && !isDestroyed && screen==SiteNavigation.HOME)render()
         }
     }
-    override fun onDestroy() { timerHandler.removeCallbacks(timerTick);timerText=null;premiumForeground=false;premiumHandler.removeCallbacks(premiumTick);welcomeHandler.removeCallbacks(finishGreeting);if(adsDelegate.isInitialized())ads.close();if(accountDelegate.isInitialized())account.close();worker.shutdown(); super.onDestroy() }
+    override fun onDestroy() {
+        guideDialog?.dismiss(); guideDialog = null
+        timerHandler.removeCallbacks(timerTick);timerText=null;premiumForeground=false;premiumHandler.removeCallbacks(premiumTick);premiumHandler.removeCallbacks(trialTick);welcomeHandler.removeCallbacks(finishGreeting);if(adsDelegate.isInitialized())ads.close();if(accountDelegate.isInitialized())account.close();worker.shutdown(); super.onDestroy() }
     private fun refresh(write: (() -> Unit)? = null) {
         if (busy) return
         busy = true
@@ -434,6 +460,10 @@ class MainActivity : Activity() {
     }
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
+        if (guideVisible) {
+            if (guideChapterId != null) { guideChapterId = null; render() } else closeSiteGuide()
+            return
+        }
         if(busy)return
         if(welcomeVisible){
             if(firstWelcome){super.onBackPressed();return}
@@ -462,6 +492,11 @@ class MainActivity : Activity() {
         if(adsDelegate.isInitialized())ads.detach()
         root.removeAllViews()
         if(welcomeVisible) { renderWelcome(); return }
+        if (guideVisible) {
+            val manual = siteGuideManual()
+            if (manual != null) { renderSiteGuide(manual); return }
+            guideVisible = false
+        }
         val header=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER_VERTICAL}
         header.addView(label("Tarkastus Site",23f).apply{setTypeface(null,Typeface.BOLD)},LinearLayout.LayoutParams(0,-2,1f))
         if(screen!=SiteNavigation.HOME)header.addView(button(t(270)){navigate(SiteNavigation.HOME)})
@@ -490,10 +525,10 @@ class MainActivity : Activity() {
         scroll.addView(body)
         frame.addView(scroll,if(wide)LinearLayout.LayoutParams(0,-1,1f) else LinearLayout.LayoutParams(-1,-1))
         root.addView(frame, LinearLayout.LayoutParams(-1,0,1f))
-        if(account.enabled && screen!=3)ads.attach(root,account.adsAllowed())
+        if(account.enabled && screen!=3)ads.attach(root,siteAdsAllowed())
         if (screen != 3 && !ready) { body.addView(label(t(19))); if(!busy) body.addView(button(t(151)){refresh()}); return }
         when (screen) {
-            SiteNavigation.HOME -> homeScreen()
+            SiteNavigation.HOME -> { homeScreen(); offerSiteGuideIfReady() }
             0 -> { body.addView(label(t(0),22f)); body.addView(addEntryButton(t(4)) { clientDialog(null) }); if(clients.isEmpty()) body.addView(label(t(15))); clients.forEach { c -> card(c.name, c.contact,editable=true) { clientDialog(c) } } }
             1 -> { body.addView(label(t(1),22f)); body.addView(addEntryButton(t(5)) { projectDialog(null) }); if(projects.isEmpty()) body.addView(label(t(15))); projects.forEach { p -> card(p.name, listOf(p.street,p.city,p.country,clients.find { it.id==p.clientId }?.name.orEmpty()).filter{it.isNotBlank()}.joinToString(" · ")) {
                     homeProjectId=p.id;prefs.edit().putString("home_project",p.id).apply();screen=SiteNavigation.HOME;render()
@@ -514,9 +549,105 @@ class MainActivity : Activity() {
             16 -> stockScreen()
         }
     }
+    private fun offerSiteGuideIfReady() {
+        if (isFinishing || isDestroyed || guideVisible || welcomeVisible || !shouldOfferSiteGuide(
+            homeReady = ready && !busy && screen == SiteNavigation.HOME,
+            foreground = guideForeground,
+            showing = guideDialog != null,
+            alreadyHandled = guideHandledThisLaunch,
+            suppressed = SiteGuidePreference.isSuppressed(this)
+        )) return
+
+        val copy = SiteGuideLabels.reminder(language)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPaddingRelative(dp(20), dp(6), dp(20), dp(12))
+        }
+        // Keep the opt-out visible even when the explanation needs to scroll.
+        val explanation = ScrollView(this).apply { addView(label(copy.message)) }
+        box.addView(explanation, LinearLayout.LayoutParams(-1, 0, 1f))
+        val dontShow = CheckBox(this).apply {
+            text = copy.dontShowAgain
+            isChecked = guideDontShowChecked
+            minimumHeight = dp(48)
+            setOnCheckedChangeListener { _, checked -> guideDontShowChecked = checked }
+        }
+        box.addView(dontShow)
+        fun finishReminder(open: Boolean) {
+            guideHandledThisLaunch = true
+            if (guideDontShowChecked) SiteGuidePreference.suppress(this)
+            guideDontShowChecked = false
+            if (open) openSiteGuide()
+        }
+        guideDialog = AlertDialog.Builder(this)
+            .setTitle(copy.title)
+            .setView(box)
+            .setNegativeButton(copy.open) { _, _ -> finishReminder(true) }
+            .setPositiveButton(copy.proceed) { _, _ -> finishReminder(false) }
+            .setCancelable(false)
+            .create().also { dialog ->
+                dialog.setOnDismissListener { if (guideDialog === it) guideDialog = null }
+                dialog.show()
+            }
+    }
+
+    private fun siteGuideManual(): SiteGuide.Manual? {
+        guideManual?.takeIf { it.first == language }?.let { return it.second }
+        return SiteGuide.load(this, language)?.also { guideManual = language to it }
+    }
+
+    private fun openSiteGuide() {
+        if (siteGuideManual() == null) {
+            Toast.makeText(this, t(18), Toast.LENGTH_LONG).show()
+            return
+        }
+        guideVisible = true
+        guideChapterId = null
+        render()
+    }
+
+    private fun closeSiteGuide() {
+        guideVisible = false
+        guideChapterId = null
+        render()
+    }
+
+    private fun renderSiteGuide(manual: SiteGuide.Manual) {
+        val back = if (screen == 3) t(3) else t(270)
+        root.addView(button("‹ $back", ::closeSiteGuide))
+        val scroll = ScrollView(this).apply { isFillViewport = true }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPaddingRelative(dp(4), dp(8), dp(4), dp(20))
+        }
+        fun heading(title: String) = label(title, 24f).apply {
+            setTypeface(null, Typeface.BOLD)
+            if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
+        }
+        val chapter = manual.chapters.find { it.id == guideChapterId }
+        if (chapter == null) {
+            content.addView(heading(manual.title))
+            content.addView(label(manual.intro))
+            content.addView(heading(manual.contents))
+            manual.chapters.forEachIndexed { index, item ->
+                content.addView(button("${index + 1}. ${item.heading}") {
+                    guideChapterId = item.id
+                    render()
+                })
+            }
+        } else {
+            content.addView(button("‹ ${manual.contents}") { guideChapterId = null; render() })
+            content.addView(heading(chapter.heading))
+            chapter.paragraphs.forEach { content.addView(label(it)) }
+        }
+        scroll.addView(content)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+    }
+
     private fun homeScreen() {
         body.addView(label(t(270),24f).apply{setTypeface(null,Typeface.BOLD)})
         calendarPanel()
+        if (trialEnded() && guestTrial?.dismissed == false) addTrialEndedActions()
         val project=projects.find{it.id==homeProjectId}
         body.addView(button(t(272)+": "+(project?.name ?: t(31))){
             AlertDialog.Builder(this).setTitle(t(272)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()){_,i->
@@ -1325,7 +1456,7 @@ class MainActivity : Activity() {
             if(resultCode==RESULT_OK && uri!=null && project!=null && kind!=null && title!=null) confirmWorkspacePdf(project,kind,title,uri)
         }
         if(requestCode==110 && resultCode==RESULT_OK) data?.data?.let{restoreSiteBackup(it)}
-        if(requestCode==111 && resultCode==RESULT_OK) data?.data?.let{connectPrivateBackup(it,data.flags)}
+        if(requestCode==WorkspaceAccess.PRIVATE_BACKUP_REQUEST && resultCode==RESULT_OK) data?.data?.let{connectPrivateBackup(it,data.flags)}
         if(requestCode==102) {
             val name=pendingPdf; pendingPdf=null
             val uri=data?.data
@@ -2901,6 +3032,7 @@ class MainActivity : Activity() {
         if(personalSettingsOpen){personalSettingsEditor();return}
         if(accountPageOpen){accountPage();return}
         body.addView(label(t(3),22f))
+        body.addView(button(SiteGuideLabels.reminder(language).open, ::openSiteGuide))
         personalSettings()
         pdfPhotoQualitySettings()
         val accountStatus=if(account.enabled)account.status() else null
@@ -3157,6 +3289,48 @@ class MainActivity : Activity() {
         }
         d.show()
     }
+    private fun trialAvailable() = GuestTrial.offered(account.enabled, account.checkoutEnabled, BuildConfig.SITE_DEVELOPER_TEST)
+    private fun trialEnded() = trialAvailable() && guestTrial?.remaining == 0L && !account.premium() && !account.registrationReady
+    private fun siteAdsAllowed() = GuestTrial.adsAllowed(account.adsAllowed(), guestTrial)
+    private fun updateGuestTrial(refreshUi: Boolean = true) {
+        premiumHandler.removeCallbacks(trialTick)
+        if (!trialAvailable()) return
+        val wasActive = (guestTrial?.remaining ?: 0L) > 0L
+        guestTrial = guestTrialStore.current()
+        val remaining = guestTrial?.remaining ?: 0L
+        if (premiumForeground && remaining > 0L) premiumHandler.postDelayed(trialTick, remaining.coerceAtMost(60000L))
+        if (!refreshUi || wasActive == (remaining > 0L) || !::root.isInitialized || welcomeVisible || isDestroyed || isFinishing) return
+        if (!busy && (screen == SiteNavigation.HOME || (screen == 3 && accountPageOpen))) render()
+        else if (screen != 3) ads.attach(root, siteAdsAllowed())
+    }
+    private fun addTrialOffer() {
+        val copy = GuestTrialLabels.get(language)
+        val current = guestTrial
+        when {
+            current == null -> {
+                body.addView(label(copy.scope,14f))
+                body.addView(button(copy.start){
+                    if (guestTrialStore.start()) { updateGuestTrial(refreshUi = false); render() }
+                    else Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
+                })
+            }
+            current.remaining > 0L -> body.addView(label(copy.active,14f))
+            !current.dismissed -> addTrialEndedActions(onAccountPage = true)
+        }
+    }
+    private fun addTrialEndedActions(onAccountPage: Boolean = false) {
+        val copy = GuestTrialLabels.get(language)
+        body.addView(label(copy.ended,14f))
+        if (account.checkoutEnabled && !onAccountPage) body.addView(button(t(354)){
+            navigate(3); accountPageOpen=true; render(); refreshPremium()
+        })
+        body.addView(button(copy.continueFree){
+            if (guestTrialStore.dismiss()) {
+                guestTrial = guestTrialStore.current()
+                if (onAccountPage) navigate(SiteNavigation.HOME) else render()
+            } else Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
+        })
+    }
     private fun sharedWorkspaceAllowed():Boolean = account.enabled && account.premium()
     private fun workspaceFolder():String? {
         val uid=account.status().uid ?: return null
@@ -3175,7 +3349,7 @@ class MainActivity : Activity() {
         account.refresh{
             if(!isDestroyed && !isFinishing && !busy && ::root.isInitialized && !welcomeVisible){
                 if(screen==3 && !personalSettingsOpen)render()
-                else if(screen!=3)ads.attach(root,account.adsAllowed())
+                else if(screen!=3)ads.attach(root,siteAdsAllowed())
             }
         }
     }
@@ -3194,6 +3368,7 @@ class MainActivity : Activity() {
         body.addView(button("‹ "+t(3)){accountPageOpen=false;render()})
         body.addView(label(t(353),24f).apply{setTypeface(null,Typeface.BOLD)})
         val status=account.status()
+        if (trialAvailable() && !account.premium() && !account.registrationReady) addTrialOffer()
         if(!status.available){body.addView(label(t(18)));return}
         body.addView(label(if(account.premium())"Premium" else t(366),18f))
         body.addView(label(premiumTerms(language).first,14f))
@@ -3313,7 +3488,7 @@ class MainActivity : Activity() {
         body.addView(button(if(folder==null)drive.chooseFolder else drive.changeFolder){
             try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply{
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
-            },111)}catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+            },WorkspaceAccess.PRIVATE_BACKUP_REQUEST)}catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
         })
         if(folder!=null){
             body.addView(button(t(372)){uploadPrivateBackup(folder)})

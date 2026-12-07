@@ -1,0 +1,109 @@
+{
+  "chapters": [
+    {
+      "id": "start",
+      "body": [
+        "Pri prvom spustení aplikácie Site vyberte jazyk a ťuknite na „Pokračovať“. Lokálne funkcie môžete používať ako hosť bez vytvorenia účtu.",
+        "V časti „Zákazníci“ pridajte objednávateľa a kontaktné údaje. V časti „Projekty“ vytvorte projekt, vyberte objednávateľa a zadajte adresu stavby.",
+        "Na domovskej obrazovke vyberte aktívny projekt. Pred uložením každého nového záznamu skontrolujte zobrazený projekt, najmä pri práci na viacerých stavbách."
+      ],
+      "heading": "Založenie prvej stavby"
+    },
+    {
+      "id": "profile",
+      "body": [
+        "Nastavenia otvoríte ozubeným kolieskom vpravo hore. V časti „Osobné údaje“ upravte a uložte meno, telefón a e-mail. Jazyk aplikácie zmeníte nastavením jazyka rozhrania.",
+        "V nastaveniach PDF môžete pridať pracovnú pozíciu, podpis, logo, hlavičku a pätu. Zvoľte, ktoré položky zahrnúť, vyberte umiestnenie loga a skontrolujte náhľad. Nakreslený podpis je obrázok, nie digitálny podpis.",
+        "Jazyk zvoľte v dialógu exportu. Zmenia sa popisy v dokumente, ale nie vami zadané poznámky ani uložený súbor PDF."
+      ],
+      "heading": "Osobné údaje a jazyk"
+    },
+    {
+      "id": "calendar",
+      "body": [
+        "Kalendár na domovskej obrazovke zobrazuje jeden mesiac. Nad ním sú len dnešné udalosti. Šípkami zmeňte mesiac a ťuknutím na dátum zobrazte alebo pridajte udalosť. V kalendári sa môžu zobraziť aj podporované termíny projektu; pripomienku nastavíte otvorením príslušnej položky.",
+        "Zadajte názov, dátum a čas udalosti, zapnite pripomienku a určte predstih v minútach. Zadajte 0, ak ju chcete na začiatku udalosti. Uložte udalosť a na výzvu povoľte oznámenia Androidu. Ak sú zablokované, otvorte nastavenia oznámení kalendára alebo Nastavenia Androidu → Aplikácie → Tarkastus Site → Oznámenia.",
+        "Ak vaša verzia ponúka presné pripomienky, povoľte ich v nastaveniach Androidu „Budíky a pripomienky“. Bez toho môže oznámenie prísť neskôr. Pred použitím na stavbe otestujte pri zamknutej obrazovke udalosť naplánovanú o niekoľko minút."
+      ],
+      "heading": "Kalendár a pripomienky"
+    },
+    {
+      "id": "diary",
+      "body": [
+        "Otvorte „Denník“, vyberte projekt a vytvorte záznam pre správny deň. Podľa potreby zapíšte prítomné osoby, vykonané práce, dodávky, prerušenia a zistenia týkajúce sa bezpečnosti.",
+        "Pridajte fotografie z fotoaparátu alebo galérie. Pred zdieľaním skontrolujte snímky aj ich označenia. Označenia sa ukladajú oddelene od pôvodnej fotografie.",
+        "Otvorte súvisiace záznamy pre projekt a dátum. Pri exporte denníka vyberte, ktoré súvisiace údaje zahrnúť a či zobraziť mená, ak je taká možnosť dostupná."
+      ],
+      "heading": "Vedenie stavebného denníka"
+    },
+    {
+      "id": "time",
+      "body": [
+        "Najprv pridajte pracovníka a projekt. V evidencii pracovného času zadajte zmenu ručne alebo spustite časovač pre vybraného pracovníka a projekt. Cez prestávku ho pozastavte, potom obnovte a na konci zastavte. Skontrolujte navrhnutú zmenu a uložte ju: samotné zastavenie časovača zmenu neuloží.",
+        "Skontrolujte dátum, začiatok, koniec a prestávku. Pri nočnej zmene vyberte možnosť konca nasledujúci deň. Na prípravu obdobia na export použite filtre pracovníka, projektu a dátumu. Modul ponúka formáty PDF a XLSX."
+      ],
+      "heading": "Evidencia pracovného času"
+    },
+    {
+      "id": "plan",
+      "body": [
+        "Pri vytváraní úloh zadajte projekt, dátumy a stav. Podľa potreby priraďte zodpovednú osobu. Ganttov diagram zobrazuje termíny a vzájomné závislosti. Termín v kalendári nenahrádza kontrolu harmonogramu.",
+        "Na opakované kontroly vytvorte šablónu kontrolného zoznamu (jedna položka na riadok) a podľa nej vytvorte zoznam pre príslušný projekt. Položky označujte po splnení."
+      ],
+      "heading": "Plánovanie úloh a kontrola prác"
+    },
+    {
+      "id": "cost",
+      "body": [
+        "V časti „Rozpočty a ponuky“ zadajte náklady, množstvo, jednotky, prirážku a DPH. Ponuku pre objednávateľa si prezrite oddelene od interného rozpočtu. Pred odoslaním overte menu a daňové predpoklady.",
+        "Práce navyše alebo zmenené práce evidujte samostatne a sledujte stav rozhodnutia. Aplikácia zaznamená rozhodnutie, ktoré zadáte; nepodpisuje ho za objednávateľa.",
+        "V časti „Financie stavby“ evidujte príjmy a výdavky. Fotografia dokladu môže pomôcť pri vypĺňaní, ale pred uložením overte a opravte každý rozpoznaný údaj. Hodnotu nákupov a skutočné finančné záznamy evidujte oddelene."
+      ],
+      "heading": "Rozpočty, zmeny a náklady"
+    },
+    {
+      "id": "stock",
+      "body": [
+        "Pridajte dodávateľa a založte nákup pre správny projekt. Potom zaznamenajte dodávky vrátane prijatého a odmietnutého množstva. Prijaté množstvo zvyšuje zásoby projektu. V pohyboch zásob zadajte počiatočný stav, ďalšie príjmy alebo spotrebu. Pred uložením overte materiál a mernú jednotku."
+      ],
+      "heading": "Nákupy a zásoby"
+    },
+    {
+      "id": "safety",
+      "body": [
+        "V časti bezpečnosti stavby zaznamenávajte pozorovania TR alebo MVR a zistenia vyžadujúce nápravu vrátane miesta, termínu a fotografií. Skóre vychádza zo zaznamenaných pozorovaní a nie je dôkazom súladu s právnymi predpismi. Pri bezprostrednom nebezpečenstve konajte ihneď, nečakajte na pripomienku aplikácie.",
+        "V časti „Prevzatie a odovzdanie“ zaznamenajte nedostatky a ich stav pred dokončením prevzatia. Dátumy záruky prevezmite zo zmluvy a v záručných dokumentoch sledujte prehliadky alebo reklamácie."
+      ],
+      "heading": "Bezpečnosť, prevzatie a záruka"
+    },
+    {
+      "id": "pdf",
+      "body": [
+        "Otvorte uložený záznam alebo vyberte projekt a obdobie v príslušnom module. Zvoľte akciu PDF a pred vytvorením vyberte jazyk dokumentu.",
+        "Prezrite si náhľad. Skontrolujte projekt, dátumy, prílohy, mená, logo a podpis. Podľa účelu zvoľte „Uložiť“ alebo „Zdieľať“, aby ste hotový súbor uchovali alebo poslali.",
+        "V dokumentácii k odovzdaniu skontrolujte zoznam dokumentov a vyberte iba súbory určené príjemcovi. Balík pre zákazníka a interný archív majú odlišný účel.",
+        "PDF alebo odovzdávací ZIP je hotový export, nie záloha upraviteľných záznamov Site. Pred zdieľaním skontrolujte mená, fotografie a ďalšie dôverné materiály."
+      ],
+      "heading": "Náhľad, uloženie a zdieľanie dokumentov"
+    },
+    {
+      "id": "backup",
+      "heading": "Súkromná záloha a obnova"
+    },
+    {
+      "id": "drive",
+      "heading": "Zdieľanie cez Disk Google"
+    },
+    {
+      "id": "account",
+      "body": [
+        "Lokálne záznamy a export nevyžadujú prihlásenie. Účet a Premium sú oddelené od nastavení lokálneho projektu. Podľa možností verzie tu skontrolujete prístup alebo spravujete účet. Ak nákup nie je dostupný, z tejto verzie platené predplatné neaktivujete.",
+        "Ak pripomienka nepríde, skontrolujte oprávnenie na oznámenia a načasovanie pripomienky. Ak chýba priečinok, overte prístup účtu, zobrazenie vo výbere a právo zápisu. Žiadne zodpovedajúce dokumenty môžu znamenať, že sa pre tento projekt ešte nič nezverejnilo. Pri riešení ťažkostí s Diskom si ponechajte lokálne kópie."
+      ],
+      "heading": "Účet, prístup a pomocník"
+    }
+  ],
+  "title": "Používateľská príručka",
+  "intro": "Od založenia prvej stavby až po odovzdanie: správa stavby, tvorba dokumentov a ochrana záznamov v Tarkastus Site.",
+  "contents": "Obsah"
+}

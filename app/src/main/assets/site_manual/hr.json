@@ -1,0 +1,109 @@
+{
+  "chapters": [
+    {
+      "id": "start",
+      "body": [
+        "Pri prvom pokretanju aplikacije odaberite jezik i dodirnite „Nastavi”. Lokalne funkcije možete koristiti kao gost bez izrade računa.",
+        "Otvorite „Klijenti” i dodajte klijenta i njegove podatke za kontakt. Otvorite „Projekti”, izradite projekt, odaberite klijenta i unesite adresu gradilišta.",
+        "Na početnom zaslonu odaberite aktivni projekt. Prije spremanja svakog novog zapisa provjerite prikazani projekt, osobito kad prelazite s jednog gradilišta na drugo."
+      ],
+      "heading": "Postavite prvo gradilište"
+    },
+    {
+      "id": "profile",
+      "body": [
+        "Postavke se otvaraju preko ikone zupčanika gore desno. Otvorite „Osobni podaci”, uredite i spremite ime, broj telefona i adresu e-pošte. Jezik aplikacije promijenite u postavci jezika sučelja.",
+        "U postavkama PDF-a možete dodati naziv radnog mjesta, potpis, logotip, zaglavlje i podnožje. Označite što želite uvrstiti, odaberite položaj logotipa i provjerite pretpregled. Nacrtani potpis je slika, a ne digitalni potpis.",
+        "Jezik odaberite u dijaloškom okviru za izvoz. Time se mijenjaju oznake u dokumentu, ali se ne prevode vaše bilješke niti se mijenja već spremljeni PDF."
+      ],
+      "heading": "Osobni podaci i jezik"
+    },
+    {
+      "id": "calendar",
+      "body": [
+        "Kalendar na početnom zaslonu prikazuje jedan mjesec. Iznad njega prikazuju se samo današnji događaji. Strelicama promijenite mjesec, a zatim dodirnite datum za pregled ili dodavanje događaja. U kalendaru se mogu prikazati i podržani rokovi projekta; otvorite željenu stavku kako biste podesili podsjetnik.",
+        "Upišite naziv, datum i vrijeme događaja, uključite „Podsjetnik” i odredite koliko minuta unaprijed želite obavijest. Unesite 0 za podsjetnik na početku događaja. Spremite i, kad Android to zatraži, dopustite obavijesti. Ako ste ih blokirali, otvorite postavke obavijesti kalendara ili Postavke Androida → Aplikacije → Tarkastus Site → Obavijesti.",
+        "Ako vaša verzija nudi točne podsjetnike, dopustite ih u postavci Androida „Alarmi i podsjetnici” radi preciznijeg vremena. Bez te mogućnosti Android može poslati obavijest kasnije. Prije nego što se oslonite na podsjetnike na gradilištu, isprobajte događaj zakazan za nekoliko minuta dok je zaslon zaključan."
+      ],
+      "heading": "Upotreba kalendara i podsjetnika"
+    },
+    {
+      "id": "diary",
+      "body": [
+        "Otvorite „Dnevnik”, odaberite projekt i izradite zapis za odgovarajući dan. Po potrebi zabilježite tko je bio na gradilištu, izvršene radove, isporuke, prekide i zapažanja o sigurnosti.",
+        "Dodajte fotografije iz fotoaparata ili galerije. Prije dijeljenja pregledajte svaku sliku i njezine oznake. Oznake se pohranjuju odvojeno od izvorne slike.",
+        "Otvorite povezane zapise za projekt i datum. Pri izvozu dnevnika možete odabrati povezane podatke koje želite uključiti te, ako je ponuđeno, hoće li se prikazati imena."
+      ],
+      "heading": "Vodite građevinski dnevnik"
+    },
+    {
+      "id": "time",
+      "body": [
+        "Najprije dodajte radnika i projekt. U odjeljku „Evidencija vremena” ručno unesite smjenu ili pokrenite mjerač vremena za odabranog radnika i projekt. Zaustavite mjerenje tijekom stanke, nastavite ga pa ga završite. Pregledajte predloženu smjenu i spremite je: završetkom mjerenja smjena se ne sprema automatski.",
+        "Provjerite datum, početak, kraj i stanku. Za noćnu smjenu odaberite mogućnost koja označava da završava sljedećeg dana. Filtrima za radnika, projekt i datum pripremite razdoblje za izvoz. Modul nudi PDF i XLSX."
+      ],
+      "heading": "Evidentirajte radno vrijeme"
+    },
+    {
+      "id": "plan",
+      "body": [
+        "Izradite zadatke s projektom, datumima i statusom. Gdje je potrebno, dodijelite odgovornu osobu. Ganttov prikaz pokazuje odnos datuma i ovisnosti među zadacima. Rok u kalendaru ne zamjenjuje provjeru plana radova.",
+        "Za ponavljajuće provjere izradite predložak kontrolnog popisa (jedna stavka po retku). Zatim iz predloška izradite popis za odgovarajući projekt. Označite stavke kako ih dovršavate."
+      ],
+      "heading": "Planirajte zadatke i provjeravajte radove"
+    },
+    {
+      "id": "cost",
+      "body": [
+        "U „Troškovnici i ponude” unesite troškove, količine, jedinice, maržu i PDV. Pregledajte ponudu za klijenta odvojeno od internog troškovnika. Prije slanja provjerite valutu i porezne pretpostavke.",
+        "Dodatne ili izmijenjene radove evidentirajte odvojeno i pratite status odluke. Aplikacija bilježi unesenu odluku, ali je ne potpisuje u ime klijenta.",
+        "U modulu „Financije gradilišta” vodite zabilježene prihode i rashode. Fotografija računa može pomoći pri popunjavanju polja, ali prije spremanja provjerite svaki prepoznati podatak i ispravite ga. Razlikujte vrijednosti nabave od stvarnih financijskih stavki."
+      ],
+      "heading": "Upravljajte troškovnicima, izmjenama i troškovima"
+    },
+    {
+      "id": "stock",
+      "body": [
+        "Dodajte dobavljača, otvorite nabavu za odgovarajući projekt pa evidentirajte isporuke s prihvaćenim i odbijenim količinama. Prihvaćene količine ulaze u zalihe projekta. Kroz promet zaliha unesite početno stanje, ostale primitke ili utrošak. Prije evidentiranja provjerite materijal i mjernu jedinicu."
+      ],
+      "heading": "Vodite nabavu i zalihe"
+    },
+    {
+      "id": "safety",
+      "body": [
+        "U modulu „Sigurnost gradilišta” zabilježite opažanja TR ili MVR te nalaze koji zahtijevaju ispravak, uz lokaciju, rok i prateće fotografije. Rezultat se temelji na zabilježenim opažanjima, a ne služi kao dokaz usklađenosti s propisima. U slučaju neposredne opasnosti reagirajte na gradilištu bez čekanja na podsjetnik iz aplikacije.",
+        "U modulu „Primopredaja” evidentirajte nedostatke i njihov status prije završetka preuzimanja. U „Jamstvena dokumentacija” unesite datume jamstva iz ugovora te pratite preglede ili jamstvene zahtjeve."
+      ],
+      "heading": "Sigurnost, preuzimanje i jamstvo"
+    },
+    {
+      "id": "pdf",
+      "body": [
+        "Otvorite spremljeni zapis ili u odgovarajućem modulu odaberite projekt i razdoblje. Odaberite radnju za PDF pa prije izrade odaberite jezik dokumenta.",
+        "Otvorite pretpregled. Provjerite projekt, datume, privitke, imena, logotip i potpis. Odaberite „Spremi” ili „Podijeli” ovisno o tome želite li zadržati ili poslati dovršenu datoteku.",
+        "U modulu „Dokumentacija primopredaje” pregledajte kazalo dokumenata i odaberite samo datoteke namijenjene primatelju. Paket za klijenta i interni arhiv nemaju istu namjenu.",
+        "PDF ili ZIP za primopredaju dovršeni je izvoz, a ne sigurnosna kopija zapisa koji se mogu uređivati u aplikaciji Site. Prije dijeljenja pregledajte imena, fotografije i drugi povjerljivi sadržaj."
+      ],
+      "heading": "Pregledajte, spremite i podijelite dokumente"
+    },
+    {
+      "id": "backup",
+      "heading": "Izradite privatnu sigurnosnu kopiju i vratite podatke"
+    },
+    {
+      "id": "drive",
+      "heading": "Dijelite putem Google Drivea"
+    },
+    {
+      "id": "account",
+      "body": [
+        "Za lokalne zapise i izvoz nije potrebna prijava. „Račun i Premium” odvojen je od lokalnih postavki projekta. Otvorite ga za pregled pristupa ili upravljanje računom ako to vaša verzija podržava; ako kupnja nije dostupna, u toj verziji ne možete aktivirati plaćenu pretplatu.",
+        "Ako podsjetnik ne stiže, provjerite dozvolu aplikacije za obavijesti i vrijeme podsjetnika. Ako nema mape, provjerite pristup računa, prikazuje li je birač te može li aplikacija pisati u nju. Ako nema odgovarajućih podijeljenih dokumenata, možda za taj projekt još ništa nije objavljeno. Sačuvajte lokalne kopije dok rješavate probleme s Driveom."
+      ],
+      "heading": "Račun, pristup i pomoć"
+    }
+  ],
+  "title": "Korisnički priručnik",
+  "intro": "Od prvog građevinskog projekta do primopredaje: kako u aplikaciji Tarkastus Site voditi gradilište, izraditi dokumente i zaštititi evidenciju.",
+  "contents": "Sadržaj"
+}

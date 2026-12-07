@@ -1,0 +1,109 @@
+{
+  "chapters": [
+    {
+      "id": "start",
+      "body": [
+        "When Site opens for the first time, choose the app language and tap Continue. You can use local features as a guest without creating an account.",
+        "Open Clients and add the customer and contact information. Open Projects, create a project, choose the customer and fill in the site address.",
+        "Select the active project from Home. Check the project shown on each new record before saving, particularly when switching between sites."
+      ],
+      "heading": "Set up your first site"
+    },
+    {
+      "id": "profile",
+      "body": [
+        "Settings is under the gear at the top right. Open Personal details, edit and save your name, phone and email. Use the interface-language setting to change the app language.",
+        "In the PDF settings you can add a job title, signature, logo, header and footer. Use the relevant inclusion controls, choose the logo position and check the preview. A drawn signature is an image, not a digital signature.",
+        "Choose the language in the export dialog. This changes document labels but does not translate the notes you entered or modify a PDF you already saved."
+      ],
+      "heading": "Personal details and language"
+    },
+    {
+      "id": "calendar",
+      "body": [
+        "The calendar on Home shows one month. Only today’s events appear above it. Use the arrows to change month, then tap a date to view or add an event. Supported project deadlines can also appear on the calendar; open the relevant item to configure its reminder.",
+        "For an event, enter a title, date and time, enable Reminder, and set how many minutes early you want it. Enter 0 to be reminded at the event start. Save and allow Android notifications when prompted. If you have blocked them, open the calendar’s notification settings or Android Settings → Apps → Tarkastus Site → Notifications.",
+        "If your build offers exact reminders, allow them in Android’s Alarms & reminders settings for more precise timing. Without that option, Android may deliver later. Test an event a few minutes ahead with the screen locked before relying on reminders on site."
+      ],
+      "heading": "Use the calendar and reminders"
+    },
+    {
+      "id": "diary",
+      "body": [
+        "Open Diary, choose the project and create an entry for the correct day. Record who was on site, work completed, deliveries, interruptions and safety observations as needed.",
+        "Add photos from the camera or gallery. Review each image and its annotations before sharing. Photo marks are stored separately from the source image.",
+        "Open related records for the project and date. When exporting the diary, you can choose which related data to include, and whether to show names where offered."
+      ],
+      "heading": "Keep a construction diary"
+    },
+    {
+      "id": "time",
+      "body": [
+        "Add a worker and a project first. In Time tracking, enter a shift manually or start the timer for the selected worker and project. Pause during breaks, resume, then stop. Review the proposed shift and save it: stopping the timer alone does not save a work shift.",
+        "Check the date, start, end and break. For a night shift select the option indicating that it ends the next day. Use the worker, project and date filters to prepare the period for export. The module offers PDF and XLSX."
+      ],
+      "heading": "Track work time"
+    },
+    {
+      "id": "plan",
+      "body": [
+        "Create tasks with a project, dates and status. Assign a responsible person where applicable. Use the Gantt view to see how dates and dependencies fit together. A calendar deadline is not a substitute for checking the work plan.",
+        "For recurring checks, create a checklist template (one item per line), then use it to create a checklist for the appropriate project. Mark items as you complete them."
+      ],
+      "heading": "Plan tasks and check work"
+    },
+    {
+      "id": "cost",
+      "body": [
+        "Use Estimates and offers to enter costs, quantities, units, markup and VAT. Preview the customer offer separately from the internal estimate. Verify the currency and tax assumptions before sending.",
+        "Record extra or changed work separately and track its decision status. The app records the decision you enter; it does not sign it for the client.",
+        "Use Site finances for recorded income and expenses. A receipt photo can help fill fields, but read back every recognized value and correct it before saving. Keep purchase values and actual financial entries distinct."
+      ],
+      "heading": "Manage estimates, changes and costs"
+    },
+    {
+      "id": "stock",
+      "body": [
+        "Add a supplier, create the purchase for the right project, then record deliveries with accepted and rejected quantities. Accepted quantities feed project stock. Use stock movements to enter opening stock, other receipts or consumption. Check material and unit before recording a movement."
+      ],
+      "heading": "Keep purchases and stock in order"
+    },
+    {
+      "id": "safety",
+      "body": [
+        "In Site safety, record TR or MVR observations and any corrective findings with the location, deadline and supporting photos. The score is based on the recorded observations, not proof of legal compliance. Deal with immediate danger on site without waiting for an app reminder.",
+        "Use Acceptance and handover to record defects and their status before completing acceptance. Record warranty dates from the contract and track inspections or claims in Warranty documents."
+      ],
+      "heading": "Safety, acceptance and warranty"
+    },
+    {
+      "id": "pdf",
+      "body": [
+        "Open a saved record or select the project and date range in the appropriate module. Choose its PDF action, then select the document language before generating.",
+        "Inspect the preview. Check the project, dates, attachments, names, logo and signature. Use Save or Share deliberately to keep or send the finished file.",
+        "For Handover documentation, review the document index and select only the files intended for the recipient. The customer package and internal archive have different purposes.",
+        "A PDF or handover ZIP is a finished export, not a backup of editable Site records. Review names, photos and other confidential material before sharing."
+      ],
+      "heading": "Preview, save and share documents"
+    },
+    {
+      "id": "backup",
+      "heading": "Make a private backup and restore"
+    },
+    {
+      "id": "drive",
+      "heading": "Share through Google Drive"
+    },
+    {
+      "id": "account",
+      "body": [
+        "Local records and exports do not require a sign-in. Account and Premium is separate from local project settings. Use it to view access or manage an account when supported by your build; if checkout is unavailable, you cannot enable a paid subscription from that build.",
+        "If a reminder is missing, verify both the app’s notification permission and the reminder timing. If a folder is missing, check account access, whether the picker shows it and whether the app can write to it. No matching shared documents means there may be nothing published for that project yet. Preserve local copies while resolving Drive issues."
+      ],
+      "heading": "Account, access and help"
+    }
+  ],
+  "title": "User guide",
+  "intro": "From the first construction project to handover: how to run your site, make documents and protect your records in Tarkastus Site.",
+  "contents": "Contents"
+}
