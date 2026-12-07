@@ -26,15 +26,16 @@ internal object TimePdf {
             active=true
             y=profile.start(page?.canvas,number,total)
         }
-        fun text(value:String) {
+        fun text(value:String,heading:Boolean=false) {
             budget.text(value)
-            val layout=StaticLayout.Builder.obtain(value,0,value.length,paint,523).setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(false).build()
+            val style=if(heading)TextPaint(paint).apply{textSize=18f;typeface=Typeface.DEFAULT_BOLD;color=Color.rgb(35,101,93)} else paint
+            val layout=StaticLayout.Builder.obtain(value,0,value.length,style,523).setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(false).build()
             var line=0
             while(line<layout.lineCount) {
                 if(!active) start()
                 val top=layout.getLineTop(line)
                 var end=line
-                while(end<layout.lineCount && y+layout.getLineBottom(end)-top<=profile.bodyBottom) end++
+                while(end<layout.lineCount && y+layout.getLineBottom(end)-top<=profile.bottom(number)) end++
                 if(end==line) { start(); continue }
                 val height=(layout.getLineBottom(end-1)-top).toFloat()
                 page?.canvas?.let{canvas->canvas.save(); canvas.clipRect(36f,y,559f,y+height); canvas.translate(36f,y-top); layout.draw(canvas); canvas.restore()}
@@ -43,10 +44,10 @@ internal object TimePdf {
             }
         }
         try {
-            text(report.title); text(report.period)
+            text(report.title,true); text(report.period)
             text(report.totalLabel+": "+WorkTime.formatDuration(report.totalMinutes))
             for(row in report.rows) {
-                if(y>profile.bodyBottom-85) start()
+                if(y>profile.bottom(number)-85) start()
                 val values=listOf(row.date,row.worker,row.employer,row.project,row.start,row.end,row.pause.toString(),WorkTime.formatDuration(row.minutes.toLong()),row.notes)
                 text(report.headings.zip(values).filter { it.second.isNotBlank() }.joinToString("\n") { (k,v)->"$k: $v" })
                 y+=8

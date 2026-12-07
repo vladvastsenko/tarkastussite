@@ -246,6 +246,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private lateinit var body: LinearLayout
     private var screen = SiteNavigation.HOME
     private var personalSettingsOpen=false
+    private var pdfLayoutOpen=false
     private var calendarDay=LocalDate.now()
     private var calendarStart=java.time.YearMonth.from(calendarDay)
     private var calendarNotificationsAllowed:Boolean?=null
@@ -446,6 +447,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         screen = state?.getInt("screen") ?: SiteNavigation.HOME
         if(screen !in SiteNavigation.screens) screen=SiteNavigation.HOME
         personalSettingsOpen=screen==3 && state?.getBoolean("personalSettingsOpen")==true
+        pdfLayoutOpen=screen==3 && state?.getBoolean("pdfLayoutOpen")==true
         accountPageOpen=screen==3 && state?.getBoolean("accountPageOpen")==true
         calendarDay=runCatching{LocalDate.parse(state?.getString("calendarDay") ?: LocalDate.now().toString())}.getOrDefault(LocalDate.now())
         calendarStart=runCatching{java.time.YearMonth.parse(state?.getString("calendarStart") ?: java.time.YearMonth.from(calendarDay).toString())}.getOrDefault(java.time.YearMonth.from(calendarDay))
@@ -525,7 +527,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         outState.putString("guideChapterId", guideChapterId)
         outState.putBoolean("guideHandledThisLaunch", guideHandledThisLaunch)
         outState.putBoolean("guideDontShowChecked", guideDontShowChecked)
-        outState.putString("checklistProjectId",checklistProjectId);outState.putString("stockProjectId",stockProjectId);outState.putInt("screen", screen); outState.putBoolean("personalSettingsOpen",personalSettingsOpen);outState.putBoolean("accountPageOpen",accountPageOpen); outState.putString("calendarDay",calendarDay.toString());outState.putString("calendarStart",calendarStart.toString()); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("firstWelcome",firstWelcome); outState.putLong("welcomeDeadline",welcomeDeadline); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); outState.putString("selectedHandoverId",selectedHandoverId); outState.putString("handoverProjectId",handoverProjectId); outState.putString("selectedWarrantyId",selectedWarrantyId); outState.putString("warrantyProjectId",warrantyProjectId); outState.putString("pendingWarrantyEvent",pendingWarrantyEvent); outState.putString("pendingWarrantyPhase",pendingWarrantyPhase); outState.putString("bundleProjectId",bundleProjectId);outState.putBoolean("bundleInternal",bundleInternal);outState.putStringArrayList("bundleSelection",ArrayList(bundleSelection)); outState.putString("pendingWorkspaceProject",pendingWorkspaceProject);outState.putString("pendingWorkspaceKind",pendingWorkspaceKind);outState.putString("pendingWorkspaceTitle",pendingWorkspaceTitle); outState.putString("homeProjectId",homeProjectId);outState.putString("estimateProjectId",estimateProjectId); outState.putString("pendingCameraName",pendingCameraName);outState.putInt("pendingCameraTarget",pendingCameraTarget);outState.putString("pendingHandoverDefect",pendingHandoverDefect);outState.putString("pendingHandoverPhase",pendingHandoverPhase);markupView?.let{view->
+        outState.putString("checklistProjectId",checklistProjectId);outState.putString("stockProjectId",stockProjectId);outState.putInt("screen", screen); outState.putBoolean("personalSettingsOpen",personalSettingsOpen);outState.putBoolean("pdfLayoutOpen",pdfLayoutOpen);outState.putBoolean("accountPageOpen",accountPageOpen); outState.putString("calendarDay",calendarDay.toString());outState.putString("calendarStart",calendarStart.toString()); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("firstWelcome",firstWelcome); outState.putLong("welcomeDeadline",welcomeDeadline); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); outState.putString("selectedHandoverId",selectedHandoverId); outState.putString("handoverProjectId",handoverProjectId); outState.putString("selectedWarrantyId",selectedWarrantyId); outState.putString("warrantyProjectId",warrantyProjectId); outState.putString("pendingWarrantyEvent",pendingWarrantyEvent); outState.putString("pendingWarrantyPhase",pendingWarrantyPhase); outState.putString("bundleProjectId",bundleProjectId);outState.putBoolean("bundleInternal",bundleInternal);outState.putStringArrayList("bundleSelection",ArrayList(bundleSelection)); outState.putString("pendingWorkspaceProject",pendingWorkspaceProject);outState.putString("pendingWorkspaceKind",pendingWorkspaceKind);outState.putString("pendingWorkspaceTitle",pendingWorkspaceTitle); outState.putString("homeProjectId",homeProjectId);outState.putString("estimateProjectId",estimateProjectId); outState.putString("pendingCameraName",pendingCameraName);outState.putInt("pendingCameraTarget",pendingCameraTarget);outState.putString("pendingHandoverDefect",pendingHandoverDefect);outState.putString("pendingHandoverPhase",pendingHandoverPhase);markupView?.let{view->
             val name=markupDraftName ?: PhotoDraft.newName().also{markupDraftName=it}
             if(runCatching{PhotoDraft.write(cacheDir,name,view.values())}.isFailure)Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
         }
@@ -680,7 +682,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     private fun navigate(id:Int,projectScope:Boolean=false) {
         if(busy || id !in SiteNavigation.screens)return
-        personalSettingsOpen=false;accountPageOpen=false
+        personalSettingsOpen=false;pdfLayoutOpen=false;accountPageOpen=false
         val project=if(projectScope)projects.find{it.id==homeProjectId}?.id else null
         when(id){
             2->diaryProjectId=project
@@ -712,7 +714,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             if(firstWelcome)return false
             welcomeHandler.removeCallbacks(finishGreeting);welcomeVisible=false;render();return true
         }
-        if(screen==3 && (personalSettingsOpen || accountPageOpen)){closeSettingsSubpage();return true}
+        if(screen==3 && (personalSettingsOpen || pdfLayoutOpen || accountPageOpen)){closeSettingsSubpage();return true}
         if(screen!=SiteNavigation.HOME){navigate(SiteNavigation.HOME);return true}
         return false
     }
@@ -1301,7 +1303,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     private fun openCalendarLink(v:CalendarLinks.Deadline){
         if(busy || projects.none{it.id==v.projectId})return
-        personalSettingsOpen=false;accountPageOpen=false
+        personalSettingsOpen=false;pdfLayoutOpen=false;accountPageOpen=false
         when(v.kind.module){
             5->{taskProjectId=v.projectId;taskStatus=null}
             9->{safetyProjectId=v.projectId;selectedSafetyId=v.parentId}
@@ -3510,12 +3512,13 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     private fun settings() {
         if(personalSettingsOpen){personalSettingsEditor();return}
+        if(pdfLayoutOpen){pdfLayoutEditor();return}
         if(accountPageOpen){accountPage();return}
         body.addView(label(t(3),22f))
         body.addView(button(SiteGuideLabels.reminder(language).open, ::openSiteGuide))
         personalSettings()
+        body.addView(button(PdfLayoutLabels.get(language,0)){pdfLayoutOpen=true;render()})
         biometricSettings()
-        pdfPhotoQualitySettings()
         val accountStatus=if(account.enabled)account.status() else null
         if(accountStatus!=null){
             body.addView(label(t(353),20f))
@@ -3535,11 +3538,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         driveWorkspaceSettings()
         if(accountStatus?.available==true && accountStatus.signedIn)accountActions()
     }
-    private fun pdfPhotoQualitySettings() {
+    private fun pdfPhotoQualitySettings(panel:LinearLayout) {
         val labels=PdfQualityLabels.get(language)
         val selected=PdfPhotoQuality.read(prefs.getString(PdfPhotoQuality.PREFERENCE,null))
-        body.addView(label(labels.title,20f))
-        body.addView(button(if(selected==PdfPhotoQuality.HIGH) labels.high else labels.ordinary) {
+        panel.addView(label(labels.title,20f))
+        panel.addView(button(if(selected==PdfPhotoQuality.HIGH) labels.high else labels.ordinary) {
             workDialog().setTitle(labels.title)
                 .setSingleChoiceItems(arrayOf(labels.ordinary,labels.high),selected.ordinal){dialog,index->
                     prefs.edit().putString(PdfPhotoQuality.PREFERENCE,PdfPhotoQuality.entries[index].name).apply()
@@ -3590,12 +3593,12 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             setPadding(dp(12),dp(10),dp(12),dp(10))
         }
         panel.addView(label(t(320),20f).apply{setTypeface(null,Typeface.BOLD)})
-        languageSettings(panel)
         panel.addView(editEntryButton(t(323)){personalSettingsOpen=true;render()})
         body.addView(panel,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
     }
     private fun closeSettingsSubpage(){
         personalSettingsOpen=false
+        pdfLayoutOpen=false
         accountPageOpen=false
         render()
     }
@@ -3621,25 +3624,22 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         heading.addView(label(t(320),20f).apply{setTypeface(null,Typeface.BOLD)},LinearLayout.LayoutParams(0,-2,1f))
         panel.addView(heading)
         panel.addView(editEntryButton(t(321)+": "+first.ifBlank{"—"}){editPersonalSettings()})
-        profileVisibility(panel,"first_name",321)
         panel.addView(editEntryButton(t(322)+": "+last.ifBlank{"—"}){editPersonalSettings()})
-        profileVisibility(panel,"last_name",322)
         panel.addView(editEntryButton(ContactLabels.phone(language)+": "+prefs.getString("profile_phone","").orEmpty().ifBlank{"—"}){editPersonalSettings()})
-        profileVisibility(panel,"phone",ContactLabels.phone(language))
         panel.addView(editEntryButton(ContactLabels.email(language)+": "+prefs.getString("profile_email","").orEmpty().ifBlank{"—"}){editPersonalSettings()})
-        profileVisibility(panel,"email",ContactLabels.email(language))
+        panel.addView(editEntryButton(t(21)+" · "+Labels.names.getValue(language)){chooseLanguage("ui_language",21)})
         panel.addView(fieldLabel(t(106)))
         panel.addView(editEntryButton(currencyLabel(defaultCurrency())){chooseDefaultCurrency()})
         pdfProfileSettings(panel)
         body.addView(panel,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
     }
     private fun pdfProfileSettings(panel:LinearLayout){
-        panel.addView(label(t(332),18f).apply{setTypeface(null,Typeface.BOLD);setPadding(dp(4),dp(16),dp(4),dp(4))})
         fun saved(key:String)=prefs.getString(PdfProfile.PREFIX+key,"").orEmpty()
-        fun show(key:String,labelKey:Int)=profileVisibility(panel,key,labelKey)
         for((key,k) in listOf("position" to 333,"header" to 336,"footer" to 337)){
             panel.addView(label(t(k)+": "+saved(key).ifBlank{"—"}))
-            show(key,k)
+        }
+        for((key,index) in listOf("company" to 1,"registration" to 2,"legal_address" to 3)){
+            panel.addView(label(PdfLayoutLabels.get(language,index)+": "+saved(key).ifBlank{"—"}))
         }
         panel.addView(editEntryButton(t(323)){editPdfText()})
         for((key,k,request) in listOf(Triple("logo",335,1901),Triple("signature",334,1902))){
@@ -3649,24 +3649,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             }
             panel.addView(button(t(285)){pickGallery(request)})
             panel.addView(button(t(339)){pickImageFiles(request)})
-            if(key=="logo"){
-                panel.addView(fieldLabel(t(342)))
-                val side=prefs.getString(PdfProfile.PREFIX+"logo_side","right")
-                panel.addView(editEntryButton(t(if(side=="left")343 else 344)){
-                    workDialog().setTitle(t(342))
-                        .setSingleChoiceItems(arrayOf(t(343),t(344)),if(side=="left")0 else 1){d,index->
-                            if(prefs.edit().putString(PdfProfile.PREFIX+"logo_side",if(index==0)"left" else "right").commit()){
-                                d.dismiss();render()
-                            }else Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
-                        }.setNegativeButton(t(14),null).show()
-                })
-            }
             if(key=="signature")panel.addView(button(t(340)){drawProfileSignature()})
             if(saved(key).isNotBlank())panel.addView(button(t(34)){
                 if(prefs.edit().remove(PdfProfile.PREFIX+key).putBoolean(PdfProfile.PREFIX+"show_"+key,false).commit())render()
                 else Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
             })
-            show(key,k)
         }
         panel.addView(label(t(341),14f))
     }
@@ -3685,19 +3672,65 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     private fun editPdfText(){
         val f=form()
-        val keys=listOf(Triple("position",333,100),Triple("header",336,240),Triple("footer",337,240))
-        val fields=keys.map{(key,k,limit)->field(f,k,prefs.getString(PdfProfile.PREFIX+key,"").orEmpty(),key!="position").apply{
-            filters=arrayOf(android.text.InputFilter.LengthFilter(limit))
-        }}
+        val keys=listOf(Triple("position",t(333),100),Triple("company",PdfLayoutLabels.get(language,1),160),
+            Triple("registration",PdfLayoutLabels.get(language,2),80),Triple("legal_address",PdfLayoutLabels.get(language,3),300),
+            Triple("header",t(336),240),Triple("footer",t(337),240))
+        val fields=keys.map{(key,caption,limit)->field(f,caption,prefs.getString(PdfProfile.PREFIX+key,"").orEmpty(),
+            key in listOf("header","footer","legal_address")).apply{filters=arrayOf(android.text.InputFilter.LengthFilter(limit))}}
         dialog(332,f){
             val values=fields.map{it.text.toString().trim()}
-            if(values.any{v->v.any{it.isISOControl() && it!='\n'}}){invalid();false}
+            if(keys.zip(values).any{(k,v)->v.any{it.isISOControl() && !(it=='\n' && k.first in listOf("header","footer","legal_address"))}})invalid()
             else {
                 val editor=prefs.edit()
                 keys.zip(values).forEach{(key,value)->editor.putString(PdfProfile.PREFIX+key.first,value)}
                 if(editor.commit()){render();true}else{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();false}
             }
         }
+    }
+    private fun pdfLayoutEditor(){
+        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=background(Color.WHITE);setPadding(dp(12),dp(10),dp(12),dp(10))}
+        val heading=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER_VERTICAL}
+        heading.addView(button("‹",::closeSettingsSubpage).apply{contentDescription=t(3);textSize=26f;minWidth=0;minimumWidth=0},LinearLayout.LayoutParams(dp(48),dp(48)))
+        heading.addView(label(PdfLayoutLabels.get(language,0),20f).apply{setTypeface(null,Typeface.BOLD)},LinearLayout.LayoutParams(0,-2,1f))
+        panel.addView(heading)
+        fun text(i:Int)=PdfLayoutLabels.get(language,i)
+        val fields=mapOf("first_name" to t(321),"last_name" to t(322),"phone" to ContactLabels.phone(language),
+            "email" to ContactLabels.email(language),"position" to t(333),"company" to text(1),"registration" to text(2),
+            "legal_address" to text(3),"ui_language" to t(21),"logo" to t(335),"header" to t(336),"footer" to t(337),"signature" to t(334))
+        val left=prefs.getString(PdfProfile.PREFIX+"logo_side","right")=="left"
+        fun choice(target:LinearLayout,caption:String,pref:String,values:List<String>,captions:List<String>,initial:String){
+            target.addView(button(caption){
+                workDialog().setTitle(caption).setSingleChoiceItems(captions.toTypedArray(),values.indexOf(initial).coerceAtLeast(0)){dlg,index->
+                    if(prefs.edit().putString(pref,values[index]).commit()){dlg.dismiss();render()}
+                    else Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
+                }.setNegativeButton(t(14),null).show()
+            })
+        }
+        for(key in PdfLayoutOptions.fields){
+            val row=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=background(Color.rgb(245,248,246));setPadding(dp(8),dp(4),dp(8),dp(6))}
+            profileVisibility(row,key,fields.getValue(key))
+            val place=PdfLayoutOptions.read(key,left){k,d->prefs.getString(k,d) ?: d}
+            val prefix=PdfProfile.PREFIX+"place_"+key+"_"
+            val positions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+            fun axis(values:List<String>,captions:List<String>,pref:String,initial:String){
+                val cell=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+                choice(cell,captions[values.indexOf(initial)],prefix+pref,values,captions,initial)
+                positions.addView(cell,LinearLayout.LayoutParams(0,-2,1f))
+            }
+            axis(listOf("left","right"),listOf(text(4),text(5)),"side",if(place.right)"right" else "left")
+            axis(listOf("top","bottom"),listOf(text(6),text(7)),"vertical",if(place.bottom)"bottom" else "top")
+            row.addView(positions)
+            val pages=listOf("first","last","all","ends");val captions=listOf(text(8),text(9),text(10),text(12))
+            choice(row,captions[pages.indexOf(place.pages)],prefix+"pages",pages,captions,place.pages)
+            panel.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(6)})
+        }
+        panel.addView(label(text(11),18f))
+        val counts=PdfLayoutOptions.counts.map{it.toString()}
+        val count=PdfLayoutOptions.count(prefs.getString(PdfLayoutOptions.COUNT,null)).toString()
+        choice(panel,count,PdfLayoutOptions.COUNT,counts,counts,count)
+        pdfPhotoQualitySettings(panel)
+        panel.addView(editEntryButton(pdfLanguageTitle()+" · "+Labels.names.getValue(defaultDocumentLanguage())){chooseLanguage("document_language",22)})
+        body.addView(panel)
     }
     private fun saveProfileImage(key:String,uri:Uri){
         busy=true

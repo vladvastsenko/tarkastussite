@@ -29,16 +29,17 @@ internal object DiaryPdf {
             active=true
             y=profile.start(page?.canvas,pageNumber,total)
         }
-        fun text(value:String) {
+        fun text(value:String,heading:Boolean=false) {
             budget.text(value)
             if(value.isBlank()) return
-            val layout=StaticLayout.Builder.obtain(value,0,value.length,paint,523).setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(false).build()
+            val style=if(heading)TextPaint(paint).apply{textSize=18f;typeface=Typeface.DEFAULT_BOLD;color=Color.rgb(35,101,93)} else paint
+            val layout=StaticLayout.Builder.obtain(value,0,value.length,style,523).setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(false).build()
             var line=0
             while(line<layout.lineCount) {
                 if(!active) start()
                 val top=layout.getLineTop(line)
                 var end=line
-                while(end<layout.lineCount && y+layout.getLineBottom(end)-top<=profile.bodyBottom) end++
+                while(end<layout.lineCount && y+layout.getLineBottom(end)-top<=profile.bottom(pageNumber)) end++
                 if(end==line) { start(); continue }
                 val height=(layout.getLineBottom(end-1)-top).toFloat()
                 page?.canvas?.let{canvas->canvas.save(); canvas.clipRect(36f,y,559f,y+height); canvas.translate(36f,y-top); layout.draw(canvas); canvas.restore()}
@@ -51,7 +52,7 @@ internal object DiaryPdf {
             val linkedDates=mutableSetOf<String>()
             for(record in records.sortedWith(compareBy<DiaryEntry> { it.date }.thenBy { it.createdAt })) {
                 start()
-                text(t(2)+" — "+record.date)
+                text(t(2)+" — "+record.date,true)
                 text(t(1)+": "+project.name)
                 text(listOf(project.street,project.city,project.country).filter{it.isNotBlank()}.joinToString(", "))
                 client?.let { text(t(0)+": "+it.name) }
@@ -69,21 +70,20 @@ internal object DiaryPdf {
                         }
                     }
                 }
-                for((i,photo) in photos[record.id].orEmpty().withIndex()) {
-                    budget.photo()
-                    val bitmap=PhotoMarkupRenderer.renderBitmap(dao,"diary",photo.id)
-                    try {
-                        val scale=minOf(523f/bitmap.width,310f/bitmap.height,1f)
-                        val h=bitmap.height*scale
-                        if(y+h+35>profile.bodyBottom) start()
-                        text(t(32)+" "+(i+1))
-                        page?.canvas?.let{canvas->
-                            val w=bitmap.width*scale
-                            pageBitmaps.add(profile.photoQuality.draw(canvas, bitmap, RectF(36f,y,36f+w,y+h),
-                                PhotoMarkupRenderer.hasMarks(dao,"diary",photo.id)))
-                        }
-                        y+=h+12
-                    } finally { if(bitmap !in pageBitmaps) bitmap.recycle() }
+                val attached=photos[record.id].orEmpty().mapIndexed{i,photo->
+                    EstimatePdf.PhotoPage(t(32)+" "+(i+1),PhotoMarkupRenderer.hasMarks(dao,"diary",photo.id)){
+                        PhotoMarkupRenderer.renderBitmap(dao,"diary",photo.id)
+                    }
+                }
+                var offset=0
+                while(offset<attached.size){
+                    start()
+                    val cells=PdfPhotoGrid.plan(attached,offset,profile.photoCount,y,profile.bottom(pageNumber))
+                    for(cell in cells){
+                        budget.photo()
+                        page?.canvas?.let{PdfPhotoGrid.draw(it,cell,attached[cell.index],profile.photoQuality,pageBitmaps)}
+                    }
+                    offset+=cells.size
                 }
             }
             page?.let { profile.sign(it.canvas) }
