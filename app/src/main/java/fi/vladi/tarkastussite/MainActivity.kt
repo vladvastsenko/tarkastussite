@@ -176,6 +176,29 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun safeOfflineIntent(intent:Intent){
         runCatching{startActivity(intent)}.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
     }
+    private fun canStartOfflineTrial():Boolean =
+        trialAvailable() && guestTrial==null && !account.status().signedIn
+
+    private fun offlinePremiumInfo(copy:SiteOfflineLabels.Copy):AlertDialog {
+        val actions=form()
+        actions.addView(label(copy.benefit+"\n\n"+premiumTerms(language).first,16f))
+        actions.addView(button(copy.network){
+            safeOfflineIntent(Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS))
+        })
+        if(account.checkoutEnabled)actions.addView(button(copy.subscription){
+            val uri=Uri.parse("https://play.google.com/store/account/subscriptions")
+            safeOfflineIntent(Intent(Intent.ACTION_VIEW,uri))
+        })
+        val dialog=AlertDialog.Builder(this).setTitle(copy.learn)
+            .setView(ScrollView(this).apply{addView(actions)})
+            .setNegativeButton(t(14),null)
+        if(canStartOfflineTrial()){
+            val trial=GuestTrialLabels.get(language)
+            actions.addView(label(trial.scope,14f))
+            dialog.setPositiveButton(trial.start){_,_->startSiteTrial()}
+        }
+        return dialog.create()
+    }
     private fun showOrHideOfflineGate(){
         if(!premiumForeground || isFinishing || isDestroyed || locked() || firstWelcome)return
         if(!workRestricted()){
@@ -186,19 +209,13 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val actions=form()
         actions.addView(label(copy.note,16f))
         actions.addView(button(copy.retry){internet.check();showOrHideOfflineGate()})
-        if(trialAvailable() && guestTrial==null && !account.status().signedIn){
+        if(canStartOfflineTrial()){
             val trial=GuestTrialLabels.get(language)
             actions.addView(label(trial.scope,14f))
             actions.addView(button(trial.start){startSiteTrial()})
         }
 
-        actions.addView(button(copy.learn){
-            AlertDialog.Builder(this).setTitle(copy.learn).setMessage(copy.benefit+"\n\n"+premiumTerms(language).first)
-                .setNegativeButton(t(14),null).setPositiveButton(copy.subscription){_,_->
-                    val uri=Uri.parse("https://play.google.com/store/account/subscriptions")
-                    safeOfflineIntent(Intent(Intent.ACTION_VIEW,uri))
-                }.show()
-        })
+        actions.addView(button(copy.learn){offlinePremiumInfo(copy).show()})
         actions.addView(button(copy.documents){
             AlertDialog.Builder(this).setTitle(copy.documents).setItems(arrayOf(copy.documents,t(258))){_,index->
                 if(index==0)pickDrivePdf() else chooseLocalDocumentProject(readOnly=true)
@@ -687,7 +704,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             if(firstWelcome){super.onBackPressed();return}
             welcomeHandler.removeCallbacks(finishGreeting);welcomeVisible=false;render();return
         }
-        if(screen==3 && (personalSettingsOpen || accountPageOpen)){personalSettingsOpen=false;accountPageOpen=false;render();return}
+        if(screen==3 && (personalSettingsOpen || accountPageOpen)){closeSettingsSubpage();return}
         if(screen!=SiteNavigation.HOME){navigate(SiteNavigation.HOME);return}
         super.onBackPressed()
     }
@@ -3395,15 +3412,32 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         panel.addView(editEntryButton(t(323)){personalSettingsOpen=true;render()})
         body.addView(panel,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
     }
+    private fun closeSettingsSubpage(){
+        personalSettingsOpen=false
+        accountPageOpen=false
+        render()
+    }
+
     private fun personalSettingsEditor(){
-        body.addView(button(t(3)){personalSettingsOpen=false;render()})
         val first=prefs.getString("profile_first_name","").orEmpty()
         val last=prefs.getString("profile_last_name","").orEmpty()
         val panel=LinearLayout(this).apply{
             orientation=LinearLayout.VERTICAL;background=background(Color.WHITE)
             setPadding(dp(12),dp(10),dp(12),dp(10))
         }
-        panel.addView(label(t(320),20f).apply{setTypeface(null,Typeface.BOLD)})
+        val heading=LinearLayout(this).apply{
+            orientation=LinearLayout.HORIZONTAL
+            gravity=android.view.Gravity.CENTER_VERTICAL
+        }
+        heading.addView(button("‹",::closeSettingsSubpage).apply{
+            contentDescription=t(3)
+            textSize=26f
+            minWidth=0
+            minimumWidth=0
+            setPadding(0,0,0,0)
+        },LinearLayout.LayoutParams(dp(48),dp(48)))
+        heading.addView(label(t(320),20f).apply{setTypeface(null,Typeface.BOLD)},LinearLayout.LayoutParams(0,-2,1f))
+        panel.addView(heading)
         panel.addView(editEntryButton(t(321)+": "+first.ifBlank{"—"}){editPersonalSettings()})
         profileVisibility(panel,"first_name",321)
         panel.addView(editEntryButton(t(322)+": "+last.ifBlank{"—"}){editPersonalSettings()})
