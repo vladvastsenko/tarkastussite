@@ -22,4 +22,27 @@ class DriveFolderSharingAndroidTest {
         assertNull(target.extras)
         assertEquals(0, target.flags)
     }
+
+    @Test fun pdfDestinationsUseLocalPickerOrOnlyAnExactTransientTreeWriteGrant(){
+        val expected=android.provider.DocumentsContract.buildTreeDocumentUri("test.site.common","root")
+        val sibling=android.provider.DocumentsContract.buildTreeDocumentUri("test.site.common","other")
+        val other=android.provider.DocumentsContract.buildTreeDocumentUri("test.site.other","root")
+        val picker=SitePdfDestination.folderIntent(expected)
+        assertEquals(Intent.ACTION_OPEN_DOCUMENT_TREE,picker.action)
+        assertNotEquals(0,picker.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        assertEquals(0,picker.flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        val grant=Intent().setData(expected).addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        assertTrue(SitePdfDestination.isExactWriteGrant(expected,grant))
+        assertFalse(SitePdfDestination.isExactWriteGrant(expected,Intent(grant).setData(sibling)))
+        assertFalse(SitePdfDestination.isExactWriteGrant(expected,Intent(grant).setData(other)))
+        assertFalse(SitePdfDestination.isExactWriteGrant(expected,Intent().setData(expected).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)))
+        assertFalse(SitePdfDestination.isExactWriteGrant(expected,null))
+        val local=SitePdfDestination.deviceIntent("Test.pdf")
+        assertEquals(Intent.ACTION_CREATE_DOCUMENT,local.action)
+        assertEquals("application/pdf",local.type)
+        assertTrue(local.getBooleanExtra(Intent.EXTRA_LOCAL_ONLY,false))
+        assertTrue(SitePdfDestination.isLocalDestination(android.net.Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADocuments")))
+        assertFalse(SitePdfDestination.isLocalDestination(android.net.Uri.parse("content://com.google.android.apps.docs.storage/document/root")))
+        assertTrue(SitePdfDestination.translationsComplete())
+    }
 }

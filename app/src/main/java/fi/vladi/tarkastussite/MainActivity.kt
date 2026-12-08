@@ -308,6 +308,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private var photos = emptyList<DiaryPhotoInfo>()
     private var pendingDiaryId: String? = null
     private var pendingPdf: String? = null
+    private var pendingSharedPdfSave: SitePdfDestination.Pending? = null
     private var workers = emptyList<Worker>()
     private var shifts = emptyList<WorkShift>()
     private var timeProjectId: String? = null
@@ -495,6 +496,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         pendingCameraTarget=state?.getInt("pendingCameraTarget") ?: 0
         pendingDiaryId = state?.getString("pendingDiaryId")
         pendingPdf = state?.getString("pendingPdf")
+        pendingSharedPdfSave = SitePdfDestination.Pending.restore(state)
         timeProjectId = state?.getString("timeProjectId")
         timeWorkerId = state?.getString("timeWorkerId")
         timeFrom = state?.getString("timeFrom")?.let(LocalDate::parse)
@@ -544,6 +546,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("sharedFolderPickerUid",sharedFolderPickerUid)
+        pendingSharedPdfSave?.store(outState)
         outState.putBoolean("guideVisible", guideVisible)
         outState.putString("guideChapterId", guideChapterId)
         outState.putBoolean("guideHandledThisLaunch", guideHandledThisLaunch)
@@ -2007,16 +2010,18 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         if(requestCode==WorkspaceAccess.SHARED_FOLDER_REQUEST) finishSharedFolderPicker(resultCode,data)
         if(requestCode==110 && resultCode==RESULT_OK) data?.data?.let{restoreSiteBackup(it)}
         if(requestCode==WorkspaceAccess.PRIVATE_BACKUP_REQUEST && resultCode==RESULT_OK) data?.data?.let{connectPrivateBackup(it,data.flags)}
+        if(requestCode==SitePdfDestination.REQUEST) finishSharedPdfSave(resultCode,data)
         if(requestCode==102) {
             val name=pendingPdf; pendingPdf=null
             val uri=data?.data
-            if(name!=null && name.matches(Regex("(diary|time|estimate|offer|change|finance|safety|purchase|handover|warranty|shared|checklist)-[a-f0-9-]+[.](pdf|xlsx)|(bundle|tep|backup)-[a-f0-9-]+[.]zip|backup-[a-f0-9-]+[.]tsbackup|drive-preview-[0-9]+[.]pdf"))) {
+            if(name!=null && name.matches(Regex("(diary|time|tasks|estimate|offer|change|finance|safety|purchase|handover|warranty|shared|checklist)-[a-f0-9-]+[.](pdf|xlsx)|(bundle|tep|backup)-[a-f0-9-]+[.]zip|backup-[a-f0-9-]+[.]tsbackup|drive-preview-[0-9]+[.]pdf"))) {
                 val file=File(cacheDir,name)
                 if(resultCode==RESULT_OK && uri!=null) {
                     busy=true
                     worker.execute {
                         val result=runCatching {
                             require(file.isFile)
+                            if(file.extension=="pdf")require(SitePdfDestination.isLocalDestination(uri))
                             requireNotNull(contentResolver.openOutputStream(uri,"wt")).use { out -> file.inputStream().use { it.copyTo(out) } }
                             val actual=requireNotNull(contentResolver.openInputStream(uri)).use { DiaryPhotoCodec.digest(it) }
                             check(actual==file.inputStream().use { DiaryPhotoCodec.digest(it) })
@@ -2186,17 +2191,101 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener{shareCurrentPdf()}
         dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener{
             if(loading || transferring || count==0 || !allowed())return@setOnClickListener
-            pendingPdf=file.name
-            try{
-                startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply{
-                    type="application/pdf";addCategory(Intent.CATEGORY_OPENABLE)
-                    putExtra(Intent.EXTRA_TITLE,DrivePdfPreview.displayName(suggestedName))
-                },102)
-                keep=true;dialog.dismiss()
-            }catch(e:Exception){pendingPdf=null;Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+            val copy=SitePdfDestination.labels(language)
+            fun saveOnDevice(){
+                pendingPdf=file.name
+                try{
+                    startActivityForResult(SitePdfDestination.deviceIntent(suggestedName),102)
+                    keep=true;dialog.dismiss()
+                }catch(e:Exception){pendingPdf=null;Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+            }
+            fun saveInSharedFolder(){
+                if(busy || !allowed() || pendingSharedPdfSave!=null)return
+                if(!sharedWorkspaceAllowed()){Toast.makeText(this,t(365),Toast.LENGTH_LONG).show();return}
+                val tree=workspaceFolder()
+                val uid=account.status().uid
+                if(tree==null || uid==null){
+                    Toast.makeText(this,copy.notConnected,Toast.LENGTH_LONG).show();return
+                }
+                val save=SitePdfDestination.Pending(file.name,suggestedName,tree,uid,sharedName)
+                if(canWriteSharedPdfTree(Uri.parse(tree))){
+                    keep=true;dialog.dismiss();writeSharedPdf(save)
+                } else {
+                    pendingSharedPdfSave=save
+                    try{
+                        startActivityForResult(SitePdfDestination.folderIntent(Uri.parse(tree)),SitePdfDestination.REQUEST)
+                        Toast.makeText(this,copy.grant,Toast.LENGTH_LONG).show()
+                        keep=true;dialog.dismiss()
+                    }catch(e:Exception){
+                        pendingSharedPdfSave=null
+                        Toast.makeText(this,copy.failure,Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+            AlertDialog.Builder(this).setTitle(t(40)).setItems(arrayOf(copy.device,copy.shared)){_,which->
+                if(!closed && !busy && !transferring && allowed()){
+                    if(which==0)saveOnDevice() else saveInSharedFolder()
+                }
+            }.setNegativeButton(t(14),null).show()
         }
         controls();go(0)
     }
+    private fun canWriteSharedPdfTree(tree:Uri):Boolean =
+        checkUriPermission(tree,android.os.Process.myPid(),android.os.Process.myUid(),
+            Intent.FLAG_GRANT_WRITE_URI_PERMISSION)==android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    private fun sharedPdfSaveAccess(save:SitePdfDestination.Pending):Boolean =
+        sharedWorkspaceAllowed() && account.status().uid==save.uid && workspaceFolder()==save.tree
+
+    private fun finishSharedPdfSave(resultCode:Int,data:Intent?){
+        val save=pendingSharedPdfSave ?: return
+        pendingSharedPdfSave=null
+        if(resultCode!=RESULT_OK){reopenSharedPdfSave(save);return}
+        if(!sharedPdfSaveAccess(save) || !SitePdfDestination.isExactWriteGrant(Uri.parse(save.tree),data) ||
+            !canWriteSharedPdfTree(Uri.parse(save.tree))){
+            Toast.makeText(this,SitePdfDestination.labels(language).failure,Toast.LENGTH_LONG).show()
+            reopenSharedPdfSave(save)
+            return
+        }
+        writeSharedPdf(save)
+    }
+
+    private fun reopenSharedPdfSave(save:SitePdfDestination.Pending){
+        if(isDestroyed || isFinishing)return
+        val file=save.cacheFile(cacheDir) ?: return
+        if(save.sourceName==null)previewPdf(file)
+        else if(sharedPdfSaveAccess(save))previewPdf(file,sharedName=save.sourceName,allowed={sharedPdfSaveAccess(save)})
+        else file.delete()
+    }
+
+    private fun writeSharedPdf(save:SitePdfDestination.Pending){
+        val file=save.cacheFile(cacheDir) ?: return
+        val tree=Uri.parse(save.tree)
+        fun authorized()=sharedPdfSaveAccess(save) && canWriteSharedPdfTree(tree)
+        if(busy || !authorized()){
+            Toast.makeText(this,SitePdfDestination.labels(language).failure,Toast.LENGTH_LONG).show()
+            reopenSharedPdfSave(save);return
+        }
+        busy=true
+        worker.execute{
+            val result=runCatching {
+                check(!WorkspaceAccess.providerOverlap(contentResolver,save.tree,prefs.getString("private_backup_tree",null)))
+                SafWorkspace(contentResolver,tree).savePdfInSharedRoot(file,CommonDrivePdf.fileName(save.name),::authorized)
+            }
+            if(result.isSuccess)file.delete()
+            runOnUiThread{
+                busy=false
+                if(!isDestroyed && !isFinishing){
+                    if(result.isSuccess)Toast.makeText(this,t(41),Toast.LENGTH_SHORT).show()
+                    else {
+                        Toast.makeText(this,SitePdfDestination.labels(language).failure,Toast.LENGTH_LONG).show()
+                        reopenSharedPdfSave(save)
+                    }
+                }
+            }
+        }
+    }
+
     private fun stockScreen(){
         body.addView(label(t(381),22f))
         body.addView(button(projects.find{it.id==stockProjectId}?.name ?: t(31)){
