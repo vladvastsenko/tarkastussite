@@ -33,6 +33,22 @@ class DrivePdfPreviewTest {
         } finally {dir.deleteRecursively()}
     }
 
+    @Test fun anAppGeneratedPdfCanBeSharedAsAnOrdinaryReadOnlyAttachment() {
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val original=fixture()
+        val file=java.io.File(context.cacheDir,"diary-"+java.util.UUID.randomUUID()+".pdf").apply{writeBytes(original)}
+        try{
+            val share=CommonDrivePdf.shareIntent(context,file,"Test report.pdf")
+            assertEquals(Intent.ACTION_SEND,share.action)
+            assertEquals("application/pdf",share.type)
+            assertEquals(0,share.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            assertTrue((share.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION)!=0)
+            val attachment=checkNotNull(share.clipData).getItemAt(0).uri
+            assertArrayEquals(original,checkNotNull(context.contentResolver.openInputStream(attachment)).use{it.readBytes()})
+            assertArrayEquals(original,file.readBytes())
+        }finally{file.delete()}
+    }
+
     @Test fun truncatedOversizedAndWrongFilesLeaveNoPreviewCopy() {
         val cache=InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
         val dir=kotlin.io.path.createTempDirectory(cache.toPath(),"drive-bad-pdf-").toFile()

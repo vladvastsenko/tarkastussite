@@ -16,7 +16,23 @@ internal object WorkspaceAccess {
         resolver.persistedUriPermissions.any{it.uri==uri && it.isReadPermission && it.isWritePermission}
     }.getOrDefault(false)
 
-    fun sharedPickerIntent():Intent=Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+    private const val READ=Intent.FLAG_GRANT_READ_URI_PERMISSION
+    private const val WRITE=Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+
+    fun persistedForSharedRead(resolver:ContentResolver,uri:Uri):Boolean=runCatching {
+        resolver.persistedUriPermissions.any{it.uri==uri && it.isReadPermission}
+    }.getOrDefault(false)
+
+    fun releaseShared(resolver:ContentResolver,uri:Uri,requested:Int){
+        val permission=resolver.persistedUriPermissions.firstOrNull{it.uri==uri} ?: return
+        val actual=(if(permission.isReadPermission) READ else 0) or (if(permission.isWritePermission) WRITE else 0)
+        val flags=requested and actual
+        if(flags!=0)resolver.releasePersistableUriPermission(uri,flags)
+    }
+
+    fun sharedPickerIntent():Intent=Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply{
+        addFlags(READ or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
+    }
 
     /** Store only the tree selected by Android. Remote checks belong to upload/browse,
      * not to handling the picker grant. The caller captures the UID when launching. */
@@ -33,14 +49,13 @@ internal object WorkspaceAccess {
         val alreadyGranted=hasGrant(tree)
         try{
             if(!alreadyGranted){
-                val flags=result.flags and GRANT
-                require(flags==GRANT)
-                acquire(tree,flags)
+                require((result.flags and READ)==READ)
+                acquire(tree,READ)
                 check(hasGrant(tree))
             }
             save(candidate,pickerUid)
         }catch(e:Exception){
-            if(!alreadyGranted && previous!=candidate && hasGrant(tree))runCatching{release(tree,GRANT)}
+            if(!alreadyGranted && previous!=candidate && hasGrant(tree))runCatching{release(tree,READ)}
             throw e
         }
         if(previous!=null && previous!=candidate && !overlap(previous,privateTree))

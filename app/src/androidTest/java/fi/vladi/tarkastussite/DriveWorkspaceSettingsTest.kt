@@ -48,7 +48,11 @@ class DriveWorkspaceSettingsTest {
                 fun texts()=activity.window.decorView.allViews().filterIsInstance<TextView>().filter{it.isShown}.map{it.text.toString()}.toList()
                 val technical=listOf("Advanced","Workspace UUID","Revision history","Exchange log","Export TEP project","Import TEP","Local PDF documents")
                 assertTrue(texts().any{it.startsWith("Shared folder:")})
-                assertTrue("Single-file preview must be available even without a Workspace", "Open a PDF from Google Drive" in texts())
+                assertTrue(SiteBackupLabels.title("en") in texts())
+                assertTrue(Labels.text("en",264) in texts())
+                assertFalse("No direct publication or arbitrary file picker in the shared-folder settings",texts().any{
+                    it==CommonDrivePdf.publishLabel("en") || it==DrivePdfLabels.get("en").open
+                })
                 assertTrue("Folder settings must not contain a technical submenu",technical.none{text->texts().any{it.startsWith(text)}})
             }
         }finally{

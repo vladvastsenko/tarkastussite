@@ -48,16 +48,12 @@ internal object SiteGuide {
                     text(266),
                     "${text(370)}: ${text(371)}"
                 )
-                "drive" -> {
-                    val copy = DriveWorkspaceLabels.get(locale)
-                    listOf(
-                        "${text(3)} → Google Drive → ${copy.chooseFolder}",
-                        text(365),
-                        "${CommonDrivePdf.publishLabel(locale)}  ·  ${CommonDrivePdf.openLabel(locale)}",
-                        CommonDrivePdf.scopeLabel(locale),
-                        "${text(370)}: ${text(371)}"
-                    )
-                }
+                "drive" -> listOf(
+                    "${text(3)} → Google Drive → ${SiteSharedPdfLabels.choose(locale)}",
+                    CommonDrivePdf.openLabel(locale),
+                    SiteSharedPdfLabels.hint(locale),
+                    text(365)
+                )
                 else -> chapter.getJSONArray("body").let { array -> List(array.length()) { array.getString(it) } }
             }
             require(heading.isNotBlank() && paragraphs.isNotEmpty() && paragraphs.none(String::isBlank))

@@ -34,7 +34,7 @@ class SharedDriveReconnectTest {
         ):Boolean=WorkspaceAccess.acceptSharedPickerResult(
             resultCode,Intent().setData(folder).addFlags(flags),pickerUid,currentUid,saved,privateTree.toString(),
             {uri,grant->
-                assertEquals(WorkspaceAccess.GRANT,grant)
+                assertEquals(Intent.FLAG_GRANT_READ_URI_PERMISSION,grant)
                 acquireCount++
                 if(rejectGrant)throw SecurityException("Provider refused new grant")
                 persisted+=uri
@@ -48,7 +48,8 @@ class SharedDriveReconnectTest {
     @Test fun pickerResultNeedsOnlyAndroidGrantAndPersistsAgainAfterReinstall(){
         val launch=WorkspaceAccess.sharedPickerIntent()
         assertEquals(Intent.ACTION_OPEN_DOCUMENT_TREE,launch.action)
-        assertEquals(0,launch.flags)
+        assertTrue((launch.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION)!=0)
+        assertEquals(0,launch.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         val state=Selection()
         // The real picker handler needs no connectivity or provider network query.
         assertTrue(state.result())
@@ -66,7 +67,7 @@ class SharedDriveReconnectTest {
         assertTrue(state.result(oldTree))
         state.persisted+=privateTree
         assertThrows(IllegalArgumentException::class.java){
-            state.result(flags=Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            state.result(flags=Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         }
         assertThrows(IllegalArgumentException::class.java){state.result(privateTree)}
         assertThrows(IllegalStateException::class.java){state.result(currentUid="account-b")}
@@ -76,7 +77,7 @@ class SharedDriveReconnectTest {
         assertEquals(oldTree.toString(),state.saved)
         assertEquals(setOf(oldTree,privateTree),state.persisted)
         state.rejectGrant=false
-        assertTrue(state.result())
+        assertTrue(state.result(flags=Intent.FLAG_GRANT_READ_URI_PERMISSION))
         assertEquals(setOf(tree,privateTree),state.persisted)
     }
 
