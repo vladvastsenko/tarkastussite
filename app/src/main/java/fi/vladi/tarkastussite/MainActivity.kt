@@ -1937,7 +1937,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         if(requestCode==102) {
             val name=pendingPdf; pendingPdf=null
             val uri=data?.data
-            if(name!=null && name.matches(Regex("(diary|time|estimate|offer|change|finance|safety|purchase|handover|warranty|shared|checklist)-[a-f0-9-]+[.](pdf|xlsx)|(bundle|tep|backup)-[a-f0-9-]+[.]zip|backup-[a-f0-9-]+[.]tsbackup"))) {
+            if(name!=null && name.matches(Regex("(diary|time|estimate|offer|change|finance|safety|purchase|handover|warranty|shared|checklist)-[a-f0-9-]+[.](pdf|xlsx)|(bundle|tep|backup)-[a-f0-9-]+[.]zip|backup-[a-f0-9-]+[.]tsbackup|drive-preview-[0-9]+[.]pdf"))) {
                 val file=File(cacheDir,name)
                 if(resultCode==RESULT_OK && uri!=null) {
                     busy=true
@@ -2027,13 +2027,24 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             }
         }
     }
-    private fun previewPdf(file: File, allowSave: Boolean = true) {
+    private fun previewPdf(
+        file: File, allowSave:Boolean=true, sharedName:String?=null,
+        allowed:()->Boolean={true},
+    ) {
+        val tempDrive=file.name.startsWith("drive-preview-")
+        val suggestedName=sharedName ?: if(tempDrive)"Tarkastus.pdf" else
+            "Tarkastus_Site_"+file.name.substringBefore('-')+"_"+LocalDate.now()+"_"+file.name.substringAfter('-').take(8)+".pdf"
         var index=0
         var count=0
         var bitmap:Bitmap?=null
         var loading=false
         var closed=false
         var keep=false
+        var transferring=false
+        fun transfer(active:Boolean){
+            transferring=active
+            if(closed && !active && !keep && !loading)file.delete()
+        }
         val f=form()
         val status=label(t(19))
         val image=ZoomablePdfPageView(this).apply{contentDescription=t(36)}
@@ -2044,15 +2055,35 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         f.addView(nav)
         f.addView(label(android.text.format.Formatter.formatFileSize(this,file.length()),14f))
         f.addView(image,LinearLayout.LayoutParams(-1,dp((resources.configuration.screenHeightDp*.56f).toInt().coerceIn(160,640))))
+        val share=if(tempDrive && allowSave)button(CommonDrivePdf.shareLabel(language)){
+            if(!allowed())return@button
+            transfer(true);busy=true
+            worker.execute{
+                val result=runCatching { CommonDrivePdf.shareIntent(this,file,suggestedName) }
+                runOnUiThread{
+                    busy=false;transfer(false)
+                    if(!closed && !isDestroyed && !isFinishing && allowed()){
+                        val launched=result.mapCatching{ startActivity(Intent.createChooser(it,null)) }
+                        if(launched.isFailure)Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }else null
+        val publish=if(!tempDrive && allowSave && sharedWorkspaceAllowed() && workspaceFolder()!=null)
+            button(t(256)){publishCommonPdf(file,suggestedName,::transfer)} else null
+        share?.let{f.addView(it)}
+        publish?.let{f.addView(it)}
         val dialog=AlertDialog.Builder(this).setTitle(t(36)).setView(ScrollView(this).apply{addView(f)})
             .setNegativeButton(t(14),null).apply{if(allowSave)setPositiveButton(t(40),null)}.create()
         fun controls(){
             previous.isEnabled=!loading && index>0
             next.isEnabled=!loading && index+1<count
             dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled=!loading && count>0
+            share?.isEnabled=!loading && count>0
+            publish?.isEnabled=!loading && count>0
         }
         fun go(requested:Int){
-            if(closed || loading || requested<0 || (count>0 && requested>=count))return
+            if(closed || loading || transferring || requested<0 || (count>0 && requested>=count))return
             loading=true;status.text=t(19);controls()
             worker.execute{
                 val result=runCatching{PdfPreviewPage.read(file,requested)}
@@ -2074,18 +2105,18 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
         dialog.setOnDismissListener{
             closed=true;image.bind(null);bitmap?.recycle();bitmap=null
-            if(!keep && !loading)file.delete()
+            if(!keep && !loading && !transferring)file.delete()
         }
         dialog.show()
         previous.setOnClickListener{go(index-1)}
         next.setOnClickListener{go(index+1)}
         dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener{
-            if(loading || count==0)return@setOnClickListener
+            if(loading || transferring || count==0 || !allowed())return@setOnClickListener
             pendingPdf=file.name
             try{
                 startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply{
                     type="application/pdf";addCategory(Intent.CATEGORY_OPENABLE)
-                    putExtra(Intent.EXTRA_TITLE,"Tarkastus_Site_"+file.name.substringBefore('-')+"_"+LocalDate.now()+"_"+file.name.substringAfter('-').take(8)+".pdf")
+                    putExtra(Intent.EXTRA_TITLE,DrivePdfPreview.displayName(suggestedName))
                 },102)
                 keep=true;dialog.dismiss()
             }catch(e:Exception){pendingPdf=null;Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
@@ -2262,7 +2293,12 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
     }
     private fun reopenExport(file: File) {
-        if(file.extension=="pdf") { previewPdf(file); return }
+        if(file.extension=="pdf") {
+            if(file.name.startsWith("drive-preview-")) {
+                file.delete()
+            } else previewPdf(file)
+            return
+        }
         val zip=file.extension=="zip"
         val encrypted=file.extension=="tsbackup"
         val key=if(zip)233 else if(encrypted)13 else 60
@@ -4289,7 +4325,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             }.setNegativeButton(t(14),null).show()
     }
     private fun openDrivePdf(
-        allowed: () -> Boolean = {true}, source: () -> java.io.InputStream
+        allowed: () -> Boolean = {true}, name:String?=null, commonActions:Boolean=false,
+        source: () -> java.io.InputStream
     ) {
         if(busy)return
         busy=true
@@ -4303,7 +4340,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             runOnUiThread{
                 busy=false
                 if(isDestroyed || isFinishing || !allowed()){result.getOrNull()?.delete();return@runOnUiThread}
-                result.onSuccess{previewPdf(it,allowSave=false)}
+                result.onSuccess{previewPdf(it,allowSave=commonActions,sharedName=name,allowed=allowed)}
                     .onFailure{Toast.makeText(this,DrivePdfLabels.get(language).failure,Toast.LENGTH_LONG).show()}
             }
         }
@@ -4330,7 +4367,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                         else setItems(items.map{(if(it.folder)"▸ " else "")+DrivePdfPreview.displayName(it.name)}.toTypedArray()){_,i->
                             val item=items[i]
                             if(item.folder)browseDrivePdfFolder(connected,trail+item)
-                            else openDrivePdf(::allowed){transport.openPdf(trail,item)}
+                            else openDrivePdf(::allowed,item.name,commonActions=true){transport.openPdf(trail,item)}
                         }
                         if(trail.isNotEmpty())setNeutralButton("‹"){_,_->browseDrivePdfFolder(connected,trail.dropLast(1))}
                         setNegativeButton(t(14),null)
@@ -4343,6 +4380,32 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             }
         }
     }
+    private fun publishCommonPdf(file:File,suggestedName:String,transfer:(Boolean)->Unit) {
+        val connected=workspaceFolder() ?: return
+        fun allowed()=sharedWorkspaceAllowed() && workspaceFolder()==connected
+        if(!allowed() || busy)return
+        val f=form()
+        val title=field(f,7,suggestedName.removeSuffix(".pdf"))
+        workDialog().setTitle(t(256)).setView(f)
+            .setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
+                if(!allowed() || busy)return@setPositiveButton
+                val name=CommonDrivePdf.fileName(title.text.toString())
+                transfer(true);busy=true
+                worker.execute{
+                    val result=runCatching {
+                        check(allowed())
+                        check(!WorkspaceAccess.providerOverlap(contentResolver,connected,prefs.getString("private_backup_tree",null)))
+                        SafWorkspace(contentResolver,Uri.parse(connected)).publishCommonPdf(file,name,::allowed)
+                    }
+                    runOnUiThread{
+                        busy=false;transfer(false)
+                        if(!isDestroyed && !isFinishing && allowed())
+                            Toast.makeText(this,if(result.isSuccess)t(260) else t(18),Toast.LENGTH_LONG).show()
+                    }
+                }
+            }.show()
+    }
+
     private fun chooseWorkspaceDocumentProject() {
         if(!sharedWorkspaceAllowed()){Toast.makeText(this,t(365),Toast.LENGTH_LONG).show();return}
         if(projects.isEmpty()){Toast.makeText(this,t(16),Toast.LENGTH_LONG).show();return}

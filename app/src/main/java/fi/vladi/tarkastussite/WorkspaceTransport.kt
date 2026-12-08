@@ -70,16 +70,18 @@ internal class SafWorkspace(private val resolver:ContentResolver,private val tre
         var folder=root
         val seen=mutableSetOf(root)
         for(item in trail) {
-            require(item.folder && seen.add(item.id))
+            require(item.folder && !CommonDrivePdf.technicalFolder(item.name) && seen.add(item.id))
             folder=previewChildren(folder).single{it.id==item.id && it.mime==Document.MIME_TYPE_DIR}.id
         }
         return folder
     }
     private fun pdfItem(child:WorkspaceChild):PdfItem? {
         val dir=child.mime==Document.MIME_TYPE_DIR
-        return if(dir || DrivePdfPreview.isPdf(child.name,child.mime)) PdfItem(child.id,child.name,dir) else null
+        return if(dir || (!CommonDrivePdf.temporaryPdf(child.name) && DrivePdfPreview.isPdf(child.name,child.mime)))
+            PdfItem(child.id,child.name,dir) else null
     }
     fun pdfItems(trail:List<PdfItem>):List<PdfItem> = previewChildren(pdfDirectory(trail)).mapNotNull(::pdfItem)
+        .filterNot { it.folder && CommonDrivePdf.technicalFolder(it.name) }
         .filter { it.id!=root && trail.none{parent->parent.id==it.id} }
         .sortedWith(compareBy<PdfItem>{!it.folder}.thenBy{it.name.lowercase(java.util.Locale.ROOT)}.thenBy{it.id})
     fun openPdf(trail:List<PdfItem>,item:PdfItem):InputStream {
@@ -93,8 +95,15 @@ internal class SafWorkspace(private val resolver:ContentResolver,private val tre
     // Remember it only inside this operation, after verifying the exact provider ID and name.
     private val index=WorkspaceChildIndex()
     private fun child(folder:String,name:String)=index.find(folder,name,children(folder))
-    private fun createExact(folder:String,name:String,mime:String):Uri {
-        val before=children(folder)
+    private fun commonChildren(folder:String,target:String):List<WorkspaceChild> =
+        children(folder,preview=true).also{listed->
+            require(listed.none{it.name==WorkspaceProtocol.PRIVATE_MARKER}){"Private backup folder"}
+            require(listed.none{it.name==target && it.id.isBlank()}){"Incomplete destination"}
+        }.filter{it.id.isNotBlank() && it.name.isNotBlank()}
+
+    private fun createExact(folder:String,name:String,mime:String,relaxed:Boolean=false):Uri {
+        fun listing()=if(relaxed)commonChildren(folder,name) else children(folder)
+        val before=listing()
         require(index.find(folder,name,before)==null)
         val made=requireNotNull(DocumentsContract.createDocument(resolver,uri(folder),mime,name))
         require(made.authority==tree.authority)
@@ -108,8 +117,31 @@ internal class SafWorkspace(private val resolver:ContentResolver,private val tre
         // Never open a renamed or aliased document for writing.
         index.remember(folder,id,name,mime,direct)
         // Reject a concurrent duplicate if visible, without requiring the new child to be listed.
-        index.find(folder,name,children(folder))
+        index.find(folder,name,listing())
         return uri(id)
+    }
+    /** Plain interchange never asks WorkspaceProtocol to initialize the selected tree. */
+    @Synchronized fun publishCommonPdf(source:java.io.File,name:String,allowed:()->Boolean) {
+        check(allowed())
+        DrivePdfPreview.checkComplete(source)
+        require(CommonDrivePdf.validName(name))
+        val shared=CommonDrivePdf.FOLDER
+        val existing=index.find(root,shared,commonChildren(root,shared))
+        check(allowed())
+        val folder=existing?.also{require(it.mime==Document.MIME_TYPE_DIR && it.id!=root)}?.id
+            ?: DocumentsContract.getDocumentId(createExact(root,shared,Document.MIME_TYPE_DIR,relaxed=true))
+        check(allowed())
+        val made=createExact(folder,name,"application/pdf",relaxed=true)
+        try {
+            check(allowed())
+            requireNotNull(resolver.openOutputStream(made,"w")).use{out->source.inputStream().use{it.copyTo(out,65536)}}
+            check(allowed())
+            val digest=requireNotNull(resolver.openInputStream(made)).use{DiaryPhotoCodec.digest(it)}
+            check(digest==source.inputStream().use{DiaryPhotoCodec.digest(it)})
+        }catch(e:Exception){
+            if(allowed())runCatching{DocumentsContract.deleteDocument(resolver,made)}
+            throw e
+        }
     }
     override fun names(folder:String)=index.names(folder,children(folder))
     override fun existingDirectory(parent:String,name:String):String? = child(parent,name)?.let {
