@@ -18,6 +18,10 @@ internal object CommonDrivePdf {
         return n.startsWith("_") || n.endsWith("_sync") || n.endsWith("_backup") ||
             n.endsWith("_backups") || n=="tarkastussite_workspace" || n=="private-backups"
     }
+    fun temporaryPdf(name:String):Boolean {
+        val n=name.lowercase(Locale.ROOT)
+        return n.startsWith(".suite-") || n.startsWith("tarkastus-pdf-upload-") || n.endsWith(".part")
+    }
     fun validName(name:String)=name.length in 16..180 && name.endsWith(".pdf",true) &&
         name.none{it=='/' || it=='\\' || it.isISOControl()} &&
         Regex("-[a-f0-9]{16}[.]pdf$").containsMatchIn(name)

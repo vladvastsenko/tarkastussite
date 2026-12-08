@@ -52,19 +52,41 @@ class CommonDrivePdfTest {
         }finally{root.deleteRecursively()}
     }
 
-    private class MockDrive(private val disk:File):ContentProvider(){
+    @Test fun firstPublishCreatesSharedChildWithoutEmptyingSelectedFolder(){
+        val cache=InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+        val root=File(cache,"common-test-"+java.util.UUID.randomUUID()).apply{check(mkdir())}
+        try{
+            val provider=MockDrive(root,seedCommon=false)
+            val tree=DocumentsContract.buildTreeDocumentUri("test.site.common","root")
+            val remote=SafWorkspace(ContentResolver.wrap(provider),tree)
+            val source=File(root,"export.pdf").apply{writeText("%PDF-1.4\n%%EOF\n")}
+            val first=CommonDrivePdf.fileName("Inspection")
+            remote.publishCommonPdf(source,first){true}
+            val shared=remote.pdfItems(emptyList()).single{it.name==CommonDrivePdf.FOLDER}
+            assertEquals(listOf(first),remote.pdfItems(listOf(shared)).map{it.name})
+            assertTrue(remote.pdfItems(emptyList()).any{it.name=="Original.pdf"})
+            assertEquals(listOf("root",shared.id),provider.creationParents)
+        }finally{root.deleteRecursively()}
+    }
+
+    private class MockDrive(private val disk:File,seedCommon:Boolean=true):ContentProvider(){
         data class Row(val id:String,val name:String,val mime:String,val parent:String)
         private val rows=linkedMapOf(
             "root" to Row("root","root",Document.MIME_TYPE_DIR,""),
             "folder" to Row("folder",CommonDrivePdf.FOLDER,Document.MIME_TYPE_DIR,"root"),
             "original" to Row("original","Original.pdf","application/pdf","root"),
             "foreign" to Row("foreign","Cloud-Inspection.pdf","application/pdf","folder"),
+            "partial" to Row("partial",".suite-incomplete.pdf","application/pdf","folder"),
+            "old-partial" to Row("old-partial","tarkastus-pdf-upload-incomplete.pdf","application/pdf","folder"),
             "legacy" to Row("legacy","TarkastusPro_PDF",Document.MIME_TYPE_DIR,"root"),
             "sync" to Row("sync","TarkastusPro_Sync",Document.MIME_TYPE_DIR,"root"),
         )
         var failWrite=false
         val creationParents=mutableListOf<String>()
-        init{File(disk,"foreign").writeText("%PDF-1.4\n%%EOF\n")}
+        init{
+            if(seedCommon)File(disk,"foreign").writeText("%PDF-1.4\n%%EOF\n")
+            else rows.entries.removeAll{it.key=="folder" || it.value.parent=="folder"}
+        }
         override fun onCreate()=true
         override fun getType(uri:Uri):String?=null
         override fun insert(uri:Uri,values:ContentValues?):Uri?=error("Unexpected insert")

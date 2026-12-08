@@ -77,7 +77,8 @@ internal class SafWorkspace(private val resolver:ContentResolver,private val tre
     }
     private fun pdfItem(child:WorkspaceChild):PdfItem? {
         val dir=child.mime==Document.MIME_TYPE_DIR
-        return if(dir || DrivePdfPreview.isPdf(child.name,child.mime)) PdfItem(child.id,child.name,dir) else null
+        return if(dir || (!CommonDrivePdf.temporaryPdf(child.name) && DrivePdfPreview.isPdf(child.name,child.mime)))
+            PdfItem(child.id,child.name,dir) else null
     }
     fun pdfItems(trail:List<PdfItem>):List<PdfItem> = previewChildren(pdfDirectory(trail)).mapNotNull(::pdfItem)
         .filterNot { it.folder && CommonDrivePdf.technicalFolder(it.name) }
