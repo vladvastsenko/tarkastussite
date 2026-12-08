@@ -83,7 +83,7 @@ class CommonDrivePdfTest {
             val tree=DocumentsContract.buildTreeDocumentUri("test.site.common","root")
             val remote=SafWorkspace(ContentResolver.wrap(provider),tree)
             val source=File(root,"export.pdf").apply{writeText("%PDF-1.4\n%%EOF\n")}
-            val client=CommonDrivePdf.ReportPair(" Café SA ", "Tower A")
+            val client=CommonDrivePdf.ReportPair(" _Café SA ", "Tower_sync")
             val named=CommonDrivePdf.fileName("Named")
             val common=CommonDrivePdf.fileName("General")
             assertTrue(provider.creationParents.isEmpty())
@@ -91,8 +91,10 @@ class CommonDrivePdfTest {
             remote.publishCommonPdf(source,common,CommonDrivePdf.ReportPair("Café SA","..")){true}
             val shared=remote.pdfItems(emptyList()).single{it.name==CommonDrivePdf.FOLDER}
             val rows=remote.pdfItems(listOf(shared))
-            val objectFolder=rows.single{it.name=="Café SA — Tower A" && it.folder}
-            assertEquals(listOf(named),remote.pdfItems(listOf(shared,objectFolder)).map{it.name})
+            val objectFolder=rows.single{it.name=="_Café SA — Tower_sync" && it.folder}
+            val placed=remote.pdfItems(listOf(shared,objectFolder)).single()
+            assertEquals(named,placed.name)
+            assertArrayEquals(source.readBytes(),remote.openPdf(listOf(shared,objectFolder),placed).use{it.readBytes()})
             assertTrue(rows.any{it.name==common && !it.folder})
             assertEquals(listOf(shared.id,objectFolder.id,shared.id),provider.creationParents)
         }finally{root.deleteRecursively()}

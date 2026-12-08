@@ -65,13 +65,22 @@ internal class SafWorkspace(private val resolver:ContentResolver,private val tre
     }
     /** Read-only browser; identities come from live child listings, not file names or paths. */
     data class PdfItem(val id:String,val name:String,val folder:Boolean)
+    private fun visiblePdfFolder(trail:List<PdfItem>,name:String):Boolean {
+        // App-owned object folders can legitimately start with "_" or end with "_sync".
+        if(trail.size==1 && trail.first().name==CommonDrivePdf.FOLDER && " — " in name)return true
+        if(trail.lastOrNull()?.name==CommonDrivePdf.LEGACY_SITE_FOLDER)return name=="Projects"
+        return !CommonDrivePdf.technicalFolder(name)
+    }
+
     private fun pdfDirectory(trail:List<PdfItem>):String {
         require(trail.size<=32)
         var folder=root
         val seen=mutableSetOf(root)
-        for(item in trail) {
-            require(item.folder && !CommonDrivePdf.technicalFolder(item.name) && seen.add(item.id))
-            folder=previewChildren(folder).single{it.id==item.id && it.mime==Document.MIME_TYPE_DIR}.id
+        for((depth,item) in trail.withIndex()) {
+            require(item.folder && seen.add(item.id))
+            val child=previewChildren(folder).single{it.id==item.id && it.mime==Document.MIME_TYPE_DIR}
+            require(child.name==item.name && visiblePdfFolder(trail.take(depth),child.name))
+            folder=child.id
         }
         return folder
     }
@@ -81,8 +90,7 @@ internal class SafWorkspace(private val resolver:ContentResolver,private val tre
             PdfItem(child.id,child.name,dir) else null
     }
     fun pdfItems(trail:List<PdfItem>):List<PdfItem> = previewChildren(pdfDirectory(trail)).mapNotNull(::pdfItem)
-        .filterNot { it.folder && CommonDrivePdf.technicalFolder(it.name) }
-        .filter { if(trail.lastOrNull()?.name==CommonDrivePdf.LEGACY_SITE_FOLDER) it.folder && it.name=="Projects" else true }
+        .filter{if(it.folder)visiblePdfFolder(trail,it.name) else trail.lastOrNull()?.name!=CommonDrivePdf.LEGACY_SITE_FOLDER}
         .filter { it.id!=root && trail.none{parent->parent.id==it.id} }
         .sortedWith(compareBy<PdfItem>{!it.folder}.thenBy{it.name.lowercase(java.util.Locale.ROOT)}.thenBy{it.id})
     fun openPdf(trail:List<PdfItem>,item:PdfItem):InputStream {
