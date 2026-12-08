@@ -8,6 +8,7 @@ on:
       - '*.gradle.kts'
       - 'gradle.properties'
       - '.github/workflows/android-tests.yml'
+      - 'scripts/site-suite-screens.sh'
   pull_request:
     paths:
       - 'app/**'
@@ -15,6 +16,7 @@ on:
       - '*.gradle.kts'
       - 'gradle.properties'
       - '.github/workflows/android-tests.yml'
+      - 'scripts/site-suite-screens.sh'
   workflow_dispatch:
 permissions:
   contents: read
@@ -74,7 +76,16 @@ jobs:
           disable-animations: true
           emulator-options: ${{ steps.acceleration.outputs.options }}
           emulator-boot-timeout: 1800
-          script: gradle --no-daemon :app:connectedDebugAndroidTest
+          script: |
+            gradle --no-daemon :app:connectedDebugAndroidTest
+            if [[ "${{ matrix.api }}" == 36 ]]; then bash scripts/site-suite-screens.sh; fi
+      - name: Native Site UI evidence
+        if: always() && matrix.api == 36
+        uses: actions/upload-artifact@v4
+        with:
+          name: site-suite-screens-api-36
+          path: suite-screens/*.png
+          if-no-files-found: warn
       - name: Test reports only
         if: always()
         uses: actions/upload-artifact@v4

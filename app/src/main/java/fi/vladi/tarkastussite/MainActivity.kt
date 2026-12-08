@@ -83,6 +83,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         body.addView(label(copy.description,14f))
         body.addView(android.widget.Switch(this).apply{
             text=copy.title
+            SiteSuiteStyle.text(this,16f);minimumHeight=dp(SiteSuiteStyle.TOUCH)
+            setPaddingRelative(dp(8),dp(6),dp(8),dp(6))
             isChecked=prefs.getBoolean(SiteBiometric.PREFERENCE,false)
             setOnCheckedChangeListener{_,requested->
                 if(!requested){
@@ -161,6 +163,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     interceptOfflineWork() || callback.dispatchKeyEvent(event)
                 override fun onWindowFocusChanged(hasFocus:Boolean){
                     callback.onWindowFocusChanged(hasFocus)
+                    if(hasFocus)listOf(AlertDialog.BUTTON_POSITIVE,AlertDialog.BUTTON_NEUTRAL).forEach{which->
+                        dialog.getButton(which)?.let{action->
+                            if(action.text==t(34) || action.text==t(313))action.setTextColor(SiteSuiteStyle.DANGER)
+                        }
+                    }
                     // An in-flight operation may present a dialog above the gate. Retain the
                     // work dialog and its values, but restore the gate above it.
                     if(hasFocus && !firstWelcome && !locked() && workRestricted())offlineHandler.post{
@@ -376,8 +383,28 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun t(key: Int) = Labels.text(language, key)
     private fun dp(value: Int) = (value * resources.displayMetrics.density + .5f).toInt()
     private fun background(color: Int, radius: Int = 12) = GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat() }
-    private fun label(value: String, size: Float = 16f) = TextView(this).apply { text = value; textSize = size; setTextColor(Color.rgb(28,48,44)); setPadding(dp(4),dp(6),dp(4),dp(6)) }
-    private fun button(value: String, action: () -> Unit) = Button(this).apply { text = value; isAllCaps = false; setOnClickListener { if (!busy) action() } }
+    private fun label(value: String, size: Float = 16f) = TextView(this).apply {
+        text=value;SiteSuiteStyle.text(this,size);setPadding(dp(4),dp(6),dp(4),dp(6))
+    }
+    private fun button(value: String, action: () -> Unit) =
+        actionButton(value, if(value==t(34) || value==t(313)) SiteSuiteStyle.Action.DANGER else SiteSuiteStyle.Action.SECONDARY, action)
+    private fun actionButton(value:String,role:SiteSuiteStyle.Action,action:()->Unit) = Button(this).apply {
+        text=value;SiteSuiteStyle.button(this,role,compact=value=="‹" || value=="›")
+        setOnClickListener{if(!busy)action()}
+    }
+    private fun outlineButton(value:String,icon:Int,action:()->Unit)=button(value,action).apply{
+        setCompoundDrawablesRelativeWithIntrinsicBounds(icon,0,0,0)
+        compoundDrawablePadding=dp(12)
+        compoundDrawableTintList=android.content.res.ColorStateList(
+            arrayOf(intArrayOf(-android.R.attr.state_enabled),intArrayOf()),
+            intArrayOf(SiteSuiteStyle.DISABLED_INK,SiteSuiteStyle.ACCENT))
+    }
+    private fun checkBox()=CheckBox(this).apply{
+        SiteSuiteStyle.text(this,16f);minimumHeight=dp(SiteSuiteStyle.TOUCH)
+        setPaddingRelative(dp(4),dp(6),dp(8),dp(6))
+    }
+    private fun setPanel(view:View)=SiteSuiteStyle.panel(view)
+    private fun homeColumns()=SiteSuiteStyle.columns(resources.configuration.screenWidthDp,resources.configuration.fontScale)
     private fun pencil(view:TextView){
         view.setCompoundDrawablesRelativeWithIntrinsicBounds(0,0,R.drawable.ic_edit_pencil,0)
         view.compoundDrawablePadding=dp(10)
@@ -388,12 +415,12 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun styleInput(input:EditText){
         input.textSize=16f
         input.minimumHeight=dp(48)
-        input.background=formFieldBackground()
+        SiteSuiteStyle.field(input)
         input.setPaddingRelative(dp(12),dp(10),dp(12),dp(10))
         pencil(input)
     }
-    private fun fieldLabel(value:String)=label(value,16f).apply{setTypeface(null,Typeface.BOLD);setTextColor(Color.rgb(28,66,59))}
-    private fun addEntryButton(value:String,action:()->Unit)=button(value,action).apply{
+    private fun fieldLabel(value:String)=label(value,16f).apply{setTypeface(null,Typeface.BOLD);setTextColor(SiteSuiteStyle.INK)}
+    private fun addEntryButton(value:String,action:()->Unit)=actionButton(value,SiteSuiteStyle.Action.PRIMARY,action).apply{
         setTypeface(null,Typeface.BOLD)
         setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_add_entry,0,0,0)
         compoundDrawableTintList=textColors
@@ -504,7 +531,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         markupId=state?.getString("markupId")
         restoreMarkup=markupDraftName!=null && markupKind!=null && markupId!=null
         dao = SiteDatabase.get(this).dao()
-        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(241,245,243)) }
+        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(SiteSuiteStyle.CANVAS) }
         root.setOnApplyWindowInsetsListener { view, insets ->
             @Suppress("DEPRECATION")
             view.setPadding(insets.systemWindowInsetLeft + dp(12), insets.systemWindowInsetTop + dp(8), insets.systemWindowInsetRight + dp(12), insets.systemWindowInsetBottom + dp(8))
@@ -713,17 +740,17 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         return false
     }
     private fun navigationTile(id:Int,key:Int,selected:Boolean=false,projectScope:Boolean=false):LinearLayout {
-        val green=Color.rgb(35,101,93)
+        val green=SiteSuiteStyle.ACCENT
         val box=LinearLayout(this).apply{
             orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER_VERTICAL
-            minimumHeight=dp(64);setPadding(dp(10),dp(10),dp(10),dp(10))
-            background=background(if(selected)Color.rgb(210,233,222) else Color.WHITE)
+            minimumHeight=dp(SiteSuiteStyle.TILE);setPadding(dp(12),dp(10),dp(12),dp(10))
+            SiteSuiteStyle.tile(this,selected)
             isClickable=true;isFocusable=true
             contentDescription=t(key)
             setOnClickListener{navigate(id,projectScope)}
         }
-        box.addView(SiteModuleIcon(this,id,green),LinearLayout.LayoutParams(dp(32),dp(32)))
-        box.addView(label(t(key),16f).apply{setTypeface(null,Typeface.BOLD);setPadding(dp(9),dp(2),dp(2),dp(2))},LinearLayout.LayoutParams(0,-2,1f))
+        box.addView(SiteModuleIcon(this,id,green),LinearLayout.LayoutParams(dp(24),dp(24)))
+        box.addView(label(t(key),16f).apply{setTypeface(null,Typeface.BOLD);setPaddingRelative(dp(12),dp(2),0,dp(2))},LinearLayout.LayoutParams(0,-2,1f))
         return box
     }
     private fun render() {
@@ -738,13 +765,13 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             guideVisible = false
         }
         val header=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER_VERTICAL}
-        header.addView(label("Tarkastus Site",23f).apply{setTypeface(null,Typeface.BOLD)},LinearLayout.LayoutParams(0,-2,1f))
-        if(screen!=SiteNavigation.HOME)header.addView(button(t(270)){navigate(SiteNavigation.HOME)})
+        header.addView(label("Tarkastus Site",24f).apply{setTypeface(null,Typeface.BOLD)},LinearLayout.LayoutParams(0,-2,1f))
+        if(screen!=SiteNavigation.HOME)header.addView(button(t(270)){navigate(SiteNavigation.HOME)}.apply{maxWidth=dp((resources.configuration.screenWidthDp/3).coerceIn(72,160))})
         header.addView(LinearLayout(this).apply{
             orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER
             minimumWidth=dp(48);minimumHeight=dp(48);isClickable=true;isFocusable=true
-            contentDescription=t(3);background=background(if(screen==3)Color.rgb(210,233,222) else Color.WHITE)
-            addView(SiteModuleIcon(this@MainActivity,3,Color.rgb(35,101,93)),LinearLayout.LayoutParams(dp(26),dp(26)))
+            contentDescription=t(3);SiteSuiteStyle.tile(this,screen==3)
+            addView(SiteModuleIcon(this@MainActivity,3,SiteSuiteStyle.ACCENT),LinearLayout.LayoutParams(dp(24),dp(24)))
             setOnClickListener{navigate(3)}
         },LinearLayout.LayoutParams(dp(48),dp(48)))
         root.addView(header)
@@ -761,12 +788,24 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             frame.addView(ScrollView(this).apply{addView(side)},LinearLayout.LayoutParams(dp(226),-1))
         }
         val scroll = ScrollView(this).apply { isFillViewport = true }
-        body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(2),dp(8),dp(2),dp(8)) }
-        scroll.addView(body)
+        body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(4),dp(8),dp(4),dp(8)) }
+        val centered=android.widget.FrameLayout(this)
+        val available=resources.configuration.screenWidthDp-24-(if(wide)226 else 0)
+        val bodyWidth=if(available>SiteSuiteStyle.MAX_CONTENT)dp(SiteSuiteStyle.MAX_CONTENT) else -1
+        centered.addView(body,android.widget.FrameLayout.LayoutParams(bodyWidth,-2,android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL))
+        scroll.addView(centered)
         frame.addView(scroll,if(wide)LinearLayout.LayoutParams(0,-1,1f) else LinearLayout.LayoutParams(-1,-1))
         root.addView(frame, LinearLayout.LayoutParams(-1,0,1f))
         if(account.enabled && screen!=3)ads.attach(root,siteAdsAllowed())
-        if (screen != 3 && !ready) { body.addView(label(t(19))); if(!busy) body.addView(button(t(151)){refresh()}); return }
+        if (screen != 3 && !ready) {
+            val status=LinearLayout(this).apply{gravity=android.view.Gravity.CENTER_VERTICAL}
+            if(busy)status.addView(ProgressBar(this).apply{importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO},
+                LinearLayout.LayoutParams(dp(24),dp(24)).apply{marginEnd=dp(8)})
+            status.addView(label(t(19)))
+            body.addView(status)
+            if(!busy)body.addView(button(t(151)){refresh()})
+            return
+        }
         when (screen) {
             SiteNavigation.HOME -> { homeScreen(); offerSiteGuideIfReady() }
             0 -> { body.addView(label(t(0),22f)); body.addView(addEntryButton(t(4)) { clientDialog(null) }); if(clients.isEmpty()) body.addView(label(t(15))); clients.forEach { c -> card(c.name, c.contact,editable=true) { clientDialog(c) } } }
@@ -907,7 +946,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         body.addView(button(t(273)+" ›"){chooseProjectCharts(project)})
         fun metricText(caption:String,value:String,target:Int,warning:Boolean=false):LinearLayout {
             val view=LinearLayout(this).apply{
-                orientation=LinearLayout.VERTICAL;setPadding(dp(10),dp(8),dp(10),dp(8));background=background(Color.WHITE)
+                orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),dp(8));SiteSuiteStyle.tile(this)
                 isClickable=true;isFocusable=true;setOnClickListener{navigate(target,true)}
             }
             view.addView(label(value,26f).apply{setTypeface(null,Typeface.BOLD);setTextColor(if(warning)Color.rgb(159,72,26) else Color.rgb(35,101,93))})
@@ -916,7 +955,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         fun metric(key:Int,value:Int,target:Int)=metricText(t(key),value.toString(),target,value>0 && key!=1)
         val metrics=listOf(Triple(1,summary.projects,1),Triple(279,summary.overdueTasks,5),Triple(280,summary.openSafety,9),
             Triple(281,summary.overduePurchases,10),Triple(282,summary.openHandover,11),Triple(283,summary.openWarranty,12))
-        val columns=if(resources.configuration.screenWidthDp<360)1 else 2
+        val columns=homeColumns()
         fun rowOf(views:List<View>){
             val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
             for(view in views)row.addView(view,LinearLayout.LayoutParams(0,-1,1f).apply{setMargins(dp(3),dp(3),dp(3),dp(3))})
@@ -1165,7 +1204,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     private fun calendarPanel(){
         val panel=LinearLayout(this).apply{
-            orientation=LinearLayout.VERTICAL;background=background(Color.WHITE)
+            orientation=LinearLayout.VERTICAL;setPanel(this)
             setPadding(dp(8),dp(8),dp(8),dp(8))
         }
         body.addView(panel,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
@@ -1211,18 +1250,24 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }.apply{isEnabled=month<java.time.YearMonth.of(2100,12)},LinearLayout.LayoutParams(dp(48),-2))
         panel.addView(navigation)
         val firstDay=java.time.temporal.WeekFields.of(locale).firstDayOfWeek
+        // Preserve a seven-day week and 48dp touch targets simultaneously at narrow widths.
+        // Only the month grid scrolls horizontally; agenda and navigation remain fixed.
+        val grid=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL
+            minimumWidth=dp(7*SiteSuiteStyle.CALENDAR_CELL)
+        }
         val names=LinearLayout(this)
         for(j in 0..6)names.addView(label(firstDay.plus(j.toLong()).getDisplayName(java.time.format.TextStyle.SHORT,locale),12f).apply{
             gravity=android.view.Gravity.CENTER;setPadding(0,dp(2),0,dp(2))
         },LinearLayout.LayoutParams(0,-2,1f))
-        panel.addView(names)
+        grid.addView(names)
         val counts=(monthEvents.map{it.date}+monthLinked.map{it.date}).groupingBy{it}.eachCount()
         val offset=(month.atDay(1).dayOfWeek.value-firstDay.value+7)%7
         repeat((offset+month.lengthOfMonth()+6)/7){week->
             val row=LinearLayout(this)
             repeat(7){column->
                 val n=week*7+column-offset+1
-                if(n !in 1..month.lengthOfMonth())row.addView(View(this),LinearLayout.LayoutParams(0,dp(44),1f))
+                if(n !in 1..month.lengthOfMonth())row.addView(View(this),LinearLayout.LayoutParams(0,-1,1f))
                 else{
                     val day=month.atDay(n)
                     val selected=day==calendarDay
@@ -1230,9 +1275,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     val cell=TextView(this).apply{
                         gravity=android.view.Gravity.CENTER;textSize=14f
                         text=n.toString()+if(count>0)"\n•"+count else ""
-                        setTextColor(if(selected)Color.WHITE else Color.rgb(28,48,44))
+                        setTextColor(if(selected)Color.WHITE else SiteSuiteStyle.INK)
                         if(selected || day==today)setTypeface(null,Typeface.BOLD)
-                        background=background(if(selected)Color.rgb(35,101,93) else if(day==today)Color.rgb(210,233,222) else Color.rgb(241,245,243),6)
+                        minimumHeight=dp(SiteSuiteStyle.TOUCH)
+                        setPadding(0,dp(4),0,dp(4))
+                        background=background(if(selected)SiteSuiteStyle.ACCENT else if(day==today)SiteSuiteStyle.SELECTED else SiteSuiteStyle.CANVAS,6)
                         isClickable=true;isFocusable=true
                         contentDescription=day.toString()+if(count>0)" · "+t(347)+" "+count else ""
                         setOnClickListener{if(!busy){
@@ -1240,11 +1287,15 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             calendarDayDialog(day,monthEvents.filter{it.date==day},monthLinked.filter{it.date==day})
                         }}
                     }
-                    row.addView(cell,LinearLayout.LayoutParams(0,dp(44),1f).apply{setMargins(dp(1),dp(1),dp(1),dp(1))})
+                    row.addView(cell,LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(1),dp(1),dp(1),dp(1))})
                 }
             }
-            panel.addView(row)
+            grid.addView(row,LinearLayout.LayoutParams(-1,-2))
         }
+        panel.addView(android.widget.HorizontalScrollView(this).apply{
+            isFillViewport=true
+            addView(grid,android.widget.FrameLayout.LayoutParams(-2,-2))
+        },LinearLayout.LayoutParams(-1,-2))
         if(month!=java.time.YearMonth.from(today))panel.addView(button(t(56)){
             calendarDay=today;calendarStart=java.time.YearMonth.from(today);render()
         })
@@ -1262,7 +1313,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
         val f=form()
         f.addView(label(v.date.toString()+" · "+calendarLinkedTitle(v)))
-        val enabled=CheckBox(this).apply{text=t(348);isChecked=old!=null;f.addView(this)}
+        val enabled=checkBox().apply{text=t(348);isChecked=old!=null;f.addView(this)}
         var time=old?.time ?: java.time.LocalTime.of(9,0)
         f.addView(fieldLabel(t(348)+" · "+t(352)))
         val clock=button(time.toString()){}
@@ -1328,6 +1379,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         var time=old?.time ?: java.time.LocalTime.of(9,0)
         f.addView(fieldLabel(t(352)))
         val timeButton=Button(this).apply{
+            SiteSuiteStyle.button(this)
             text=time.toString();isAllCaps=false
             setOnClickListener{
                 android.app.TimePickerDialog(this@MainActivity,{_,h,m->
@@ -1337,7 +1389,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
         f.addView(timeButton)
         val notes=field(f,20,old?.notes.orEmpty(),true).apply{filters=arrayOf(android.text.InputFilter.LengthFilter(2000))}
-        val enabled=CheckBox(this).apply{text=t(348);isChecked=old?.reminderMinutes!=null}
+        val enabled=checkBox().apply{text=t(348);isChecked=old?.reminderMinutes!=null}
         f.addView(enabled)
         val minutes=field(f,349,(old?.reminderMinutes ?: 30).toString()).apply{
             inputType=android.text.InputType.TYPE_CLASS_NUMBER
@@ -1384,7 +1436,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     private fun addModuleGroup(group:SiteNavigation.Group){
         body.addView(label(t(group.label),19f).apply{setTypeface(null,Typeface.BOLD);setPadding(dp(4),dp(16),dp(4),dp(4))})
-        val columns=if(resources.configuration.screenWidthDp<360)1 else 2
+        val columns=homeColumns()
         group.modules.chunked(columns).forEach{modules->
             val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
             modules.forEach{module->row.addView(navigationTile(module.id,module.label,projectScope=true),
@@ -1470,18 +1522,10 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         root.addView(content,LinearLayout.LayoutParams(-1,0,1f))
     }
     private fun card(title: String, subtitle: String, editable:Boolean=false, action: () -> Unit) {
-        val box = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(12),dp(8),dp(12),dp(8)); background=background(Color.WHITE); isClickable=true; isFocusable=true; setOnClickListener { if(!busy) action() } }
+        val box = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(12),dp(8),dp(12),dp(8)); minimumHeight=dp(SiteSuiteStyle.TOUCH); SiteSuiteStyle.tile(this); isClickable=true; isFocusable=true; setOnClickListener { if(!busy) action() } }
         box.addView(label(title,18f).apply { setTypeface(null,Typeface.BOLD);if(editable)pencil(this) })
         if(subtitle.isNotBlank()) box.addView(label(subtitle))
         body.addView(box, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(8) })
-    }
-    private fun formFieldBackground():android.graphics.drawable.StateListDrawable {
-        fun shape(fill:Int,stroke:Int)=GradientDrawable().apply{setColor(fill);cornerRadius=dp(9).toFloat();setStroke(dp(1),stroke)}
-        return android.graphics.drawable.StateListDrawable().apply{
-            addState(intArrayOf(-android.R.attr.state_enabled),shape(Color.rgb(237,241,239),Color.rgb(207,217,212)))
-            addState(intArrayOf(android.R.attr.state_focused),shape(Color.WHITE,Color.rgb(35,101,93)))
-            addState(intArrayOf(),shape(Color.WHITE,Color.rgb(199,212,205)))
-        }
     }
     private fun field(container:LinearLayout,key:Int,value:String="",multiline:Boolean=false):EditText=field(container,t(key),value,multiline)
     private fun field(container: LinearLayout, caption: String, value: String = "", multiline: Boolean = false): EditText {
@@ -1506,7 +1550,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             isFocusableInTouchMode=false
             isClickable=true
             hint="—"
-            setCompoundDrawablesRelativeWithIntrinsicBounds(0,0,android.R.drawable.ic_menu_my_calendar,0)
+            setCompoundDrawablesRelativeWithIntrinsicBounds(0,0,R.drawable.ic_suite_calendar,0)
             setOnClickListener {
                 if(!isEnabled || busy)return@setOnClickListener
                 val initial=runCatching{LocalDate.parse(text.toString())}.getOrDefault(LocalDate.now())
@@ -1525,8 +1569,21 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val id=View.generateViewId()
         container.addView(fieldLabel(t(key)).apply{labelFor=id})
         return Spinner(this).apply {
-            this.id=id;adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,names)
-            setSelection(selected.coerceAtLeast(0));minimumHeight=dp(48)
+            this.id=id
+            adapter=object:ArrayAdapter<String>(this@MainActivity,android.R.layout.simple_spinner_item,names){
+                private fun style(row:View):View=row.apply{
+                    minimumHeight=dp(SiteSuiteStyle.TOUCH)
+                    if(this is TextView){
+                        SiteSuiteStyle.text(this,16f)
+                        setSingleLine(false);setPaddingRelative(dp(12),dp(8),dp(12),dp(8))
+                    }
+                }
+                override fun getView(position:Int,convertView:View?,parent:android.view.ViewGroup)=
+                    style(super.getView(position,convertView,parent))
+                override fun getDropDownView(position:Int,convertView:View?,parent:android.view.ViewGroup)=
+                    style(super.getDropDownView(position,convertView,parent))
+            }.apply{setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)}
+            setSelection(selected.coerceAtLeast(0));minimumHeight=dp(SiteSuiteStyle.TOUCH)
             container.addView(this,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(6)})
         }
     }
@@ -1550,7 +1607,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val width=resources.configuration.screenWidthDp
         if(width>=600)dlg.window?.setLayout(dp(minOf(width-32,680)),-2)
     }
-    private fun form() = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(18),dp(8),dp(18),dp(8)) }
+    private fun form() = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(16),dp(8),dp(16),dp(8)) }
     private fun invalid(): Boolean { Toast.makeText(this,t(17),Toast.LENGTH_SHORT).show(); return false }
     private fun clientDialog(old: Client?) {
         val f=form(); val name=field(f,7,old?.name.orEmpty()); val contact=field(f,8,old?.contact.orEmpty())
@@ -1972,9 +2029,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         f.addView(label(DiaryLinkLabels.title(language),18f))
         f.addView(label(t(231),14f))
         val choices=DiaryLinkReport.Group.entries.associateWith{group->
-            CheckBox(this).apply{text=t(group.label);isChecked=false;f.addView(this)}
+            checkBox().apply{text=t(group.label);isChecked=false;f.addView(this)}
         }
-        val names=CheckBox(this).apply{text=t(43);isChecked=false;isEnabled=false;f.addView(this)}
+        val names=checkBox().apply{text=t(43);isChecked=false;isEnabled=false;f.addView(this)}
         choices.getValue(DiaryLinkReport.Group.TIME).setOnCheckedChangeListener{_,checked->
             names.isEnabled=checked
             if(!checked)names.isChecked=false
@@ -2036,8 +2093,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val status=label(t(19))
         val image=ZoomablePdfPageView(this).apply{contentDescription=t(36)}
         val nav=LinearLayout(this)
-        val previous=Button(this).apply{text="‹";contentDescription="‹"}
-        val next=Button(this).apply{text="›";contentDescription="›"}
+        val previous=Button(this).apply{text="‹";contentDescription="‹";SiteSuiteStyle.button(this,compact=true)}
+        val next=Button(this).apply{text="›";contentDescription="›";SiteSuiteStyle.button(this,compact=true)}
         nav.addView(previous,LinearLayout.LayoutParams(0,-2,1f));nav.addView(status,LinearLayout.LayoutParams(0,-2,1f));nav.addView(next,LinearLayout.LayoutParams(0,-2,1f))
         f.addView(nav)
         f.addView(label(android.text.format.Formatter.formatFileSize(this,file.length()),14f))
@@ -2207,7 +2264,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val f=form()
         f.addView(label(value.title,20f));f.addView(label(value.date+" · "+projects.find{it.id==value.projectId}?.name.orEmpty()))
         val boxes=ChecklistRules.items(value.items).mapIndexed{i,item->
-            CheckBox(this).apply{text=item;isChecked=value.checks.getOrNull(i)=='1';f.addView(this)}
+            checkBox().apply{text=item;isChecked=value.checks.getOrNull(i)=='1';f.addView(this)}
         }
         val notes=field(f,20,value.notes,true)
         dialog(375,f){
@@ -2404,7 +2461,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             }
         }
         picker(start); picker(end)
-        val overnight=CheckBox(this).apply { text=t(49); isChecked=initial?.overnight ?: false; f.addView(this) }
+        val overnight=checkBox().apply { text=t(49); isChecked=initial?.overnight ?: false; f.addView(this) }
         val pause=field(f,48,(initial?.breakMinutes ?: 30).toString()).apply { inputType=android.text.InputType.TYPE_CLASS_NUMBER }
         val notes=field(f,20,initial?.notes.orEmpty(),true)
         val total=label(t(50)+": —",18f); f.addView(total)
@@ -2855,7 +2912,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val reference=field(f,143,old?.reference.orEmpty())
         val net=field(f,99,old?.net ?: usable?.net.orEmpty())
         val vat=field(f,100,old?.vat ?: usable?.vat.orEmpty())
-        val confirmed=if(scan!=null) CheckBox(this).apply { text=t(149); f.addView(this) } else null
+        val confirmed=if(scan!=null) checkBox().apply { text=t(149); f.addView(this) } else null
         dialog(134,f) {
             val n=EstimateMath.decimal(net.text.toString())?.toPlainString()
             val tax=EstimateMath.decimal(vat.text.toString())?.toPlainString()
@@ -3016,7 +3073,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val action=field(f,177,old?.action.orEmpty(),true)
         val responsible=field(f,30,old?.responsible.orEmpty())
         val due=dateField(f,178,old?.dueDate.orEmpty(),optional=true)
-        val immediate=CheckBox(this).apply {text=t(179);isChecked=old?.immediateDanger ?: false;f.addView(this)}
+        val immediate=checkBox().apply {text=t(179);isChecked=old?.immediateDanger ?: false;f.addView(this)}
         immediate.setOnCheckedChangeListener { _,checked -> if(checked) {due.setText(round.date); Toast.makeText(this,t(185),Toast.LENGTH_LONG).show()}; due.isEnabled=!checked }
         if(immediate.isChecked) due.isEnabled=false
         f.addView(label(t(185),14f))
@@ -3475,7 +3532,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         body.addView(button(t(232)){bundleSelection.addAll(keys);render()})
         body.addView(button(t(235)){bundleSelection.clear();render()})
         if(catalog.isEmpty())body.addView(label(t(15)))
-        for(item in catalog) body.addView(CheckBox(this).apply{
+        for(item in catalog) body.addView(checkBox().apply{
             text=item.title;isChecked=item.key in bundleSelection
             setOnCheckedChangeListener{_,checked->if(checked)bundleSelection.add(item.key) else bundleSelection.remove(item.key)}
         })
@@ -3542,9 +3599,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         if(pdfLayoutOpen){pdfLayoutEditor();return}
         if(accountPageOpen){accountPage();return}
         body.addView(label(t(3),22f))
-        body.addView(button(SiteGuideLabels.reminder(language).open, ::openSiteGuide))
+        body.addView(outlineButton(SiteGuideLabels.reminder(language).open,R.drawable.ic_suite_guide,::openSiteGuide))
         personalSettings()
-        body.addView(button(PdfLayoutLabels.get(language,0)){pdfLayoutOpen=true;render()})
+        body.addView(outlineButton(PdfLayoutLabels.get(language,0),R.drawable.ic_suite_pdf){pdfLayoutOpen=true;render()})
         biometricSettings()
         val accountStatus=if(account.enabled)account.status() else null
         if(accountStatus!=null){
@@ -3576,15 +3633,15 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             body.addView(label(t(365),14f))
             return
         }
-        body.addView(button(SiteSharedPdfLabels.choose(language),::pickSharedFolder))
-        body.addView(button(CommonDrivePdf.openLabel(language)){
+        body.addView(outlineButton(SiteSharedPdfLabels.choose(language),R.drawable.ic_suite_drive,::pickSharedFolder))
+        body.addView(outlineButton(CommonDrivePdf.openLabel(language),R.drawable.ic_suite_folder){
             workspaceFolder()?.let{browseDrivePdfFolder(it)}
         }.apply{isEnabled=connected})
     }
     private fun pdfLanguageTitle()=t(22)+" (PDF)"
     private fun personalSettings(){
         val panel=LinearLayout(this).apply{
-            orientation=LinearLayout.VERTICAL;background=background(Color.WHITE)
+            orientation=LinearLayout.VERTICAL;setPanel(this)
             setPadding(dp(12),dp(10),dp(12),dp(10))
         }
         panel.addView(label(t(320),20f).apply{setTypeface(null,Typeface.BOLD)})
@@ -3602,7 +3659,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val first=prefs.getString("profile_first_name","").orEmpty()
         val last=prefs.getString("profile_last_name","").orEmpty()
         val panel=LinearLayout(this).apply{
-            orientation=LinearLayout.VERTICAL;background=background(Color.WHITE)
+            orientation=LinearLayout.VERTICAL;setPanel(this)
             setPadding(dp(12),dp(10),dp(12),dp(10))
         }
         val heading=LinearLayout(this).apply{
@@ -3654,7 +3711,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     private fun profileVisibility(panel:LinearLayout,key:String,labelKey:Int)=profileVisibility(panel,key,t(labelKey))
     private fun profileVisibility(panel:LinearLayout,key:String,caption:String){
-        panel.addView(CheckBox(this).apply{
+        panel.addView(checkBox().apply{
             text=t(338)+" · "+caption
             isChecked=PdfProfile.enabled(prefs,key)
             setOnCheckedChangeListener{_,checked->
@@ -3683,7 +3740,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
     }
     private fun pdfLayoutEditor(){
-        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=background(Color.WHITE);setPadding(dp(12),dp(10),dp(12),dp(10))}
+        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPanel(this);setPadding(dp(12),dp(10),dp(12),dp(10))}
         val heading=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER_VERTICAL}
         heading.addView(button("‹",::closeSettingsSubpage).apply{contentDescription=t(3);textSize=26f;minWidth=0;minimumWidth=0},LinearLayout.LayoutParams(dp(48),dp(48)))
         heading.addView(label(PdfLayoutLabels.get(language,0),20f).apply{setTypeface(null,Typeface.BOLD)},LinearLayout.LayoutParams(0,-2,1f))
@@ -3706,11 +3763,12 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             profileVisibility(row,key,fields.getValue(key))
             val place=PdfLayoutOptions.read(key,left){k,d->prefs.getString(k,d) ?: d}
             val prefix=PdfProfile.PREFIX+"place_"+key+"_"
-            val positions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+            val stack=resources.configuration.fontScale>=1.3f || resources.configuration.screenWidthDp<360
+            val positions=LinearLayout(this).apply{orientation=if(stack)LinearLayout.VERTICAL else LinearLayout.HORIZONTAL}
             fun axis(values:List<String>,captions:List<String>,pref:String,initial:String){
                 val cell=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
                 choice(cell,captions[values.indexOf(initial)],prefix+pref,values,captions,initial)
-                positions.addView(cell,LinearLayout.LayoutParams(0,-2,1f))
+                positions.addView(cell,if(stack)LinearLayout.LayoutParams(-1,-2) else LinearLayout.LayoutParams(0,-2,1f))
             }
             axis(listOf("left","right"),listOf(text(4),text(5)),"side",if(place.right)"right" else "left")
             axis(listOf("top","bottom"),listOf(text(6),text(7)),"vertical",if(place.bottom)"bottom" else "top")
@@ -3890,7 +3948,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         account.price?.let{body.addView(label(it,20f))}
         if(account.pending)body.addView(label(t(367)))
         if(!account.premium() && !account.registrationReady){
-            body.addView(button(t(354)){busy=true;account.buy(::completeAccount)}.apply{isEnabled=account.purchaseReady})
+            body.addView(actionButton(t(354),SiteSuiteStyle.Action.PRIMARY){busy=true;account.buy(::completeAccount)}.apply{isEnabled=account.purchaseReady})
             body.addView(button(t(355)){refreshPremium()}.apply{isEnabled=account.checkoutEnabled})
         }
         if(!status.signedIn){
@@ -3969,7 +4027,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun accountActions(){
         body.addView(label(t(307),20f).apply{setPadding(dp(4),dp(20),dp(4),dp(4))})
         body.addView(button(t(312)){busy=true;account.signOut(::completeAccount)})
-        val danger=Color.rgb(168,39,39)
+        val danger=SiteSuiteStyle.DANGER
         body.addView(button(t(313)){
             val confirmation=workDialog().setTitle(t(313)).setMessage(t(315))
                 .setNegativeButton(t(14),null).setPositiveButton(t(313)){_,_->
@@ -3977,11 +4035,6 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 }.create()
             confirmation.setOnShowListener{confirmation.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(danger)}
             confirmation.show()
-        }.apply{
-            setTypeface(null,Typeface.BOLD);setTextColor(Color.WHITE);minimumHeight=dp(52)
-            background=android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(0x33FFFFFF),
-                this@MainActivity.background(danger,10),null)
         })
     }
     private fun privateBackupFolder():String? =
@@ -3994,9 +4047,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         account.offlinePremium() || GuestTrial.active(guestTrial)
     private fun privateBackupSettings(){
         body.addView(label(SiteBackupLabels.title(language),20f))
-        if(canCreateLocalBackup())body.addView(button(t(263)){createSiteBackup()})
+        if(canCreateLocalBackup())body.addView(outlineButton(t(263),R.drawable.ic_suite_backup){createSiteBackup()})
         // Previously exported archives remain recoverable after Premium ends.
-        body.addView(button(t(264)){
+        body.addView(outlineButton(t(264),R.drawable.ic_suite_backup){
             workDialog().setTitle(t(264)).setMessage(t(266)).setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
                 try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="*/*";addCategory(Intent.CATEGORY_OPENABLE)},110)}
                 catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
