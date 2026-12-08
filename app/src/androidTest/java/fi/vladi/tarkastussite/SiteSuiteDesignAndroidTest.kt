@@ -3,7 +3,7 @@ package fi.vladi.tarkastussite
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
-import android.graphics.Bitmap
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
@@ -15,7 +15,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 
 @RunWith(AndroidJUnit4::class)
 class SiteSuiteDesignAndroidTest {
@@ -42,12 +41,12 @@ class SiteSuiteDesignAndroidTest {
     private fun capture(name:String) {
         val tag=InstrumentationRegistry.getArguments().getString("suiteCapture") ?: "phone"
         require(tag in setOf("phone","narrow", "landscape"))
-        val bitmap=checkNotNull(instrumentation.uiAutomation.takeScreenshot())
-        try {
-            File(context.filesDir,"suite-$tag-$name.png").outputStream().use{
-                assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG,100,it))
-            }
-        }finally{bitmap.recycle()}
+        require(name in setOf("home-calendar","calendar-editor","settings"))
+        // AGP uninstalls the target package after tests. Save the actual framebuffer
+        // through UiAutomation's shell, outside the app sandbox, before teardown.
+        val command="sh -c 'mkdir -p /data/local/tmp/site-suite && screencap -p /data/local/tmp/site-suite/suite-$tag-$name.png'"
+        val fd=instrumentation.uiAutomation.executeShellCommand(command)
+        ParcelFileDescriptor.AutoCloseInputStream(fd).use{it.readBytes()}
     }
 
     @Test fun siteHomeCalendarAndSettingsRenderAndStayNavigable() {
