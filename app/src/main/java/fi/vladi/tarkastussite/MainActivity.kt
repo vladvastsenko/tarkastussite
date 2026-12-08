@@ -1232,18 +1232,16 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val timeFormat=java.time.format.DateTimeFormatter.ofPattern("HH:mm",locale)
         val monthEvents=events.filter{java.time.YearMonth.from(it.date)==month}
             .sortedWith(compareBy<CalendarEvent>{it.date}.thenBy{it.time}.thenBy{it.id})
-        // Only today's events appear in the Home agenda, regardless of the browsed month.
+        // The Home agenda shows only direct calendar entries for today; linked deadlines stay in the grid and day dialog.
         val todayEvents=events.filter{it.date==today}.sortedWith(compareBy<CalendarEvent>{it.time}.thenBy{it.id})
-        val todayLinked=linked.filter{it.date==today}
         val monthLinked=linked.filter{java.time.YearMonth.from(it.date)==month}
-        if(todayEvents.isNotEmpty() || todayLinked.isNotEmpty()){
+        if(todayEvents.isNotEmpty()){
             panel.addView(label(t(56),16f).apply{setTypeface(null,Typeface.BOLD)})
             for(event in todayEvents){
                 val summary=event.time.format(timeFormat)+" · "+event.title+
                     (if(event.reminderMinutes!=null)"  ◷" else "")
                 panel.addView(editEntryButton(summary){calendarEventDialog(event)})
             }
-            for(deadline in todayLinked)panel.addView(button(calendarLinkedTitle(deadline)){calendarLinkedDialog(deadline)})
         }
         val navigation=LinearLayout(this).apply{gravity=android.view.Gravity.CENTER_VERTICAL}
         navigation.addView(button("‹"){
