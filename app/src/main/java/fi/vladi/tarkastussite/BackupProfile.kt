@@ -16,15 +16,15 @@ internal object BackupProfile {
     private val keys=texts.keys+images+flags+placementKeys+setOf(P+"logo_side",PdfLayoutOptions.COUNT,PdfPhotoQuality.PREFERENCE)
     private fun validate(key:String,value:JsonPrimitive){
         require(key in keys)
-        when(key){
-            in flags->require(!value.isString && value.booleanOrNull!=null)
-            in texts.keys->{
+        when{
+            key in flags->require(!value.isString && value.booleanOrNull!=null)
+            key in texts.keys->{
                 require(value.isString && value.content.length<=texts.getValue(key))
                 if(key=="profile_phone")require(SiteProfile.validPhone(value.content))
                 if(key=="profile_email")require(SiteProfile.validEmail(value.content))
                 require(value.content.none{it.isISOControl() && !(key in setOf(P+"header",P+"footer",P+"position",P+"legal_address") && it=='\n')})
             }
-            in images->{
+            key in images->{
                 require(value.isString && value.content.length<=4*1024*1024)
                 if(value.content.isNotEmpty()){
                     val bytes=Base64.decode(value.content,Base64.DEFAULT)
