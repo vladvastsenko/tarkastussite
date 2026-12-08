@@ -6,8 +6,24 @@ plugins {
 val siteFirebase = providers.gradleProperty("siteFirebase").orNull == "true"
 val siteCheckout = siteFirebase && providers.gradleProperty("sitePremiumCheckout").orNull == "true"
 val siteTrialServer = siteFirebase && providers.gradleProperty("siteTrialServer").orNull == "true"
-val siteAdsAppId = providers.gradleProperty("siteAdMobAppId").orNull ?: "ca-app-pub-3940256099942544~3347511713"
-val siteBannerId = providers.gradleProperty("siteBannerId").orNull ?: "ca-app-pub-3940256099942544/6300978111"
+val siteProductionAdsValue = providers.gradleProperty("siteProductionAds").orNull
+require(siteProductionAdsValue in listOf(null, "true", "false")) { "siteProductionAds must be true or false" }
+val siteProductionAds = siteProductionAdsValue == "true"
+val siteAdsAppId = providers.gradleProperty("siteAdMobAppId").orNull
+val siteBannerId = providers.gradleProperty("siteBannerId").orNull
+val siteTestPublisher = "3940256099942544"
+val siteTestAppId = "ca-app-pub-$siteTestPublisher~3347511713"
+val siteTestBannerId = "ca-app-pub-$siteTestPublisher/6300978111"
+if (siteProductionAds) {
+    require(siteFirebase) { "Production Site ads require siteFirebase=true" }
+    val appPublisher = Regex("ca-app-pub-([0-9]{16})~[0-9]{10}").matchEntire(siteAdsAppId.orEmpty())?.groupValues?.get(1)
+    val bannerPublisher = Regex("ca-app-pub-([0-9]{16})/[0-9]{10}").matchEntire(siteBannerId.orEmpty())?.groupValues?.get(1)
+    require(appPublisher != null && appPublisher == bannerPublisher && appPublisher != siteTestPublisher) {
+        "Production Site ads require the owner's non-test siteAdMobAppId and siteBannerId from the same AdMob publisher"
+    }
+} else {
+    require(siteAdsAppId == null && siteBannerId == null) { "AdMob production IDs require siteProductionAds=true" }
+}
 if (siteFirebase) {
     require(file("google-services.json").isFile) { "Firebase configuration required for siteFirebase" }
     apply(plugin = "com.google.gms.google-services")
@@ -27,12 +43,27 @@ android {
             buildConfigField("boolean","SITE_DEVELOPER_TEST",(siteFirebase && !siteCheckout && !siteTrialServer).toString())
         }
     }
+    for (variant in listOf("debug", "developer", "release")) {
+        val isLive = variant == "release" && siteProductionAds
+        val isTest = variant != "release" && siteFirebase
+        buildTypes.getByName(variant).apply {
+            buildConfigField("boolean", "SITE_ADS_ENABLED", (isLive || isTest).toString())
+            buildConfigField("boolean", "SITE_PRODUCTION_ADS", isLive.toString())
+            if (isLive || isTest) {
+                val banner = if (isLive) requireNotNull(siteBannerId) else siteTestBannerId
+                buildConfigField("String", "SITE_BANNER_ID", "\"$banner\"")
+                manifestPlaceholders["siteAdMobAppId"] = if (isLive) requireNotNull(siteAdsAppId) else siteTestAppId
+            }
+        }
+        sourceSets.getByName(variant).apply {
+            java.srcDir(if (isLive || isTest) "src/adsEnabled/java" else "src/adsDisabled/java")
+            if (isLive || isTest) manifest.srcFile("src/adsEnabled/AndroidManifest.xml")
+        }
+    }
     defaultConfig {
         buildConfigField("boolean","SITE_DEVELOPER_TEST","false")
         buildConfigField("boolean","SITE_CHECKOUT",siteCheckout.toString())
         buildConfigField("boolean","SITE_TRIAL_SERVER",siteTrialServer.toString())
-        buildConfigField("String","SITE_BANNER_ID","\"$siteBannerId\"")
-        manifestPlaceholders["siteAdMobAppId"] = siteAdsAppId
         applicationId = "fi.vladi.tarkastussite"
         minSdk = 26
         targetSdk = 36
@@ -54,8 +85,11 @@ dependencies {
         implementation("com.google.firebase:firebase-functions")
         implementation("com.google.firebase:firebase-appcheck-playintegrity")
         implementation("com.android.billingclient:billing:8.1.0")
-        implementation("com.google.android.gms:play-services-ads:24.7.0")
-        implementation("com.google.android.ump:user-messaging-platform:3.2.0")
+        val adVariants = if (siteProductionAds) listOf("debug", "developer", "release") else listOf("debug", "developer")
+        for (variant in adVariants) {
+            add("${variant}Implementation", "com.google.android.gms:play-services-ads:24.7.0")
+            add("${variant}Implementation", "com.google.android.ump:user-messaging-platform:3.2.0")
+        }
         implementation("androidx.credentials:credentials:1.3.0")
         implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
         implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")

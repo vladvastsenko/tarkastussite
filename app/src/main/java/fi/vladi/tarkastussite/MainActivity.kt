@@ -4106,7 +4106,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         busy=true
         account.startAccountTrial(bound,::completeAccount)
     }
-    private fun siteAdsAllowed() = account.enabled && internet.online &&
+    private fun siteAdsAllowed() = BuildConfig.SITE_ADS_ENABLED && account.enabled && internet.online &&
         GuestTrial.adsAllowed(account.adsAllowed(),guestTrial.takeUnless{account.developerFree()})
     private fun updateGuestTrial(refreshUi: Boolean = true) {
         premiumHandler.removeCallbacks(trialTick)

@@ -174,7 +174,7 @@ internal class SiteAccount(private val activity:Activity) {
         val s=status()
         if(DeveloperPremium.eligible(BuildConfig.SITE_DEVELOPER_TEST,s))return !premium()
         if(!checkoutEnabled)return if(trialServerEnabled)!offlinePremium()
-            else BuildConfig.SITE_DEVELOPER_TEST && !s.signedIn
+            else SiteAdEligibility.withoutBackend(BuildConfig.SITE_DEVELOPER_TEST, BuildConfig.SITE_PRODUCTION_ADS, s)
         return freeKnown && !offlinePremium() && !registrationReady && !pending
     }
     private fun clearLease(){lease=null;freeKnown=false}
