@@ -531,7 +531,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         markupId=state?.getString("markupId")
         restoreMarkup=markupDraftName!=null && markupKind!=null && markupId!=null
         dao = SiteDatabase.get(this).dao()
-        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(SiteSuiteStyle.CANVAS) }
+        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(SiteSuiteStyle.ENTRY_CANVAS) }
         root.setOnApplyWindowInsetsListener { view, insets ->
             @Suppress("DEPRECATION")
             view.setPadding(insets.systemWindowInsetLeft + dp(12), insets.systemWindowInsetTop + dp(8), insets.systemWindowInsetRight + dp(12), insets.systemWindowInsetBottom + dp(8))
@@ -757,15 +757,22 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         timerHandler.removeCallbacks(timerTick);timerText=null;timerState=null
         if(adsDelegate.isInitialized())ads.detach()
         root.removeAllViews()
-        if(locked()){renderAppLock();return}
+        val appLocked=locked()
+        root.setBackgroundColor(if(appLocked || welcomeVisible) SiteSuiteStyle.ENTRY_CANVAS else SiteSuiteStyle.CANVAS)
+        if(appLocked){renderAppLock();return}
         if(welcomeVisible) { renderWelcome(); return }
         if (guideVisible) {
             val manual = siteGuideManual()
             if (manual != null) { renderSiteGuide(manual); return }
             guideVisible = false
         }
-        val header=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER_VERTICAL}
-        header.addView(label("Tarkastus Site",24f).apply{setTypeface(null,Typeface.BOLD)},LinearLayout.LayoutParams(0,-2,1f))
+        val header=LinearLayout(this).apply{
+            orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER_VERTICAL
+            SiteSuiteStyle.brandBar(this)
+        }
+        header.addView(label(SiteSuiteStyle.APP_NAME,24f).apply{
+            setTypeface(null,Typeface.BOLD);setTextColor(SiteSuiteStyle.ACCENT)
+        },LinearLayout.LayoutParams(0,-2,1f))
         if(screen!=SiteNavigation.HOME)header.addView(button(t(270)){navigate(SiteNavigation.HOME)}.apply{maxWidth=dp((resources.configuration.screenWidthDp/3).coerceIn(72,160))})
         header.addView(LinearLayout(this).apply{
             orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER

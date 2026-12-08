@@ -3,6 +3,9 @@ package fi.vladi.tarkastussite
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.View
@@ -38,6 +41,20 @@ class SiteSuiteDesignAndroidTest {
         fail("The expected Site screen did not appear")
     }
 
+    private fun assertBrandBar(activity:MainActivity) {
+        val name = activity.window.decorView.all().filterIsInstance<TextView>().single { it.isShown && it.text == SiteSuiteStyle.APP_NAME }
+        val bar = name.parent as View
+        val background = (bar.background as GradientDrawable).color!!.defaultColor
+        val canvas = ((bar.parent as View).background as ColorDrawable).color
+        assertEquals(0xffe0f0e5.toInt(), background)
+        assertEquals(0xfff0f7f1.toInt(), canvas)
+        assertEquals(SiteSuiteStyle.ACCENT, name.currentTextColor)
+        val textLuminance = Color.luminance(name.currentTextColor)
+        val backgroundLuminance = Color.luminance(background)
+        assertTrue("Brand name must retain at least 4.5:1 contrast", (backgroundLuminance + 0.05f) / (textLuminance + 0.05f) >= 4.5f)
+        assertTrue("Brand name cannot be truncated at large font scale", name.layout.getLineEnd(name.lineCount - 1) == name.length())
+    }
+
     private fun capture(name:String) {
         val tag=InstrumentationRegistry.getArguments().getString("suiteCapture") ?: "phone"
         require(tag in setOf("phone","narrow", "landscape"))
@@ -71,6 +88,7 @@ class SiteSuiteDesignAndroidTest {
                 assertTrue(configuration.screenWidthDp>=900)
             }
             await{activity.window.decorView.all().filterIsInstance<TextView>().any{it.text==t(345) && it.isShown}}
+            instrumentation.runOnMainSync{assertBrandBar(activity as MainActivity)}
             capture("home-calendar")
             instrumentation.runOnMainSync{
                 val views=activity.window.decorView.all().toList()
@@ -99,6 +117,7 @@ class SiteSuiteDesignAndroidTest {
                 activity.window.decorView.all().firstOrNull{it.isShown && it.contentDescription==t(3)}?.performClick()==true
             }
             await{activity.window.decorView.all().filterIsInstance<TextView>().any{it.text=="Google Drive" && it.isShown}}
+            instrumentation.runOnMainSync{assertBrandBar(activity as MainActivity)}
             capture("settings")
         }finally{
             instrumentation.runOnMainSync{activity.finish()}

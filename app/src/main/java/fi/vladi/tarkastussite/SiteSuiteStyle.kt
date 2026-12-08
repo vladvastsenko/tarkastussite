@@ -14,7 +14,10 @@ import android.widget.TextView
 
 /** Site implementation of the visual tokens shared across Tarkastus Suite. */
 internal object SiteSuiteStyle {
-    const val CANVAS = 0xfff1f5f3.toInt()
+    const val CANVAS = 0xfff0f7f1.toInt()
+    const val BRAND_BAR = 0xffe0f0e5.toInt()
+    const val ENTRY_CANVAS = 0xfff1f5f3.toInt()
+    const val APP_NAME = "Tarkastus Site"
     const val INK = 0xff1c302c.toInt()
     const val SECONDARY = 0xff465954.toInt()
     const val BORDER = 0xffd8e1dd.toInt()
@@ -54,6 +57,10 @@ internal object SiteSuiteStyle {
             )
             elevation = dp(1).toFloat()
         }
+    }
+
+    fun brandBar(view: View) {
+        with(view) { background = shape(BRAND_BAR) }
     }
 
     fun panel(view: View) {
