@@ -27,8 +27,13 @@ class SiteGuideFlowTest {
             assertTrue("$locale: open route missing",CommonDrivePdf.openLabel(locale) in drive)
             assertTrue("$locale: PDF-only scope missing",CommonDrivePdf.scopeLabel(locale) in drive)
             assertFalse("$locale: obsolete project transfer in manual",DriveWorkspaceLabels.get(locale).scope in drive)
-            assertTrue(Labels.text(locale, 263) in manual.chapters.single { it.id == "backup" }.paragraphs.joinToString())
+            val backup = manual.chapters.single { it.id == "backup" }.paragraphs
+            val backupPath = "${Labels.text(locale, 3)} → ${SiteBackupLabels.title(locale)}"
+            assertEquals("$backupPath → ${Labels.text(locale, 263)} (Premium)", backup[0])
+            assertEquals("$backupPath → ${Labels.text(locale, 264)}", backup[2])
         }
+        assertEquals(Labels.names.keys, SiteBackupLabels.languages)
+        assertEquals("Личные резервные копии", SiteBackupLabels.title("ru"))
         assertEquals("Руководство пользователя", SiteGuide.load(context, "ru")?.title)
         assertEquals(SiteGuide.load(context, "en"), SiteGuide.load(context, "../unknown"))
     }

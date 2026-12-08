@@ -42,9 +42,9 @@ internal object SiteGuide {
             val heading = if(id=="drive")CommonDrivePdf.openLabel(locale) else chapter.getString("heading")
             val paragraphs = when (id) {
                 "backup" -> listOf(
-                    "${text(3)} → ${text(262)} → ${text(263)}",
+                    "${text(3)} → ${SiteBackupLabels.title(locale)} → ${text(263)} (Premium)",
                     text(265),
-                    "${text(3)} → ${text(262)} → ${text(264)}",
+                    "${text(3)} → ${SiteBackupLabels.title(locale)} → ${text(264)}",
                     text(266),
                     "${text(370)}: ${text(371)}"
                 )

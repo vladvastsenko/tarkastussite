@@ -2314,6 +2314,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                         type=if(zip)"application/zip" else if(encrypted)"application/octet-stream" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                         addCategory(Intent.CATEGORY_OPENABLE)
+                        if(localZipBackup)putExtra(Intent.EXTRA_LOCAL_ONLY,true)
                         val filename=if(localZipBackup){
                             val timestamp=java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd_HH-mm-ss",java.util.Locale.ROOT))
                             "Tarkastus_Site_backup_$timestamp.zip"
@@ -3564,15 +3565,6 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             body.addView(button(t(353)){accountPageOpen=true;render();refreshPremium()})
             if(ads.privacyRequired())body.addView(button(t(364)){ads.privacy{render()}})
         }
-        body.addView(label(t(262),20f))
-        body.addView(label(t(265),14f))
-        body.addView(button(t(263)){createSiteBackup()})
-        body.addView(button(t(264)){
-            workDialog().setTitle(t(264)).setMessage(t(266)).setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
-                try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="*/*";addCategory(Intent.CATEGORY_OPENABLE)},110)}
-                catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
-            }.show()
-        })
         privateBackupSettings()
         driveWorkspaceSettings()
         if(accountStatus?.available==true && accountStatus.signedIn)accountActions()
@@ -4031,10 +4023,21 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 !WorkspaceAccess.overlap(it,prefs.getString("tep_tree",null)) &&
                 WorkspaceAccess.persisted(contentResolver,Uri.parse(it))
         }
+    private fun canCreateLocalBackup():Boolean =
+        account.offlinePremium() || GuestTrial.active(guestTrial)
     private fun privateBackupSettings(){
-        body.addView(label(t(370),20f))
+        body.addView(label(SiteBackupLabels.title(language),20f))
+        if(canCreateLocalBackup())body.addView(button(t(263)){createSiteBackup()})
+        // Previously exported archives remain recoverable after Premium ends.
+        body.addView(button(t(264)){
+            workDialog().setTitle(t(264)).setMessage(t(266)).setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
+                try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="*/*";addCategory(Intent.CATEGORY_OPENABLE)},110)}
+                catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+            }.show()
+        })
+        if(!sharedWorkspaceAllowed())return
+        body.addView(label(t(370),16f))
         body.addView(label(t(371),14f))
-        if(!sharedWorkspaceAllowed()){body.addView(label(t(365),14f));return}
         val folder=privateBackupFolder()
         body.addView(label(t(if(folder==null)246 else 247)))
         if(folder==null && prefs.getString("private_backup_tree",null)!=null)body.addView(label(t(18),14f))
@@ -4201,7 +4204,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
 
     private fun createSiteBackup() {
-        if(busy)return
+        if(busy || !canCreateLocalBackup())return
         val settings=SiteBackup.Settings(language,defaultDocumentLanguage(),prefs.getBoolean("onboarding_complete",false),prefs.getString("tep_workspace",null),defaultCurrency())
         val file=File(cacheDir,"backup-"+java.util.UUID.randomUUID()+".zip")
         busy=true;worker.execute{
