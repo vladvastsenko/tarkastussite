@@ -42,22 +42,18 @@ internal object SiteGuide {
             val heading = if(id=="drive")CommonDrivePdf.openLabel(locale) else chapter.getString("heading")
             val paragraphs = when (id) {
                 "backup" -> listOf(
-                    "${text(3)} → ${text(262)} → ${text(263)}",
+                    "${text(3)} → ${SiteBackupLabels.title(locale)} → ${text(263)} (Premium)",
                     text(265),
-                    "${text(3)} → ${text(262)} → ${text(264)}",
+                    "${text(3)} → ${SiteBackupLabels.title(locale)} → ${text(264)}",
                     text(266),
                     "${text(370)}: ${text(371)}"
                 )
-                "drive" -> {
-                    val copy = DriveWorkspaceLabels.get(locale)
-                    listOf(
-                        "${text(3)} → Google Drive → ${copy.chooseFolder}",
-                        text(365),
-                        "${CommonDrivePdf.publishLabel(locale)}  ·  ${CommonDrivePdf.openLabel(locale)}",
-                        CommonDrivePdf.scopeLabel(locale),
-                        "${text(370)}: ${text(371)}"
-                    )
-                }
+                "drive" -> listOf(
+                    "${text(3)} → Google Drive → ${SiteSharedPdfLabels.choose(locale)}",
+                    CommonDrivePdf.openLabel(locale),
+                    SiteSharedPdfLabels.hint(locale),
+                    text(365)
+                )
                 else -> chapter.getJSONArray("body").let { array -> List(array.length()) { array.getString(it) } }
             }
             require(heading.isNotBlank() && paragraphs.isNotEmpty() && paragraphs.none(String::isBlank))

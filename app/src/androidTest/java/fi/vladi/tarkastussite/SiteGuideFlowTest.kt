@@ -23,12 +23,19 @@ class SiteGuideFlowTest {
             assertTrue(manual.intro.length > 30)
             assertTrue(manual.chapters.all { it.heading.isNotBlank() && it.paragraphs.all(String::isNotBlank) })
             val drive = manual.chapters.single { it.id == "drive" }.paragraphs.joinToString()
-            assertTrue("$locale: publish route missing",CommonDrivePdf.publishLabel(locale) in drive)
+            assertFalse("$locale: obsolete publication route",CommonDrivePdf.publishLabel(locale) in drive)
+            assertTrue("$locale: choose route missing",SiteSharedPdfLabels.choose(locale) in drive)
             assertTrue("$locale: open route missing",CommonDrivePdf.openLabel(locale) in drive)
-            assertTrue("$locale: PDF-only scope missing",CommonDrivePdf.scopeLabel(locale) in drive)
+            assertTrue("$locale: PDF-only scope missing",SiteSharedPdfLabels.hint(locale) in drive)
             assertFalse("$locale: obsolete project transfer in manual",DriveWorkspaceLabels.get(locale).scope in drive)
-            assertTrue(Labels.text(locale, 263) in manual.chapters.single { it.id == "backup" }.paragraphs.joinToString())
+            val backup = manual.chapters.single { it.id == "backup" }.paragraphs
+            val backupPath = "${Labels.text(locale, 3)} → ${SiteBackupLabels.title(locale)}"
+            assertEquals("$backupPath → ${Labels.text(locale, 263)} (Premium)", backup[0])
+            assertEquals("$backupPath → ${Labels.text(locale, 264)}", backup[2])
         }
+        assertEquals(Labels.names.keys, SiteBackupLabels.languages)
+        assertEquals(Labels.names.keys, SiteSharedPdfLabels.languages)
+        assertEquals("Личные резервные копии", SiteBackupLabels.title("ru"))
         assertEquals("Руководство пользователя", SiteGuide.load(context, "ru")?.title)
         assertEquals(SiteGuide.load(context, "en"), SiteGuide.load(context, "../unknown"))
     }
