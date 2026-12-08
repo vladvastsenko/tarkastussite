@@ -1413,8 +1413,26 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         f.addView(presets)
         addCalendarReminderSettings(f)
         enabled.setOnCheckedChangeListener{_,checked->minutes.isEnabled=checked}
-        val builder=workDialog().setTitle(t(if(old==null)346 else 347))
+        val titleText=t(if(old==null)346 else 347)
+        val builder=workDialog()
             .setView(ScrollView(this).apply{addView(f)}).setNegativeButton(t(14),null).setPositiveButton(t(13),null)
+        val config=resources.configuration
+        if(config.screenWidthDp<=360 || config.fontScale>=1.3f){
+            // A tall modal can hide the host bar on narrow screens. Keep the report
+            // title intact and show the app name in the existing title area.
+            builder.setCustomTitle(LinearLayout(this).apply{
+                orientation=LinearLayout.VERTICAL
+                setPaddingRelative(dp(24),dp(10),dp(24),dp(4))
+                addView(label(SiteSuiteStyle.APP_NAME,14f).apply{
+                    setTextColor(SiteSuiteStyle.ACCENT);setTypeface(null,Typeface.BOLD)
+                    setPaddingRelative(0,0,0,0)
+                })
+                addView(label(titleText,20f).apply{
+                    setPaddingRelative(0,dp(2),0,0)
+                    androidx.core.view.ViewCompat.setAccessibilityHeading(this,true)
+                })
+            })
+        }else builder.setTitle(titleText)
         if(old!=null)builder.setNeutralButton(t(34),null)
         val dlg=builder.create()
         dlg.setOnShowListener{

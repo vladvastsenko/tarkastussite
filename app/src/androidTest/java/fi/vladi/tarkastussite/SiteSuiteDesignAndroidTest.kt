@@ -109,6 +109,12 @@ class SiteSuiteDesignAndroidTest {
                 SystemClock.sleep(70)
             }
             assertTrue("Calendar editor not opened",opened)
+            if(configuration.screenWidthDp<=360 || configuration.fontScale>=1.3f){
+                val titleArea=instrumentation.uiAutomation.rootInActiveWindow
+                val matching=titleArea?.findAccessibilityNodeInfosByText(SiteSuiteStyle.APP_NAME).orEmpty()
+                assertTrue("An expansive calendar dialog needs its own app name",
+                    matching.any{it.isVisibleToUser && it.text==SiteSuiteStyle.APP_NAME})
+            }
             capture("calendar-editor")
             val cancel=instrumentation.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(t(14)).orEmpty()
                 .firstOrNull{it.text?.toString()==t(14) && it.isClickable}
