@@ -2,10 +2,12 @@ package fi.vladi.tarkastussite
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
+import android.graphics.drawable.RippleDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -59,7 +61,14 @@ internal object SharedPdfPicker {
                     override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
                         val row = (convertView as? TextView) ?: TextView(activity).apply {
                             SiteSuiteStyle.text(this, 16f)
-                            SiteSuiteStyle.tile(this)
+                            background = RippleDrawable(
+                                ColorStateList.valueOf(0x2123655d),
+                                GradientDrawable().apply {
+                                    setColor(Color.WHITE)
+                                    setStroke(dp(1), 0xff7f9388.toInt())
+                                    cornerRadius = dp(SiteSuiteStyle.CORNER).toFloat()
+                                }, null
+                            )
                             setTextColor(SiteSuiteStyle.ACCENT)
                             gravity = Gravity.START or Gravity.CENTER_VERTICAL
                             textAlignment = View.TEXT_ALIGNMENT_VIEW_START
@@ -79,16 +88,23 @@ internal object SharedPdfPicker {
                 setPaddingRelative(0, dp(8), 0, dp(8))
             }, LinearLayout.LayoutParams(-1, -2))
         }
-        val refreshButton = android.widget.Button(activity).apply {
+        val refreshButton = android.widget.Button(activity, null, android.R.attr.borderlessButtonStyle).apply {
             text = copy.refresh
             isAllCaps = false
             SiteSuiteStyle.text(this, 14f)
             setTextColor(SiteSuiteStyle.ACCENT)
             minimumHeight = dp(SiteSuiteStyle.TOUCH)
             minHeight = minimumHeight
+            setPaddingRelative(dp(12), 0, dp(12), 0)
         }
         content.addView(refreshButton, LinearLayout.LayoutParams(-2, -2).apply { topMargin = content.dp(4) })
-        val dialog = builder.setTitle(title).setView(content)
+        val heading = TextView(activity).apply {
+            text = title
+            SiteSuiteStyle.text(this, 22f)
+            setPaddingRelative(dp(24), dp(20), dp(24), dp(6))
+            androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
+        }
+        val dialog = builder.setCustomTitle(heading).setView(content)
             .setNegativeButton("← " + copy.back) { _, _ -> back() }.create()
         // Close before handing control to the folder loader or the in-app PDF preview.
         if (entries.isNotEmpty()) {
