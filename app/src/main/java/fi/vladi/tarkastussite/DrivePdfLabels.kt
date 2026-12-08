@@ -29,6 +29,38 @@ internal object DrivePdfLabels {
         "uk" to Text("Відкрити PDF з Google Диска","PDF у підключеній папці","Не вдалося відкрити PDF (макс. 64 МБ)."),
         "is" to Text("Opna PDF úr Google Drive","PDF-skjöl í tengdri möppu","Ekki tókst að opna PDF (hámark 64 MB).")
     )
+    data class Browser(val refresh:String,val back:String)
+    private val browserRows=mapOf(
+        "en" to Browser("Refresh","Back"),
+        "fi" to Browser("Päivitä","Takaisin"),
+        "sv" to Browser("Uppdatera","Tillbaka"),
+        "nb" to Browser("Oppdater","Tilbake"),
+        "da" to Browser("Opdater","Tilbage"),
+        "et" to Browser("Värskenda","Tagasi"),
+        "lv" to Browser("Atsvaidzināt","Atpakaļ"),
+        "lt" to Browser("Atnaujinti","Atgal"),
+        "ru" to Browser("Обновить","Назад"),
+        "fr" to Browser("Actualiser","Retour"),
+        "es" to Browser("Actualizar","Atrás"),
+        "it" to Browser("Aggiorna","Indietro"),
+        "de" to Browser("Aktualisieren","Zurück"),
+        "pl" to Browser("Odśwież","Wstecz"),
+        "pt" to Browser("Atualizar","Voltar"),
+        "cs" to Browser("Obnovit","Zpět"),
+        "ro" to Browser("Reîmprospătează","Înapoi"),
+        "hu" to Browser("Frissítés","Vissza"),
+        "el" to Browser("Ανανέωση","Πίσω"),
+        "sk" to Browser("Obnoviť","Späť"),
+        "bg" to Browser("Обнови","Назад"),
+        "hr" to Browser("Osvježi","Natrag"),
+        "sl" to Browser("Osveži","Nazaj"),
+        "uk" to Browser("Оновити","Назад"),
+        "is" to Browser("Endurhlaða","Til baka"),
+    )
+    fun browser(language:String)=browserRows[language] ?: browserRows.getValue("en")
+    fun browserComplete()=browserRows.keys==Labels.names.keys && browserRows.values.all{
+        it.refresh.isNotBlank() && it.back.isNotBlank()
+    }
     fun get(language:String)=rows[language] ?: rows.getValue("en")
     fun complete()=rows.keys==Labels.names.keys && rows.values.all {
         it.open.isNotBlank() && it.browse.isNotBlank() && it.failure.isNotBlank()

@@ -4384,23 +4384,24 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             runOnUiThread{
                 busy=false
                 if(isDestroyed || isFinishing || !allowed())return@runOnUiThread
-                val copy=DrivePdfLabels.get(language)
-                val title=trail.lastOrNull()?.let{DrivePdfPreview.displayName(it.name)} ?: copy.browse
-                result.onSuccess{items->
-                    workDialog().setTitle(title).apply {
-                        if(items.isEmpty())setMessage(t(15))
-                        else setItems(items.map{(if(it.folder)"▸ " else "")+DrivePdfPreview.displayName(it.name)}.toTypedArray()){_,i->
-                            val item=items[i]
-                            if(item.folder)browseDrivePdfFolder(connected,trail+item)
-                            else openDrivePdf(::allowed,item.name,commonActions=true){transport.openPdf(trail,item)}
-                        }
-                        if(trail.isNotEmpty())setNeutralButton("‹"){_,_->browseDrivePdfFolder(connected,trail.dropLast(1))}
-                        setNegativeButton(t(14),null)
-                    }.show()
-                }.onFailure{
-                    workDialog().setTitle(title).setMessage(t(18))
-                        .setNegativeButton(t(14),null).show()
-                }
+                val items=result.getOrDefault(emptyList())
+                val title=trail.lastOrNull()?.let{DrivePdfPreview.displayName(it.name)} ?: SharedPdfPicker.ROOT_TITLE
+                SharedPdfPicker.show(
+                    activity=this, builder=workDialog(), title=title, language=language,
+                    entries=items.map{SharedPdfPicker.caption(it.name,it.folder)},
+                    status=when {
+                        result.isFailure -> t(18)
+                        items.isEmpty() -> t(15)
+                        else -> null
+                    },
+                    select={ i ->
+                        val item=items[i]
+                        if(item.folder)browseDrivePdfFolder(connected,trail+item)
+                        else openDrivePdf(::allowed,item.name,commonActions=true){transport.openPdf(trail,item)}
+                    },
+                    refresh={browseDrivePdfFolder(connected,trail)},
+                    back={if(trail.isNotEmpty())browseDrivePdfFolder(connected,trail.dropLast(1))},
+                )
             }
         }
     }

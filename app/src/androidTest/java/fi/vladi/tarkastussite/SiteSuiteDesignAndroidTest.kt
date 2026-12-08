@@ -1,5 +1,6 @@
 package fi.vladi.tarkastussite
 
+import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -12,6 +13,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ListView
 import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -58,7 +60,7 @@ class SiteSuiteDesignAndroidTest {
     private fun capture(name:String) {
         val tag=InstrumentationRegistry.getArguments().getString("suiteCapture") ?: "phone"
         require(tag in setOf("phone","narrow", "landscape"))
-        require(name in setOf("home-calendar","calendar-editor","settings"))
+        require(name in setOf("home-calendar","calendar-editor","settings","shared-pdf-picker"))
         // AGP uninstalls the target package after tests. Save the actual framebuffer
         // through UiAutomation's shell, outside the app sandbox, before teardown.
         val command="screencap -p /data/local/tmp/site-suite-$tag-$name.png"
@@ -125,6 +127,54 @@ class SiteSuiteDesignAndroidTest {
             await{activity.window.decorView.all().filterIsInstance<TextView>().any{it.text=="Google Drive" && it.isShown}}
             instrumentation.runOnMainSync{assertBrandBar(activity as MainActivity)}
             capture("settings")
+            val folder = SharedPdfPicker.caption("Fixture Folder", true)
+            val longName = SharedPdfPicker.caption(
+                "Fixture — example project documentation with a long sample name and multiple words for wrapping.pdf", false
+            )
+            var selected = -1
+            var refreshCount = 0
+            var backCount = 0
+            lateinit var dialog: AlertDialog
+            fun open(rows:List<String>) {
+                dialog = SharedPdfPicker.show(
+                    activity, AlertDialog.Builder(activity), SharedPdfPicker.ROOT_TITLE, lang,
+                    rows, if (rows.isEmpty()) t(15) else null,
+                    { selected = it }, { refreshCount++ }, { backCount++ },
+                )
+            }
+            try {
+                instrumentation.runOnMainSync { open(listOf(folder, longName, SharedPdfPicker.caption("Fixture-Two.pdf", false))) }
+                await { (dialog.window?.decorView?.all()?.filterIsInstance<ListView>()?.firstOrNull()?.childCount ?: 0) >= 2 }
+                capture("shared-pdf-picker")
+                instrumentation.runOnMainSync {
+                    val decor = checkNotNull(dialog.window).decorView
+                    val list = decor.all().filterIsInstance<ListView>().single()
+                    val first = list.getChildAt(0) as TextView
+                    val second = list.getChildAt(1) as TextView
+                    val density = activity.resources.displayMetrics.density
+                    assertEquals(folder, first.text.toString())
+                    assertEquals(longName, second.text.toString())
+                    assertTrue(first.height + 1 >= 48 * density)
+                    assertTrue(second.layout.getLineEnd(second.lineCount - 1) == longName.length)
+                    if(scenario=="narrow")assertTrue(second.lineCount > 1)
+                    assertTrue(list.performItemClick(second, 1, list.adapter.getItemId(1)))
+                    assertEquals(1, selected)
+                    open(emptyList())
+                    val copy = DrivePdfLabels.browser(lang)
+                    val refreshed = checkNotNull(dialog.window).decorView.all().filterIsInstance<Button>()
+                        .single { it.text == copy.refresh }
+                    assertTrue(refreshed.performClick())
+                    assertEquals(1, refreshCount)
+                    open(listOf(folder))
+                    val backButton = dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
+                    assertEquals("← " + copy.back, backButton.text.toString())
+                    assertTrue(backButton.performClick())
+                }
+                instrumentation.waitForIdleSync()
+                assertEquals(1, backCount)
+            } finally {
+                instrumentation.runOnMainSync { dialog.dismiss() }
+            }
         }finally{
             instrumentation.runOnMainSync{activity.finish()}
             prefs.edit().apply{

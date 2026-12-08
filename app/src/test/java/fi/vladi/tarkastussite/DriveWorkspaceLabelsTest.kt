@@ -6,6 +6,8 @@ import org.junit.Test
 class DriveWorkspaceLabelsTest {
     @Test fun allSiteLanguagesHaveCompleteNormalDriveLabels() {
         assertTrue(DriveWorkspaceLabels.complete())
+        assertTrue(DrivePdfLabels.browserComplete())
+        assertEquals(DrivePdfLabels.Browser("Päivitä","Takaisin"), DrivePdfLabels.browser("fi"))
         for(language in Labels.names.keys){
             val row=DriveWorkspaceLabels.get(language)
             assertNotEquals(language,row.chooseFolder,row.changeFolder)
