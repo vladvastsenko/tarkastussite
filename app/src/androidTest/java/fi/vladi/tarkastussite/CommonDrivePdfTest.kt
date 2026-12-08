@@ -100,6 +100,32 @@ class CommonDrivePdfTest {
         }finally{root.deleteRecursively()}
     }
 
+    @Test fun explicitPdfSaveWritesOnlyNewPdfInTheSelectedRootAndKeepsSourceOnFailure(){
+        val cache=InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+        val root=File(cache,"common-test-"+java.util.UUID.randomUUID()).apply{check(mkdir())}
+        try{
+            val provider=MockDrive(root,seedCommon=false)
+            File(root,"original").writeText("%PDF-1.6\n%%EOF\n")
+            val tree=DocumentsContract.buildTreeDocumentUri("test.site.common","root")
+            val remote=SafWorkspace(ContentResolver.wrap(provider),tree)
+            val source=File(root,"export.pdf").apply{writeText("%PDF-1.4\n%%EOF\n")}
+            val good=CommonDrivePdf.fileName("Example")
+            remote.savePdfInSharedRoot(source,good){true}
+            val list=remote.pdfItems(emptyList())
+            assertEquals(setOf("Original.pdf","TarkastusPro_PDF",good),list.map{it.name}.toSet())
+            assertArrayEquals(source.readBytes(),remote.openPdf(emptyList(),list.single{it.name==good}).use{it.readBytes()})
+            assertEquals("%PDF-1.6\n%%EOF\n",remote.openPdf(emptyList(),list.single{it.name=="Original.pdf"}).use{it.bufferedReader().readText()})
+            assertThrows(IllegalArgumentException::class.java){remote.savePdfInSharedRoot(source,good){true}}
+            assertThrows(IllegalStateException::class.java){remote.savePdfInSharedRoot(source,CommonDrivePdf.fileName("Denied")){false}}
+            val denied=CommonDrivePdf.fileName("Interrupted")
+            provider.failWrite=true
+            assertThrows(java.io.FileNotFoundException::class.java){remote.savePdfInSharedRoot(source,denied){true}}
+            assertTrue(source.isFile)
+            assertFalse(denied in remote.pdfItems(emptyList()).map{it.name})
+            assertEquals(listOf("root","root"),provider.creationParents)
+        }finally{root.deleteRecursively()}
+    }
+
     private class MockDrive(private val disk:File,seedCommon:Boolean=true):ContentProvider(){
         data class Row(val id:String,val name:String,val mime:String,val parent:String)
         private val rows=linkedMapOf(

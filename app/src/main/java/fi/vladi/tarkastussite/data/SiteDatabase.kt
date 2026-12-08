@@ -254,6 +254,32 @@ interface SiteDao {
         require(warrantyPhotos().count{it.eventId==value.eventId && it.phase==value.phase}<20)
         insertWarrantyPhoto(value)
     }
+    @Query("SELECT * FROM site_defects ORDER BY date DESC,createdAt DESC,id")
+    fun siteDefects():List<SiteDefect>
+    @Query("SELECT * FROM site_defects WHERE id=:id")
+    fun siteDefect(id:String):SiteDefect?
+    @Insert(onConflict=OnConflictStrategy.ABORT) fun insertSiteDefect(value:SiteDefect)
+    @Update fun updateSiteDefect(value:SiteDefect):Int
+    @Query("DELETE FROM site_defects WHERE id=:id") fun deleteSiteDefect(id:String):Int
+    @Transaction fun saveSiteDefect(value:SiteDefect,existing:Boolean){
+        require(SiteDefectRules.valid(value))
+        require((siteDefect(value.id)!=null)==existing)
+        if(existing) check(updateSiteDefect(value)==1) else insertSiteDefect(value)
+    }
+    @Query("SELECT id,defectId,createdAt FROM site_defect_photos ORDER BY createdAt,id")
+    fun siteDefectPhotos():List<SiteDefectPhotoInfo>
+    @Query("SELECT jpeg FROM site_defect_photos WHERE id=:id AND defectId=:defectId")
+    fun siteDefectPhoto(id:String,defectId:String):ByteArray?
+    @Query("SELECT COUNT(*) FROM site_defect_photos WHERE defectId=:defectId")
+    fun siteDefectPhotoCount(defectId:String):Int
+    @Insert(onConflict=OnConflictStrategy.ABORT) fun insertSiteDefectPhoto(value:SiteDefectPhoto)
+    @Query("DELETE FROM site_defect_photos WHERE id=:id AND defectId=:defectId")
+    fun deleteSiteDefectPhoto(id:String,defectId:String):Int
+    @Transaction fun addSiteDefectPhoto(value:SiteDefectPhoto){
+        require(value.jpeg.size in 1..SiteDefectRules.MAX_PHOTO_BYTES)
+        require(siteDefectPhotoCount(value.defectId)<SiteDefectRules.MAX_PHOTOS)
+        insertSiteDefectPhoto(value)
+    }
     @Query("SELECT * FROM handovers ORDER BY date DESC,createdAt DESC,id") fun handovers():List<Handover>
     @Query("SELECT * FROM photo_markup WHERE kind=:kind AND photoId=:photoId") fun photoMarkup(kind:String,photoId:String):PhotoMarkup?
     @Insert(onConflict=OnConflictStrategy.REPLACE) fun putPhotoMarkup(value:PhotoMarkup)
@@ -497,7 +523,7 @@ interface SiteDao {
     @Update fun updateProject(value: Project): Int
     @Update fun updateDiary(value: DiaryEntry): Int
 }
-@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class, Worker::class, WorkShift::class, SiteTask::class, TaskDependency::class, Estimate::class, EstimateLine::class, ChangeOrder::class, FinancialEntry::class, ReceiptImage::class, SafetyRound::class, SafetyCount::class, SafetyFinding::class, SafetyPhoto::class, Supplier::class, PurchaseItem::class, PurchaseDelivery::class, Handover::class, HandoverDefect::class, Warranty::class, WarrantyEvent::class, WarrantyPhoto::class, TepRoot::class, TepRevision::class, WorkspaceDocument::class, WorkspaceLog::class, HandoverPhoto::class, PhotoMarkup::class, ChecklistTemplate::class, ChecklistRun::class, StockMove::class], version = 21, exportSchema = true)
+@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class, Worker::class, WorkShift::class, SiteTask::class, TaskDependency::class, Estimate::class, EstimateLine::class, ChangeOrder::class, FinancialEntry::class, ReceiptImage::class, SafetyRound::class, SafetyCount::class, SafetyFinding::class, SafetyPhoto::class, Supplier::class, PurchaseItem::class, PurchaseDelivery::class, Handover::class, HandoverDefect::class, Warranty::class, WarrantyEvent::class, WarrantyPhoto::class, TepRoot::class, TepRevision::class, WorkspaceDocument::class, WorkspaceLog::class, HandoverPhoto::class, PhotoMarkup::class, ChecklistTemplate::class, ChecklistRun::class, StockMove::class, SiteDefect::class, SiteDefectPhoto::class], version = 22, exportSchema = true)
 abstract class SiteDatabase : RoomDatabase() {
     abstract fun dao(): SiteDao
     companion object {
@@ -651,7 +677,16 @@ abstract class SiteDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_stock_moves_projectId ON stock_moves(projectId)")
             }
         }
-        internal val ALL_MIGRATIONS: Array<Migration> get()=arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21)
+        internal val MIGRATION_21_22=object:Migration(21,22){
+            override fun migrate(db:SupportSQLiteDatabase){
+                db.execSQL("CREATE TABLE IF NOT EXISTS site_defects (id TEXT NOT NULL PRIMARY KEY,projectId TEXT NOT NULL,workerId TEXT,kind TEXT NOT NULL,date TEXT NOT NULL,location TEXT NOT NULL,description TEXT NOT NULL,action TEXT NOT NULL,dueDate TEXT,closedDate TEXT,createdAt TEXT NOT NULL,modifiedAt TEXT NOT NULL,FOREIGN KEY(projectId) REFERENCES projects(id) ON UPDATE NO ACTION ON DELETE RESTRICT,FOREIGN KEY(workerId) REFERENCES workers(id) ON UPDATE NO ACTION ON DELETE SET NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_site_defects_projectId ON site_defects(projectId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_site_defects_workerId ON site_defects(workerId)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS site_defect_photos (id TEXT NOT NULL PRIMARY KEY,defectId TEXT NOT NULL,jpeg BLOB NOT NULL,createdAt TEXT NOT NULL,FOREIGN KEY(defectId) REFERENCES site_defects(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_site_defect_photos_defectId ON site_defect_photos(defectId)")
+            }
+        }
+        internal val ALL_MIGRATIONS: Array<Migration> get()=arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22)
         @Volatile private var instance: SiteDatabase? = null
         fun get(context: Context): SiteDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, SiteDatabase::class.java, "site.db").addMigrations(*ALL_MIGRATIONS).build().also { instance = it }

@@ -86,6 +86,29 @@ class SitePdfLanguageSettingsTest {
                     assertTrue("PDF uses saved Finnish despite English interface: "+text,text.contains(Labels.text("fi",63)))
                 }
             }
+            val saveLabel=Labels.text("en",40)
+            fun visible(text:String)=instrumentation.uiAutomation.rootInActiveWindow
+                ?.findAccessibilityNodeInfosByText(text).orEmpty().firstOrNull {
+                    it.isVisibleToUser && it.text?.toString()==text
+                }
+            val saveDeadline=SystemClock.elapsedRealtime()+8000L
+            var openedDestinations=false
+            while(!openedDestinations && SystemClock.elapsedRealtime()<saveDeadline){
+                val button=visible(saveLabel)
+                if(button!=null && button.isEnabled && button.isClickable){
+                    openedDestinations=button.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
+                }
+                if(!openedDestinations)SystemClock.sleep(70)
+            }
+            assertTrue("The PDF preview must expose the Save PDF action",openedDestinations)
+            val destinations=SitePdfDestination.labels("en")
+            val choiceDeadline=SystemClock.elapsedRealtime()+5000L
+            var choices=false
+            while(!choices && SystemClock.elapsedRealtime()<choiceDeadline){
+                choices=visible(destinations.device)!=null && visible(destinations.shared)!=null
+                if(!choices)SystemClock.sleep(70)
+            }
+            assertTrue("Save PDF must offer local and shared destinations",choices)
         }finally{
             instrumentation.runOnMainSync{activity.finish()}
             context.cacheDir.listFiles().orEmpty().filter{it.name.startsWith("tasks-") && it.name !in before}.forEach{it.delete()}

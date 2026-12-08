@@ -308,6 +308,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private var photos = emptyList<DiaryPhotoInfo>()
     private var pendingDiaryId: String? = null
     private var pendingPdf: String? = null
+    private var pendingSharedPdfSave: SitePdfDestination.Pending? = null
     private var workers = emptyList<Worker>()
     private var shifts = emptyList<WorkShift>()
     private var timeProjectId: String? = null
@@ -351,6 +352,10 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private var selectedPurchaseId:String?=null
     private var handovers=emptyList<Handover>()
     private var handoverDefects=emptyList<HandoverDefect>()
+    private var siteDefects=emptyList<SiteDefect>()
+    private var siteDefectPhotos=emptyList<SiteDefectPhotoInfo>()
+    private var defectsProjectId:String?=null
+    private var pendingSiteDefect:String?=null
     private var selectedHandoverId:String?=null
     private var handoverProjectId:String?=null
     private var warranties=emptyList<Warranty>()
@@ -495,6 +500,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         pendingCameraTarget=state?.getInt("pendingCameraTarget") ?: 0
         pendingDiaryId = state?.getString("pendingDiaryId")
         pendingPdf = state?.getString("pendingPdf")
+        pendingSharedPdfSave = SitePdfDestination.Pending.restore(state)
         timeProjectId = state?.getString("timeProjectId")
         timeWorkerId = state?.getString("timeWorkerId")
         timeFrom = state?.getString("timeFrom")?.let(LocalDate::parse)
@@ -525,6 +531,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         pendingWarrantyEvent=state?.getString("pendingWarrantyEvent")
         pendingWarrantyPhase=state?.getString("pendingWarrantyPhase")
         pendingHandoverDefect=state?.getString("pendingHandoverDefect")
+        pendingSiteDefect=state?.getString("pendingSiteDefect")
+        defectsProjectId=state?.getString("defectsProjectId")
         pendingHandoverPhase=state?.getString("pendingHandoverPhase")
         markupDraftName=state?.getString("markupDraftName")
         markupKind=state?.getString("markupKind")
@@ -544,6 +552,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("sharedFolderPickerUid",sharedFolderPickerUid)
+        pendingSharedPdfSave?.store(outState)
+        outState.putString("pendingSiteDefect",pendingSiteDefect)
+        outState.putString("defectsProjectId",defectsProjectId)
         outState.putBoolean("guideVisible", guideVisible)
         outState.putString("guideChapterId", guideChapterId)
         outState.putBoolean("guideHandledThisLaunch", guideHandledThisLaunch)
@@ -674,6 +685,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     purchaseDeliveries=snapshot.purchaseDeliveries
                     handovers=snapshot.handovers
                     handoverDefects=snapshot.handoverDefects
+                    siteDefects=snapshot.siteDefects
+                    siteDefectPhotos=snapshot.siteDefectPhotos
                     warranties=snapshot.warranties
                     warrantyEvents=snapshot.warrantyEvents
                     warrantyPhotos=snapshot.warrantyPhotos
@@ -719,6 +732,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             13->{bundleProjectId=project;bundleSelection.clear()}
             15->checklistProjectId=project
             16->stockProjectId=project
+            SiteNavigation.DEFECTS->defectsProjectId=project
         }
         screen=id;render()
     }
@@ -835,6 +849,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             13 -> bundleScreen()
             15 -> checklistScreen()
             16 -> stockScreen()
+            SiteNavigation.DEFECTS -> siteDefectsScreen()
         }
     }
     private fun offerSiteGuideIfReady() {
@@ -1232,18 +1247,16 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val timeFormat=java.time.format.DateTimeFormatter.ofPattern("HH:mm",locale)
         val monthEvents=events.filter{java.time.YearMonth.from(it.date)==month}
             .sortedWith(compareBy<CalendarEvent>{it.date}.thenBy{it.time}.thenBy{it.id})
-        // Only today's events appear in the Home agenda, regardless of the browsed month.
+        // The Home agenda shows only direct calendar entries for today; linked deadlines stay in the grid and day dialog.
         val todayEvents=events.filter{it.date==today}.sortedWith(compareBy<CalendarEvent>{it.time}.thenBy{it.id})
-        val todayLinked=linked.filter{it.date==today}
         val monthLinked=linked.filter{java.time.YearMonth.from(it.date)==month}
-        if(todayEvents.isNotEmpty() || todayLinked.isNotEmpty()){
+        if(todayEvents.isNotEmpty()){
             panel.addView(label(t(56),16f).apply{setTypeface(null,Typeface.BOLD)})
             for(event in todayEvents){
                 val summary=event.time.format(timeFormat)+" · "+event.title+
                     (if(event.reminderMinutes!=null)"  ◷" else "")
                 panel.addView(editEntryButton(summary){calendarEventDialog(event)})
             }
-            for(deadline in todayLinked)panel.addView(button(calendarLinkedTitle(deadline)){calendarLinkedDialog(deadline)})
         }
         val navigation=LinearLayout(this).apply{gravity=android.view.Gravity.CENTER_VERTICAL}
         navigation.addView(button("‹"){
@@ -1739,6 +1752,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             105->{pendingSafetyFinding=null;pendingSafetyPhase=null}
             106->{pendingWarrantyEvent=null;pendingWarrantyPhase=null}
             112->{pendingHandoverDefect=null;pendingHandoverPhase=null}
+            PhotoCapture.DEFECT->pendingSiteDefect=null
         }
     }
     private fun choosePhotoSource(target:Int) {
@@ -1777,7 +1791,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         catch(e:Exception){clearPhotoTarget(request);Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
     }
     private fun handlePhotoResult(target:Int,uri:Uri?,cameraFile:File?) {
-        val id=when(target){101->pendingDiaryId;103->pendingReceiptId;104->pendingScanProjectId;105->pendingSafetyFinding;106->pendingWarrantyEvent;112->pendingHandoverDefect;else->null}
+        val id=when(target){101->pendingDiaryId;103->pendingReceiptId;104->pendingScanProjectId;105->pendingSafetyFinding;106->pendingWarrantyEvent;112->pendingHandoverDefect;PhotoCapture.DEFECT->pendingSiteDefect;else->null}
         val extra=when(target){104->pendingScanCurrency;105->pendingSafetyPhase;106->pendingWarrantyPhase;112->pendingHandoverPhase;else->null}
         clearPhotoTarget(target)
         if(id==null || uri==null || (target in setOf(104,105,106,112) && extra==null)){
@@ -1809,6 +1823,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                         105->dao.addSafetyPhoto(SafetyPhoto(findingId=id,phase=requireNotNull(extra),jpeg=jpeg))
                         106->dao.addWarrantyPhoto(WarrantyPhoto(eventId=id,phase=requireNotNull(extra),jpeg=jpeg))
                         112->dao.addHandoverPhoto(HandoverPhoto(defectId=id,phase=requireNotNull(extra),jpeg=jpeg))
+                        PhotoCapture.DEFECT->dao.addSiteDefectPhoto(SiteDefectPhoto(defectId=id,jpeg=jpeg))
                         else->error("Unsupported photo target")
                     }
                 }
@@ -2007,16 +2022,18 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         if(requestCode==WorkspaceAccess.SHARED_FOLDER_REQUEST) finishSharedFolderPicker(resultCode,data)
         if(requestCode==110 && resultCode==RESULT_OK) data?.data?.let{restoreSiteBackup(it)}
         if(requestCode==WorkspaceAccess.PRIVATE_BACKUP_REQUEST && resultCode==RESULT_OK) data?.data?.let{connectPrivateBackup(it,data.flags)}
+        if(requestCode==SitePdfDestination.REQUEST) finishSharedPdfSave(resultCode,data)
         if(requestCode==102) {
             val name=pendingPdf; pendingPdf=null
             val uri=data?.data
-            if(name!=null && name.matches(Regex("(diary|time|estimate|offer|change|finance|safety|purchase|handover|warranty|shared|checklist)-[a-f0-9-]+[.](pdf|xlsx)|(bundle|tep|backup)-[a-f0-9-]+[.]zip|backup-[a-f0-9-]+[.]tsbackup|drive-preview-[0-9]+[.]pdf"))) {
+            if(name!=null && name.matches(Regex("(diary|time|tasks|estimate|offer|change|finance|safety|purchase|handover|warranty|shared|checklist)-[a-f0-9-]+[.](pdf|xlsx)|(bundle|tep|backup)-[a-f0-9-]+[.]zip|backup-[a-f0-9-]+[.]tsbackup|drive-preview-[0-9]+[.]pdf"))) {
                 val file=File(cacheDir,name)
                 if(resultCode==RESULT_OK && uri!=null) {
                     busy=true
                     worker.execute {
                         val result=runCatching {
                             require(file.isFile)
+                            if(file.extension=="pdf")require(SitePdfDestination.isLocalDestination(uri))
                             requireNotNull(contentResolver.openOutputStream(uri,"wt")).use { out -> file.inputStream().use { it.copyTo(out) } }
                             val actual=requireNotNull(contentResolver.openInputStream(uri)).use { DiaryPhotoCodec.digest(it) }
                             check(actual==file.inputStream().use { DiaryPhotoCodec.digest(it) })
@@ -2186,17 +2203,105 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener{shareCurrentPdf()}
         dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener{
             if(loading || transferring || count==0 || !allowed())return@setOnClickListener
-            pendingPdf=file.name
-            try{
-                startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply{
-                    type="application/pdf";addCategory(Intent.CATEGORY_OPENABLE)
-                    putExtra(Intent.EXTRA_TITLE,DrivePdfPreview.displayName(suggestedName))
-                },102)
-                keep=true;dialog.dismiss()
-            }catch(e:Exception){pendingPdf=null;Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+            val copy=SitePdfDestination.labels(language)
+            fun saveOnDevice(){
+                pendingPdf=file.name
+                try{
+                    startActivityForResult(SitePdfDestination.deviceIntent(suggestedName),102)
+                    keep=true;dialog.dismiss()
+                }catch(e:Exception){pendingPdf=null;Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+            }
+            fun saveInSharedFolder(){
+                if(busy || !allowed() || pendingSharedPdfSave!=null)return
+                if(!sharedWorkspaceAllowed()){
+                    val message=if(internet.online)t(365) else SiteOfflineLabels.get(language).title
+                    Toast.makeText(this,message,Toast.LENGTH_LONG).show()
+                    return
+                }
+                val tree=workspaceFolder()
+                val uid=account.status().uid
+                if(tree==null || uid==null){
+                    Toast.makeText(this,copy.notConnected,Toast.LENGTH_LONG).show();return
+                }
+                val save=SitePdfDestination.Pending(file.name,suggestedName,tree,uid,sharedName)
+                if(canWriteSharedPdfTree(Uri.parse(tree))){
+                    keep=true;dialog.dismiss();writeSharedPdf(save)
+                } else {
+                    pendingSharedPdfSave=save
+                    try{
+                        startActivityForResult(SitePdfDestination.folderIntent(Uri.parse(tree)),SitePdfDestination.REQUEST)
+                        Toast.makeText(this,copy.grant,Toast.LENGTH_LONG).show()
+                        keep=true;dialog.dismiss()
+                    }catch(e:Exception){
+                        pendingSharedPdfSave=null
+                        Toast.makeText(this,copy.failure,Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+            AlertDialog.Builder(this).setTitle(t(40)).setItems(arrayOf(copy.device,copy.shared)){_,which->
+                if(!closed && !busy && !transferring && allowed()){
+                    if(which==0)saveOnDevice() else saveInSharedFolder()
+                }
+            }.setNegativeButton(t(14),null).show()
         }
         controls();go(0)
     }
+    private fun canWriteSharedPdfTree(tree:Uri):Boolean =
+        checkUriPermission(tree,android.os.Process.myPid(),android.os.Process.myUid(),
+            Intent.FLAG_GRANT_WRITE_URI_PERMISSION)==android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    private fun sharedPdfSaveAccess(save:SitePdfDestination.Pending):Boolean =
+        sharedWorkspaceAllowed() && account.status().uid==save.uid && workspaceFolder()==save.tree
+
+    private fun finishSharedPdfSave(resultCode:Int,data:Intent?){
+        val save=pendingSharedPdfSave ?: return
+        pendingSharedPdfSave=null
+        if(resultCode!=RESULT_OK){reopenSharedPdfSave(save);return}
+        if(!sharedPdfSaveAccess(save) || !SitePdfDestination.isExactWriteGrant(Uri.parse(save.tree),data) ||
+            !canWriteSharedPdfTree(Uri.parse(save.tree))){
+            Toast.makeText(this,SitePdfDestination.labels(language).failure,Toast.LENGTH_LONG).show()
+            reopenSharedPdfSave(save)
+            return
+        }
+        writeSharedPdf(save)
+    }
+
+    private fun reopenSharedPdfSave(save:SitePdfDestination.Pending){
+        if(isDestroyed || isFinishing)return
+        val file=save.cacheFile(cacheDir) ?: return
+        if(save.sourceName==null)previewPdf(file)
+        else if(sharedPdfSaveAccess(save))previewPdf(file,sharedName=save.sourceName,allowed={sharedPdfSaveAccess(save)})
+        else file.delete()
+    }
+
+    private fun writeSharedPdf(save:SitePdfDestination.Pending){
+        val file=save.cacheFile(cacheDir) ?: return
+        val tree=Uri.parse(save.tree)
+        fun authorized()=sharedPdfSaveAccess(save) && canWriteSharedPdfTree(tree)
+        if(busy || !authorized()){
+            Toast.makeText(this,SitePdfDestination.labels(language).failure,Toast.LENGTH_LONG).show()
+            reopenSharedPdfSave(save);return
+        }
+        busy=true
+        worker.execute{
+            val result=runCatching {
+                check(!WorkspaceAccess.providerOverlap(contentResolver,save.tree,prefs.getString("private_backup_tree",null)))
+                SafWorkspace(contentResolver,tree).savePdfInSharedRoot(file,CommonDrivePdf.fileName(save.name),::authorized)
+            }
+            if(result.isSuccess)file.delete()
+            runOnUiThread{
+                busy=false
+                if(!isDestroyed && !isFinishing){
+                    if(result.isSuccess)Toast.makeText(this,t(41),Toast.LENGTH_SHORT).show()
+                    else {
+                        Toast.makeText(this,SitePdfDestination.labels(language).failure,Toast.LENGTH_LONG).show()
+                        reopenSharedPdfSave(save)
+                    }
+                }
+            }
+        }
+    }
+
     private fun stockScreen(){
         body.addView(label(t(381),22f))
         body.addView(button(projects.find{it.id==stockProjectId}?.name ?: t(31)){
@@ -3300,6 +3405,123 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 busy=false
                 if(isDestroyed || isFinishing){file.delete();return@runOnUiThread}
                 if(result.isSuccess) previewPdf(file) else {file.delete();Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+            }
+        }
+    }
+    private fun siteDefectsScreen() {
+        val copy=SiteDefectLabels.get(language)
+        val projectNames=projects.associateBy{it.id}
+        val workersById=workers.associateBy{it.id}
+        val photoCounts=siteDefectPhotos.groupingBy{it.defectId}.eachCount()
+        body.addView(label(copy.title,22f))
+        body.addView(addEntryButton(t(209)){siteDefectDialog(null)})
+        body.addView(button(projectNames[defectsProjectId]?.name ?: t(31)){
+            val choices=projects.toList()
+            workDialog().setTitle(t(1)).setItems((listOf(t(31))+choices.map{it.name+" · "+it.street}).toTypedArray()){_,i->
+                defectsProjectId=choices.getOrNull(i-1)?.id;render()
+            }.show()
+        })
+        val selectedProject=defectsProjectId
+        val rows=siteDefects.filter{selectedProject==null || it.projectId==selectedProject}
+        if(rows.isEmpty())body.addView(label(t(15)))
+        for(row in rows){
+            val summary=listOf(
+                if(row.kind=="violation")copy.violation else copy.defect,
+                projectNames[row.projectId]?.name.orEmpty(),row.location,row.date,
+                workersById[row.workerId]?.name ?: t(71),row.action,row.dueDate.orEmpty(),
+                row.closedDate?.let{t(69)+" · "+it} ?: t(182),
+            ).filter{it.isNotBlank()}.joinToString(" · ")
+            card(row.description,summary,editable=true){siteDefectDialog(row)}
+            body.addView(button(t(32)+" ("+(photoCounts[row.id] ?: 0)+")"){siteDefectPhotoList(row)})
+            body.addView(button(t(34)){
+                workDialog().setMessage(t(105)).setNegativeButton(t(14),null).setPositiveButton(t(34)){_,_->
+                    refresh{check(dao.deleteSiteDefect(row.id)==1)}
+                }.show()
+            })
+        }
+        val handoversById=handovers.associateBy{it.id}
+        val linked=handoverDefects.mapNotNull{defect->handoversById[defect.handoverId]?.let{it to defect}}
+            .filter{(handover,_)->selectedProject==null || handover.projectId==selectedProject}
+        if(linked.isNotEmpty()){
+            body.addView(label(t(207),20f))
+            for((handover,defect) in linked){
+                card(defect.description,listOf(handover.title,projectNames[handover.projectId]?.name.orEmpty(),defect.location)
+                    .filter(String::isNotBlank).joinToString(" · ")){
+                    selectedHandoverId=handover.id
+                    handoverProjectId=handover.projectId
+                    screen=11
+                    render()
+                }
+            }
+        }
+    }
+
+    private fun siteDefectDialog(old:SiteDefect?) {
+        val projectsForDialog=projects.toList()
+        if(projectsForDialog.isEmpty()){Toast.makeText(this,t(16),Toast.LENGTH_LONG).show();return}
+        val copy=SiteDefectLabels.get(language)
+        val workersForDialog=workers.toList()
+        val f=form()
+        val project=spinner(f,1,projectsForDialog.map{it.name+" · "+it.street},
+            projectsForDialog.indexOfFirst{it.id==(old?.projectId ?: defectsProjectId)})
+        val kind=spinner(f,SiteDefectLabels.CATEGORY,listOf(copy.defect,copy.violation),SiteDefectRules.kinds.indexOf(old?.kind ?: "defect"))
+        val date=dateField(f,12,old?.date ?: LocalDate.now().toString())
+        val location=field(f,156,old?.location.orEmpty())
+        val description=field(f,176,old?.description.orEmpty(),true)
+        val action=field(f,177,old?.action.orEmpty(),true)
+        val person=spinner(f,30,listOf(t(71))+workersForDialog.map{
+            listOf(it.name,it.employer).filter(String::isNotBlank).joinToString(" · ")
+        },workersForDialog.indexOfFirst{it.id==old?.workerId}+1)
+        val due=dateField(f,178,old?.dueDate.orEmpty(),optional=true)
+        val closed=dateField(f,180,old?.closedDate.orEmpty(),optional=true)
+        dialog(209,f){
+            val projectId=projectsForDialog.getOrNull(project.selectedItemPosition)?.id ?: return@dialog invalid()
+            val category=SiteDefectRules.kinds.getOrNull(kind.selectedItemPosition) ?: return@dialog invalid()
+            val value=(old ?: SiteDefect(projectId=projectId,date="",location="",description="")).copy(
+                projectId=projectId,workerId=workersForDialog.getOrNull(person.selectedItemPosition-1)?.id,
+                kind=category,date=date.text.toString().trim(),location=location.text.toString().trim(),
+                description=description.text.toString().trim(),action=action.text.toString().trim(),
+                dueDate=due.text.toString().trim().ifBlank{null},closedDate=closed.text.toString().trim().ifBlank{null},
+                modifiedAt=Instant.now().toString(),
+            )
+            if(!SiteDefectRules.valid(value))invalid()
+            else {refresh{dao.saveSiteDefect(value,old!=null)};true}
+        }
+    }
+
+    private fun siteDefectPhotoList(row:SiteDefect) {
+        val photos=siteDefectPhotos.filter{it.defectId==row.id}
+        val add=photos.size<SiteDefectRules.MAX_PHOTOS
+        val choices=(if(add)listOf(t(33))else emptyList())+
+            photos.mapIndexed{i,photo->t(32)+" "+(i+1)+" · "+photo.createdAt.take(10)}
+        workDialog().setTitle(t(32)).setItems(choices.toTypedArray()){_,i->
+            if(add && i==0){pendingSiteDefect=row.id;choosePhotoSource(PhotoCapture.DEFECT)}
+            else showSiteDefectPhoto(photos[i-if(add)1 else 0])
+        }.setNegativeButton(t(14),null).show()
+    }
+
+    private fun showSiteDefectPhoto(info:SiteDefectPhotoInfo) {
+        busy=true
+        worker.execute{
+            val result=runCatching {
+                val bytes=requireNotNull(dao.siteDefectPhoto(info.id,info.defectId))
+                requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size))
+            }
+            runOnUiThread{
+                busy=false
+                if(isDestroyed || isFinishing){result.getOrNull()?.recycle();return@runOnUiThread}
+                result.onSuccess{bitmap->
+                    val img=ImageView(this).apply{
+                        setImageBitmap(bitmap);adjustViewBounds=true;maxHeight=dp(480);contentDescription=t(32)
+                    }
+                    val dlg=workDialog().setTitle(t(32)).setView(img).setNegativeButton(t(14),null)
+                        .setNeutralButton(t(34)){_,_->
+                            workDialog().setMessage(t(35)).setNegativeButton(t(14),null).setPositiveButton(t(34)){_,_->
+                                refresh{check(dao.deleteSiteDefectPhoto(info.id,info.defectId)==1)}
+                            }.show()
+                        }.create()
+                    dlg.setOnDismissListener{img.setImageDrawable(null);bitmap.recycle()};dlg.show()
+                }.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
             }
         }
     }
