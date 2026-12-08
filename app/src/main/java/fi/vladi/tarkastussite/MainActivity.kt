@@ -145,7 +145,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             offlineHandler.postDelayed(this,15_000L)
         }
     }
-    private fun workRestricted():Boolean=account.enabled && !internet.online && !account.offlinePremium() && !GuestTrial.active(guestTrial)
+    private fun hasSiteOfflineEntitlement():Boolean =
+        siteOfflineEntitled(account.developerFree(),account.offlinePremium(),GuestTrial.active(guestTrial))
+    private fun workRestricted():Boolean=account.enabled && !internet.online && !hasSiteOfflineEntitlement()
     private fun interceptOfflineWork():Boolean {
         if(firstWelcome || locked() || !workRestricted())return false
         showOrHideOfflineGate()
@@ -4087,7 +4089,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
         d.show()
     }
-    private fun trialAvailable() = GuestTrial.offered(account.enabled,
+    private fun trialAvailable() = !account.developerFree() && GuestTrial.offered(account.enabled,
         account.checkoutEnabled || account.trialServerEnabled, BuildConfig.SITE_DEVELOPER_TEST)
     private fun trialEnded() = trialAvailable() && guestTrial?.remaining == 0L && !account.premium() && !account.registrationReady
     private fun startSiteTrial(){
@@ -4104,7 +4106,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         busy=true
         account.startAccountTrial(bound,::completeAccount)
     }
-    private fun siteAdsAllowed() = account.enabled && internet.online && GuestTrial.adsAllowed(account.adsAllowed(), guestTrial)
+    private fun siteAdsAllowed() = account.enabled && internet.online &&
+        GuestTrial.adsAllowed(account.adsAllowed(),guestTrial.takeUnless{account.developerFree()})
     private fun updateGuestTrial(refreshUi: Boolean = true) {
         premiumHandler.removeCallbacks(trialTick)
         if (!trialAvailable()) return
@@ -4189,7 +4192,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         if (account.verifiedTrial())body.addView(label(GuestTrialLabels.get(language).active,14f))
         else if (trialAvailable() && !account.offlinePremium() && !account.registrationReady) addTrialOffer()
         if(!status.available){body.addView(label(t(18)));return}
-        body.addView(label(if(account.offlinePremium() || GuestTrial.active(guestTrial))"Premium" else t(366),18f))
+        body.addView(label(if(hasSiteOfflineEntitlement())"Premium" else t(366),18f))
         body.addView(label(premiumTerms(language).first,14f))
         body.addView(label(SiteSharedPdfLabels.hint(language),14f))
         body.addView(label(SiteOfflineLabels.get(language).benefit,14f))
@@ -4224,10 +4227,14 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 body.addView(button(t(355)){refreshPremium()})
             }
             if(DeveloperPremium.eligible(BuildConfig.SITE_DEVELOPER_TEST,status)){
-                val active=DeveloperPremium.premium(true,status)
+                val active=!account.developerFree()
                 body.addView(label(t(316)+": "+t(if(active)317 else 318)))
                 body.addView(button(t(if(active)318 else 317)){
-                    if(DeveloperPremium.select(true,account.status(),active))render()
+                    if(account.setDeveloperFree(active)){
+                        updateGuestTrial(refreshUi=false)
+                        showOrHideOfflineGate()
+                        render()
+                    } else Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
                 })
             }
         }
@@ -4295,7 +4302,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 WorkspaceAccess.persisted(contentResolver,Uri.parse(it))
         }
     private fun canCreateLocalBackup():Boolean =
-        account.offlinePremium() || GuestTrial.active(guestTrial)
+        hasSiteOfflineEntitlement()
     private fun privateBackupSettings(){
         body.addView(label(SiteBackupLabels.title(language),20f))
         if(canCreateLocalBackup())body.addView(outlineButton(t(263),R.drawable.ic_suite_backup){createSiteBackup()})

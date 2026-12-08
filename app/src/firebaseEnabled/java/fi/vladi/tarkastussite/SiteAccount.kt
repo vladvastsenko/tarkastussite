@@ -55,6 +55,15 @@ internal class SiteAccount(private val activity:Activity) {
     val registrationReady:Boolean get()=checkoutEnabled && !refreshing && purchase!=null && permit!=null && !status().signedIn
     val purchaseReady:Boolean get()=checkoutEnabled && !refreshing && !running && freeKnown && details!=null && offer!=null && !pending && purchase==null && !registrationReady
     private val storage=activity.getSharedPreferences("site_registration_private",Context.MODE_PRIVATE)
+    private val developerMode by lazy {
+        DeveloperPremium.selection(activity.getSharedPreferences("site_developer_test_private",Context.MODE_PRIVATE))
+    }
+    fun developerFree():Boolean=BuildConfig.SITE_DEVELOPER_TEST && developerMode.free(true,status())
+    fun setDeveloperFree(free:Boolean):Boolean =
+        BuildConfig.SITE_DEVELOPER_TEST && developerMode.select(true,status(),free)
+    private fun resetDeveloperMode(){
+        if(BuildConfig.SITE_DEVELOPER_TEST)developerMode.reset()
+    }
     private fun hex(bytes:ByteArray)=bytes.joinToString(""){"%02x".format(it.toInt() and 255)}
     private fun hash(value:String)=hex(MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8)))
     private val session by lazy {
@@ -92,7 +101,7 @@ internal class SiteAccount(private val activity:Activity) {
     }.getOrElse{AccountStatus(false)}
     fun premium():Boolean {
         val s=status()
-        if(DeveloperPremium.premium(BuildConfig.SITE_DEVELOPER_TEST,s))return true
+        if(DeveloperPremium.eligible(BuildConfig.SITE_DEVELOPER_TEST,s))return developerMode.premium(true,s)
         val now=System.currentTimeMillis()
         val elapsed=SystemClock.elapsedRealtime()
         return (checkoutEnabled && lease?.active(s,now,elapsed)==true) ||
@@ -148,7 +157,7 @@ internal class SiteAccount(private val activity:Activity) {
             trialAppCheck.getAppCheckToken(false).await()
             val credential=googleCredential()
             auth().signInWithCredential(GoogleAuthProvider.getCredential(credential.idToken,null)).await()
-            DeveloperPremium.reset();clearLease();offlineStore.clear();clearTrial()
+            resetDeveloperMode();clearLease();offlineStore.clear();clearTrial()
         }
         val s=status()
         verifyTrial("start",requireNotNull(s.uid),localTrialEndsAt)
@@ -157,8 +166,8 @@ internal class SiteAccount(private val activity:Activity) {
     private val offlineStore by lazy { SiteOfflinePremiumStore(activity.applicationContext) }
     fun offlinePremium():Boolean {
         val s=status()
-        return DeveloperPremium.premium(BuildConfig.SITE_DEVELOPER_TEST,s) ||
-            premium() || (checkoutEnabled && offlineStore.active(s)) ||
+        if(DeveloperPremium.eligible(BuildConfig.SITE_DEVELOPER_TEST,s))return developerMode.premium(true,s)
+        return premium() || (checkoutEnabled && offlineStore.active(s)) ||
             (trialServerEnabled && trialStore.active(s))
     }
     fun adsAllowed():Boolean {
@@ -205,12 +214,12 @@ internal class SiteAccount(private val activity:Activity) {
             val token=result["customToken"] as? String ?: error("Premium registration required")
             auth.signInWithCustomToken(token).await()
         }
-        DeveloperPremium.reset();clearLease();offlineStore.clear();clearTrial()
+        resetDeveloperMode();clearLease();offlineStore.clear();clearTrial()
     }
     fun signInEmail(email:String,password:String,done:(AccountResult)->Unit)=run(done){
         require(email.isNotBlank() && password.length>=6)
         auth().signInWithEmailAndPassword(email,password).await()
-        DeveloperPremium.reset();clearLease();offlineStore.clear();clearTrial()
+        resetDeveloperMode();clearLease();offlineStore.clear();clearTrial()
     }
     fun resetPassword(email:String,done:(AccountResult)->Unit)=run(done){
         require(email.isNotBlank())
@@ -335,12 +344,12 @@ internal class SiteAccount(private val activity:Activity) {
         catch(e:Exception){/* Firebase session is already cleared. */}
     }
     fun signOut(done:(AccountResult)->Unit)=run(done){
-        auth().signOut();DeveloperPremium.reset();clearLease();offlineStore.clear();clearTrial();purchase=null;permit=null;clearProvider()
+        auth().signOut();resetDeveloperMode();clearLease();offlineStore.clear();clearTrial();purchase=null;permit=null;clearProvider()
     }
     fun delete(done:(AccountResult)->Unit)=run(done){
         val auth=auth()
         requireNotNull(auth.currentUser).delete().await()
-        auth.signOut();DeveloperPremium.reset();clearLease();offlineStore.clear();clearTrial();purchase=null;permit=null;pending=false;clearProvider()
+        auth.signOut();resetDeveloperMode();clearLease();offlineStore.clear();clearTrial();purchase=null;permit=null;pending=false;clearProvider()
     }
     fun close(){closed=true;queuedRefresh=null;scope.cancel();billing?.close()}
 }
