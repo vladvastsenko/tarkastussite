@@ -82,6 +82,7 @@ internal class SafWorkspace(private val resolver:ContentResolver,private val tre
     }
     fun pdfItems(trail:List<PdfItem>):List<PdfItem> = previewChildren(pdfDirectory(trail)).mapNotNull(::pdfItem)
         .filterNot { it.folder && CommonDrivePdf.technicalFolder(it.name) }
+        .filter { if(trail.lastOrNull()?.name==CommonDrivePdf.LEGACY_SITE_FOLDER) it.folder && it.name=="Projects" else true }
         .filter { it.id!=root && trail.none{parent->parent.id==it.id} }
         .sortedWith(compareBy<PdfItem>{!it.folder}.thenBy{it.name.lowercase(java.util.Locale.ROOT)}.thenBy{it.id})
     fun openPdf(trail:List<PdfItem>,item:PdfItem):InputStream {
@@ -121,15 +122,19 @@ internal class SafWorkspace(private val resolver:ContentResolver,private val tre
         return uri(id)
     }
     /** Plain interchange never asks WorkspaceProtocol to initialize the selected tree. */
-    @Synchronized fun publishCommonPdf(source:java.io.File,name:String,allowed:()->Boolean) {
+    @Synchronized fun publishCommonPdf(source:java.io.File,name:String,pair:CommonDrivePdf.ReportPair?=null,allowed:()->Boolean) {
         check(allowed())
         DrivePdfPreview.checkComplete(source)
         require(CommonDrivePdf.validName(name))
-        val shared=CommonDrivePdf.FOLDER
-        val existing=index.find(root,shared,commonChildren(root,shared))
+        fun directory(parent:String,title:String):String {
+            val existing=index.find(parent,title,commonChildren(parent,title))
+            check(allowed())
+            return existing?.also{require(it.mime==Document.MIME_TYPE_DIR && it.id!=root && it.id!=parent)}?.id
+                ?: DocumentsContract.getDocumentId(createExact(parent,title,Document.MIME_TYPE_DIR,relaxed=true))
+        }
+        val shared=directory(root,CommonDrivePdf.FOLDER)
         check(allowed())
-        val folder=existing?.also{require(it.mime==Document.MIME_TYPE_DIR && it.id!=root)}?.id
-            ?: DocumentsContract.getDocumentId(createExact(root,shared,Document.MIME_TYPE_DIR,relaxed=true))
+        val folder=pair?.folder?.let{directory(shared,it)} ?: shared
         check(allowed())
         val made=createExact(folder,name,"application/pdf",relaxed=true)
         try {

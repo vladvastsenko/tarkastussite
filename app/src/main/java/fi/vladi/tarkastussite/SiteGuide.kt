@@ -39,7 +39,7 @@ internal object SiteGuide {
         val parsed = chapterIds.mapIndexed { index, id ->
             val chapter = chapters.getJSONObject(index)
             require(chapter.getString("id") == id)
-            val heading = chapter.getString("heading")
+            val heading = if(id=="drive")CommonDrivePdf.openLabel(locale) else chapter.getString("heading")
             val paragraphs = when (id) {
                 "backup" -> listOf(
                     "${text(3)} → ${text(262)} → ${text(263)}",
@@ -53,9 +53,8 @@ internal object SiteGuide {
                     listOf(
                         "${text(3)} → Google Drive → ${copy.chooseFolder}",
                         text(365),
-                        text(252),
-                        "${copy.sendProject}  ·  ${copy.receiveProject}  ·  ${copy.sharedPdfs}",
-                        copy.scope,
+                        "${CommonDrivePdf.publishLabel(locale)}  ·  ${CommonDrivePdf.openLabel(locale)}",
+                        CommonDrivePdf.scopeLabel(locale),
                         "${text(370)}: ${text(371)}"
                     )
                 }

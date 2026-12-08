@@ -69,6 +69,35 @@ class CommonDrivePdfTest {
         }finally{root.deleteRecursively()}
     }
 
+    @Test fun objectRoutingRequiresBothSafeComponentsAndCreatesOnlyWhenPublishing(){
+        assertNull(CommonDrivePdf.objectFolder("  ", "Object"))
+        assertNull(CommonDrivePdf.objectFolder("Client", " .. "))
+        assertEquals("Café SA_A_ — 😀 Hall _ North",
+            CommonDrivePdf.objectFolder(" Cafe\u0301\u00a0SA\tA\u007f ", " 😀  Hall / North "))
+        val emoji="😀".repeat(75)
+        assertEquals("A — "+emoji.take(140),CommonDrivePdf.objectFolder("A",emoji))
+        val cache=InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+        val root=File(cache,"common-test-"+java.util.UUID.randomUUID()).apply{check(mkdir())}
+        try{
+            val provider=MockDrive(root)
+            val tree=DocumentsContract.buildTreeDocumentUri("test.site.common","root")
+            val remote=SafWorkspace(ContentResolver.wrap(provider),tree)
+            val source=File(root,"export.pdf").apply{writeText("%PDF-1.4\n%%EOF\n")}
+            val client=CommonDrivePdf.ReportPair(" Café SA ", "Tower A")
+            val named=CommonDrivePdf.fileName("Named")
+            val common=CommonDrivePdf.fileName("General")
+            assertTrue(provider.creationParents.isEmpty())
+            remote.publishCommonPdf(source,named,client){true}
+            remote.publishCommonPdf(source,common,CommonDrivePdf.ReportPair("Café SA","..")){true}
+            val shared=remote.pdfItems(emptyList()).single{it.name==CommonDrivePdf.FOLDER}
+            val rows=remote.pdfItems(listOf(shared))
+            val objectFolder=rows.single{it.name=="Café SA — Tower A" && it.folder}
+            assertEquals(listOf(named),remote.pdfItems(listOf(shared,objectFolder)).map{it.name})
+            assertTrue(rows.any{it.name==common && !it.folder})
+            assertEquals(listOf(shared.id,objectFolder.id,shared.id),provider.creationParents)
+        }finally{root.deleteRecursively()}
+    }
+
     private class MockDrive(private val disk:File,seedCommon:Boolean=true):ContentProvider(){
         data class Row(val id:String,val name:String,val mime:String,val parent:String)
         private val rows=linkedMapOf(
