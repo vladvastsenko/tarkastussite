@@ -1446,6 +1446,10 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
     }
     private fun renderWelcome() {
+        // Keep the existing artwork's caption metrics and contrast independent of Suite restyling.
+        fun welcomeLabel(value:String,size:Float)=TextView(this).apply{
+            text=value;textSize=size;setTextColor(Color.rgb(28,48,44));setPadding(dp(4),dp(6),dp(4),dp(6))
+        }
         val landscape=resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE
         val content=LinearLayout(this).apply {
             orientation=if(landscape) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
@@ -1463,7 +1467,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             setPadding(dp(12),dp(8),dp(12),dp(8))
         }
         val greeting=if(firstWelcome)t(150) else SiteProfile.greeting(language,java.time.LocalTime.now().hour,prefs.getString("profile_first_name","").orEmpty())
-        val greetingView=label(greeting,23f).apply {
+        val greetingView=welcomeLabel(greeting,23f).apply {
             gravity=android.view.Gravity.CENTER; setTypeface(null,Typeface.BOLD)
         }
         if(landscape){
@@ -1498,7 +1502,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             content.addView(artwork,LinearLayout.LayoutParams(-1,0,1f))
         }
         if(firstWelcome){
-            controls.addView(label(t(21),14f))
+            controls.addView(welcomeLabel(t(21),14f))
             controls.addView(Button(this).apply {
                 text=Labels.names[language] ?: "English"
                 isAllCaps=false

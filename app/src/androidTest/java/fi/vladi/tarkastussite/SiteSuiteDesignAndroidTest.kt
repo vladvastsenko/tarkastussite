@@ -66,7 +66,10 @@ class SiteSuiteDesignAndroidTest {
                 assertTrue(configuration.screenWidthDp<=330)
                 assertTrue(configuration.fontScale>=1.49f)
             }
-            if(scenario=="landscape")assertEquals(Configuration.ORIENTATION_LANDSCAPE,configuration.orientation)
+            if(scenario=="landscape"){
+                assertEquals(Configuration.ORIENTATION_LANDSCAPE,configuration.orientation)
+                assertTrue(configuration.screenWidthDp>=900)
+            }
             await{activity.window.decorView.all().filterIsInstance<TextView>().any{it.text==t(345) && it.isShown}}
             capture("home-calendar")
             instrumentation.runOnMainSync{

@@ -29,6 +29,8 @@ adb shell settings put system font_scale 1.5
 suite_test narrow de
 extract narrow
 reset
+adb shell wm size 900x1440
+adb shell wm density 160
 adb shell wm user-rotation lock 1
 suite_test landscape fi
 extract landscape
