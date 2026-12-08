@@ -21,7 +21,8 @@ internal object EstimatePdf {
         var number=0
         var y=0f
         var active=false
-        fun finish() { page?.let { document?.finishPage(it) }; page=null; active=false }
+        val retained=mutableListOf<android.graphics.Bitmap>()
+        fun finish() { page?.let { document?.finishPage(it) }; page=null; active=false;retained.forEach{it.recycle()};retained.clear() }
         fun start() {
             finish(); budget.page(); number++
             page=document?.startPage(PdfDocument.PageInfo.Builder(595,842,number).create())
@@ -29,16 +30,17 @@ internal object EstimatePdf {
             y=profile.start(page?.canvas,number,total)
         }
         try {
-            for(value in blocks) {
+            for((blockIndex,value) in blocks.withIndex()) {
                 budget.text(value)
                 if(value.isBlank()) continue
-                val layout=StaticLayout.Builder.obtain(value,0,value.length,paint,523).setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(false).build()
+                val style=if(blockIndex==0)TextPaint(paint).apply{textSize=18f;typeface=Typeface.DEFAULT_BOLD;color=Color.rgb(35,101,93)} else paint
+                val layout=StaticLayout.Builder.obtain(value,0,value.length,style,523).setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(false).build()
                 var line=0
                 while(line<layout.lineCount) {
                     if(!active) start()
                     val top=layout.getLineTop(line)
                     var end=line
-                    while(end<layout.lineCount && y+layout.getLineBottom(end)-top<=profile.bodyBottom) end++
+                    while(end<layout.lineCount && y+layout.getLineBottom(end)-top<=profile.bottom(number)) end++
                     if(end==line) { start(); continue }
                     val height=(layout.getLineBottom(end-1)-top).toFloat()
                     page?.canvas?.let{canvas->canvas.save(); canvas.clipRect(36f,y,559f,y+height); canvas.translate(36f,y-top); layout.draw(canvas); canvas.restore()}
@@ -46,29 +48,15 @@ internal object EstimatePdf {
                     if(line<layout.lineCount) start()
                 }
             }
-            for((photoIndex,photo) in photos.withIndex()) {
-                budget.photo();start()
-                val caption=photo.caption.take(500)
-                val layout=StaticLayout.Builder.obtain(caption,0,caption.length,paint,523).setMaxLines(8).setEllipsize(android.text.TextUtils.TruncateAt.END).build()
-                page?.canvas?.let{canvas->
-                    canvas.save();canvas.translate(36f,y);layout.draw(canvas);canvas.restore()
-                    y+=layout.height+12
-                    val bitmap=photo.load()
-                    var drawing=bitmap
-                    try {
-                        val scale=minOf(523f/bitmap.width,(profile.bodyBottom-y)/bitmap.height,1f)
-                        drawing=profile.photoQuality.draw(canvas,bitmap,
-                            android.graphics.RectF(36f,y,36f+bitmap.width*scale,y+bitmap.height*scale),photo.preserveDetail)
-                        if(photoIndex==photos.lastIndex)profile.sign(canvas)
-                        finish()
-                    } finally {
-                        try { finish() } finally {
-                            if(drawing!==bitmap)drawing.recycle()
-                            bitmap.recycle()
-                        }
-                    }
+            var offset=0
+            while(offset<photos.size){
+                start()
+                val cells=PdfPhotoGrid.plan(photos,offset,profile.photoCount,y,profile.bottom(number))
+                for(cell in cells){
+                    budget.photo()
+                    page?.canvas?.let{PdfPhotoGrid.draw(it,cell,photos[cell.index],profile.photoQuality,retained)}
                 }
-                finish()
+                offset+=cells.size
             }
             page?.let { profile.sign(it.canvas) }
             finish()
