@@ -11,7 +11,8 @@ import java.util.UUID
 
 internal object PhotoCapture {
     const val REQUEST=111
-    val targets=setOf(101,103,104,105,106,112)
+    const val DEFECT=118
+    val targets=setOf(101,103,104,105,106,112,DEFECT)
     const val FLAGS=Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
     private val pattern=Regex("capture-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.]jpg")
     fun validName(name:String)=pattern.matches(name)

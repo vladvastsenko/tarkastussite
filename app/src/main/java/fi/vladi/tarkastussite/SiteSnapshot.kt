@@ -30,7 +30,9 @@ internal data class SiteSnapshot(
     val handoverPhotos:List<HandoverPhotoInfo> = emptyList(),
     val checklistTemplates:List<ChecklistTemplate> = emptyList(),
     val checklistRuns:List<ChecklistRun> = emptyList(),
-    val stockMoves:List<StockMove> = emptyList()
+    val stockMoves:List<StockMove> = emptyList(),
+    val siteDefects:List<SiteDefect> = emptyList(),
+    val siteDefectPhotos:List<SiteDefectPhotoInfo> = emptyList()
 ) {
     companion object {
         fun read(dao:SiteDao)=SiteSnapshot(
@@ -60,7 +62,8 @@ internal data class SiteSnapshot(
             warrantyEvents=dao.warrantyEvents(),
             warrantyPhotos=dao.warrantyPhotos(),
             handoverPhotos=dao.handoverPhotos(),
-            checklistTemplates=dao.checklistTemplates(),checklistRuns=dao.checklistRuns(),stockMoves=dao.stockMoves()
+            checklistTemplates=dao.checklistTemplates(),checklistRuns=dao.checklistRuns(),stockMoves=dao.stockMoves(),
+            siteDefects=dao.siteDefects(),siteDefectPhotos=dao.siteDefectPhotos()
         )
     }
 }

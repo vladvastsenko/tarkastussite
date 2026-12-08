@@ -351,6 +351,10 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private var selectedPurchaseId:String?=null
     private var handovers=emptyList<Handover>()
     private var handoverDefects=emptyList<HandoverDefect>()
+    private var siteDefects=emptyList<SiteDefect>()
+    private var siteDefectPhotos=emptyList<SiteDefectPhotoInfo>()
+    private var defectsProjectId:String?=null
+    private var pendingSiteDefect:String?=null
     private var selectedHandoverId:String?=null
     private var handoverProjectId:String?=null
     private var warranties=emptyList<Warranty>()
@@ -525,6 +529,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         pendingWarrantyEvent=state?.getString("pendingWarrantyEvent")
         pendingWarrantyPhase=state?.getString("pendingWarrantyPhase")
         pendingHandoverDefect=state?.getString("pendingHandoverDefect")
+        pendingSiteDefect=state?.getString("pendingSiteDefect")
+        defectsProjectId=state?.getString("defectsProjectId")
         pendingHandoverPhase=state?.getString("pendingHandoverPhase")
         markupDraftName=state?.getString("markupDraftName")
         markupKind=state?.getString("markupKind")
@@ -544,6 +550,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("sharedFolderPickerUid",sharedFolderPickerUid)
+        outState.putString("pendingSiteDefect",pendingSiteDefect)
+        outState.putString("defectsProjectId",defectsProjectId)
         outState.putBoolean("guideVisible", guideVisible)
         outState.putString("guideChapterId", guideChapterId)
         outState.putBoolean("guideHandledThisLaunch", guideHandledThisLaunch)
@@ -674,6 +682,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     purchaseDeliveries=snapshot.purchaseDeliveries
                     handovers=snapshot.handovers
                     handoverDefects=snapshot.handoverDefects
+                    siteDefects=snapshot.siteDefects
+                    siteDefectPhotos=snapshot.siteDefectPhotos
                     warranties=snapshot.warranties
                     warrantyEvents=snapshot.warrantyEvents
                     warrantyPhotos=snapshot.warrantyPhotos
@@ -719,6 +729,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             13->{bundleProjectId=project;bundleSelection.clear()}
             15->checklistProjectId=project
             16->stockProjectId=project
+            SiteNavigation.DEFECTS->defectsProjectId=project
         }
         screen=id;render()
     }
@@ -835,6 +846,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             13 -> bundleScreen()
             15 -> checklistScreen()
             16 -> stockScreen()
+            SiteNavigation.DEFECTS -> siteDefectsScreen()
         }
     }
     private fun offerSiteGuideIfReady() {
@@ -1739,6 +1751,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             105->{pendingSafetyFinding=null;pendingSafetyPhase=null}
             106->{pendingWarrantyEvent=null;pendingWarrantyPhase=null}
             112->{pendingHandoverDefect=null;pendingHandoverPhase=null}
+            PhotoCapture.DEFECT->pendingSiteDefect=null
         }
     }
     private fun choosePhotoSource(target:Int) {
@@ -1777,7 +1790,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         catch(e:Exception){clearPhotoTarget(request);Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
     }
     private fun handlePhotoResult(target:Int,uri:Uri?,cameraFile:File?) {
-        val id=when(target){101->pendingDiaryId;103->pendingReceiptId;104->pendingScanProjectId;105->pendingSafetyFinding;106->pendingWarrantyEvent;112->pendingHandoverDefect;else->null}
+        val id=when(target){101->pendingDiaryId;103->pendingReceiptId;104->pendingScanProjectId;105->pendingSafetyFinding;106->pendingWarrantyEvent;112->pendingHandoverDefect;PhotoCapture.DEFECT->pendingSiteDefect;else->null}
         val extra=when(target){104->pendingScanCurrency;105->pendingSafetyPhase;106->pendingWarrantyPhase;112->pendingHandoverPhase;else->null}
         clearPhotoTarget(target)
         if(id==null || uri==null || (target in setOf(104,105,106,112) && extra==null)){
@@ -1809,6 +1822,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                         105->dao.addSafetyPhoto(SafetyPhoto(findingId=id,phase=requireNotNull(extra),jpeg=jpeg))
                         106->dao.addWarrantyPhoto(WarrantyPhoto(eventId=id,phase=requireNotNull(extra),jpeg=jpeg))
                         112->dao.addHandoverPhoto(HandoverPhoto(defectId=id,phase=requireNotNull(extra),jpeg=jpeg))
+                        PhotoCapture.DEFECT->dao.addSiteDefectPhoto(SiteDefectPhoto(defectId=id,jpeg=jpeg))
                         else->error("Unsupported photo target")
                     }
                 }
@@ -3300,6 +3314,123 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 busy=false
                 if(isDestroyed || isFinishing){file.delete();return@runOnUiThread}
                 if(result.isSuccess) previewPdf(file) else {file.delete();Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+            }
+        }
+    }
+    private fun siteDefectsScreen() {
+        val copy=SiteDefectLabels.get(language)
+        val projectNames=projects.associateBy{it.id}
+        val workersById=workers.associateBy{it.id}
+        val photoCounts=siteDefectPhotos.groupingBy{it.defectId}.eachCount()
+        body.addView(label(copy.title,22f))
+        body.addView(addEntryButton(t(209)){siteDefectDialog(null)})
+        body.addView(button(projectNames[defectsProjectId]?.name ?: t(31)){
+            val choices=projects.toList()
+            workDialog().setTitle(t(1)).setItems((listOf(t(31))+choices.map{it.name+" · "+it.street}).toTypedArray()){_,i->
+                defectsProjectId=choices.getOrNull(i-1)?.id;render()
+            }.show()
+        })
+        val selectedProject=defectsProjectId
+        val rows=siteDefects.filter{selectedProject==null || it.projectId==selectedProject}
+        if(rows.isEmpty())body.addView(label(t(15)))
+        for(row in rows){
+            val summary=listOf(
+                if(row.kind=="violation")copy.violation else copy.defect,
+                projectNames[row.projectId]?.name.orEmpty(),row.location,row.date,
+                workersById[row.workerId]?.name ?: t(71),row.action,row.dueDate.orEmpty(),
+                row.closedDate?.let{t(69)+" · "+it} ?: t(182),
+            ).filter{it.isNotBlank()}.joinToString(" · ")
+            card(row.description,summary,editable=true){siteDefectDialog(row)}
+            body.addView(button(t(32)+" ("+(photoCounts[row.id] ?: 0)+")"){siteDefectPhotoList(row)})
+            body.addView(button(t(34)){
+                workDialog().setMessage(t(105)).setNegativeButton(t(14),null).setPositiveButton(t(34)){_,_->
+                    refresh{check(dao.deleteSiteDefect(row.id)==1)}
+                }.show()
+            })
+        }
+        val handoversById=handovers.associateBy{it.id}
+        val linked=handoverDefects.mapNotNull{defect->handoversById[defect.handoverId]?.let{it to defect}}
+            .filter{(handover,_)->selectedProject==null || handover.projectId==selectedProject}
+        if(linked.isNotEmpty()){
+            body.addView(label(t(207),20f))
+            for((handover,defect) in linked){
+                card(defect.description,listOf(handover.title,projectNames[handover.projectId]?.name.orEmpty(),defect.location)
+                    .filter(String::isNotBlank).joinToString(" · ")){
+                    selectedHandoverId=handover.id
+                    handoverProjectId=handover.projectId
+                    screen=11
+                    render()
+                }
+            }
+        }
+    }
+
+    private fun siteDefectDialog(old:SiteDefect?) {
+        val projectsForDialog=projects.toList()
+        if(projectsForDialog.isEmpty()){Toast.makeText(this,t(16),Toast.LENGTH_LONG).show();return}
+        val copy=SiteDefectLabels.get(language)
+        val workersForDialog=workers.toList()
+        val f=form()
+        val project=spinner(f,1,projectsForDialog.map{it.name+" · "+it.street},
+            projectsForDialog.indexOfFirst{it.id==(old?.projectId ?: defectsProjectId)})
+        val kind=spinner(f,SiteDefectLabels.CATEGORY,listOf(copy.defect,copy.violation),SiteDefectRules.kinds.indexOf(old?.kind ?: "defect"))
+        val date=dateField(f,12,old?.date ?: LocalDate.now().toString())
+        val location=field(f,156,old?.location.orEmpty())
+        val description=field(f,176,old?.description.orEmpty(),true)
+        val action=field(f,177,old?.action.orEmpty(),true)
+        val person=spinner(f,30,listOf(t(71))+workersForDialog.map{
+            listOf(it.name,it.employer).filter(String::isNotBlank).joinToString(" · ")
+        },workersForDialog.indexOfFirst{it.id==old?.workerId}+1)
+        val due=dateField(f,178,old?.dueDate.orEmpty(),optional=true)
+        val closed=dateField(f,180,old?.closedDate.orEmpty(),optional=true)
+        dialog(209,f){
+            val projectId=projectsForDialog.getOrNull(project.selectedItemPosition)?.id ?: return@dialog invalid()
+            val category=SiteDefectRules.kinds.getOrNull(kind.selectedItemPosition) ?: return@dialog invalid()
+            val value=(old ?: SiteDefect(projectId=projectId,date="",location="",description="")).copy(
+                projectId=projectId,workerId=workersForDialog.getOrNull(person.selectedItemPosition-1)?.id,
+                kind=category,date=date.text.toString().trim(),location=location.text.toString().trim(),
+                description=description.text.toString().trim(),action=action.text.toString().trim(),
+                dueDate=due.text.toString().trim().ifBlank{null},closedDate=closed.text.toString().trim().ifBlank{null},
+                modifiedAt=Instant.now().toString(),
+            )
+            if(!SiteDefectRules.valid(value))invalid()
+            else {refresh{dao.saveSiteDefect(value,old!=null)};true}
+        }
+    }
+
+    private fun siteDefectPhotoList(row:SiteDefect) {
+        val photos=siteDefectPhotos.filter{it.defectId==row.id}
+        val add=photos.size<SiteDefectRules.MAX_PHOTOS
+        val choices=(if(add)listOf(t(33))else emptyList())+
+            photos.mapIndexed{i,photo->t(32)+" "+(i+1)+" · "+photo.createdAt.take(10)}
+        workDialog().setTitle(t(32)).setItems(choices.toTypedArray()){_,i->
+            if(add && i==0){pendingSiteDefect=row.id;choosePhotoSource(PhotoCapture.DEFECT)}
+            else showSiteDefectPhoto(photos[i-if(add)1 else 0])
+        }.setNegativeButton(t(14),null).show()
+    }
+
+    private fun showSiteDefectPhoto(info:SiteDefectPhotoInfo) {
+        busy=true
+        worker.execute{
+            val result=runCatching {
+                val bytes=requireNotNull(dao.siteDefectPhoto(info.id,info.defectId))
+                requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size))
+            }
+            runOnUiThread{
+                busy=false
+                if(isDestroyed || isFinishing){result.getOrNull()?.recycle();return@runOnUiThread}
+                result.onSuccess{bitmap->
+                    val img=ImageView(this).apply{
+                        setImageBitmap(bitmap);adjustViewBounds=true;maxHeight=dp(480);contentDescription=t(32)
+                    }
+                    val dlg=workDialog().setTitle(t(32)).setView(img).setNegativeButton(t(14),null)
+                        .setNeutralButton(t(34)){_,_->
+                            workDialog().setMessage(t(35)).setNegativeButton(t(14),null).setPositiveButton(t(34)){_,_->
+                                refresh{check(dao.deleteSiteDefectPhoto(info.id,info.defectId)==1)}
+                            }.show()
+                        }.create()
+                    dlg.setOnDismissListener{img.setImageDrawable(null);bitmap.recycle()};dlg.show()
+                }.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
             }
         }
     }
