@@ -22,7 +22,11 @@ class SiteGuideFlowTest {
             assertTrue(manual.title.isNotBlank())
             assertTrue(manual.intro.length > 30)
             assertTrue(manual.chapters.all { it.heading.isNotBlank() && it.paragraphs.all(String::isNotBlank) })
-            assertTrue(DriveWorkspaceLabels.get(locale).sharedPdfs in manual.chapters.single { it.id == "drive" }.paragraphs.joinToString())
+            val drive = manual.chapters.single { it.id == "drive" }.paragraphs.joinToString()
+            assertTrue("$locale: publish route missing",CommonDrivePdf.publishLabel(locale) in drive)
+            assertTrue("$locale: open route missing",CommonDrivePdf.openLabel(locale) in drive)
+            assertTrue("$locale: PDF-only scope missing",CommonDrivePdf.scopeLabel(locale) in drive)
+            assertFalse("$locale: obsolete project transfer in manual",DriveWorkspaceLabels.get(locale).scope in drive)
             assertTrue(Labels.text(locale, 263) in manual.chapters.single { it.id == "backup" }.paragraphs.joinToString())
         }
         assertEquals("Руководство пользователя", SiteGuide.load(context, "ru")?.title)
