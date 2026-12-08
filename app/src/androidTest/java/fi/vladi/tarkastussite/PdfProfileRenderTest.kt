@@ -144,7 +144,9 @@ class PdfProfileRenderTest {
                 extra=mapOf("legal_address" to "456 Rue de la longue adresse, Bâtiment A\n75000 Paris, France"),
                 placements=mapOf("header" to PdfLayoutOptions.Placement(pages="first"),"footer" to last,"legal_address" to last),
                 language="fr")
-            EstimatePdf.write(file,listOf("Report body"),listOf(EstimatePdf.PhotoPage("Photo"){
+            // No caption here: the photo page starts at y=36 and caption ink would
+            // appear in the sampled first-page header band without being a header.
+            EstimatePdf.write(file,listOf("Report body"),listOf(EstimatePdf.PhotoPage(""){
                 Bitmap.createBitmap(100,100,Bitmap.Config.ARGB_8888).apply{eraseColor(Color.BLUE)}
             }),profile)
             PdfRenderer(ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY)).use{renderer->
