@@ -44,7 +44,7 @@ class SiteSuiteDesignAndroidTest {
         require(name in setOf("home-calendar","calendar-editor","settings"))
         // AGP uninstalls the target package after tests. Save the actual framebuffer
         // through UiAutomation's shell, outside the app sandbox, before teardown.
-        val command="sh -c 'mkdir -p /data/local/tmp/site-suite && screencap -p /data/local/tmp/site-suite/suite-$tag-$name.png'"
+        val command="screencap -p /data/local/tmp/site-suite-$tag-$name.png"
         val fd=instrumentation.uiAutomation.executeShellCommand(command)
         ParcelFileDescriptor.AutoCloseInputStream(fd).use{it.readBytes()}
     }

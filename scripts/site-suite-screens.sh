@@ -5,7 +5,7 @@ extract() {
   local scenario="$1"
   for screen in home-calendar calendar-editor settings; do
     local name="suite-$scenario-$screen.png"
-    adb exec-out cat "/data/local/tmp/site-suite/$name" > "suite-screens/$name"
+    adb exec-out cat "/data/local/tmp/site-$name" > "suite-screens/$name"
     test "$(od -An -N 8 -tx1 "suite-screens/$name" | tr -d ' \n')" = 89504e470d0a1a0a
   done
 }
