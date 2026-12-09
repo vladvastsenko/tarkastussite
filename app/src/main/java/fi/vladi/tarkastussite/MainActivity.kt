@@ -704,7 +704,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                         dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
                         dialog.getButton(AlertDialog.BUTTON_NEGATIVE).isEnabled = true
                     }
-                    Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
+                    val message=if(it is DeleteBlocked)
+                        RecordDeleteLabels.get(language).blocked else t(18)
+                    Toast.makeText(this,message,Toast.LENGTH_LONG).show()
                 }
                 savingDialog = null
                 render()
@@ -1631,10 +1633,37 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             container.addView(this,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(6)})
         }
     }
-    private fun dialog(title: Int, content: LinearLayout, save: () -> Boolean) {
+    private class DeleteBlocked : IllegalStateException()
+    private data class DeleteRecord(val name:String,val attachments:Int=0,val delete:()->Int)
+
+    private fun confirmRecordDeletion(target:DeleteRecord,editor:AlertDialog?=null) {
+        if(busy || interceptOfflineWork())return
+        val copy=RecordDeleteLabels.get(language)
+        val message=listOf(copy.confirm,target.name.trim().take(240),
+            if(target.attachments>0)copy.attachments+" ("+target.attachments+")" else "")
+            .filter(String::isNotBlank).joinToString("\n\n")
+        workDialog().setTitle(t(34)).setMessage(message).setNegativeButton(t(14),null)
+            .setPositiveButton(t(34)){_,_->
+                if(!busy && !interceptOfflineWork()){
+                    editor?.dismiss()
+                    refresh{
+                        try { if(target.delete()!=1)throw DeleteBlocked() }
+                        catch(_:android.database.sqlite.SQLiteConstraintException){throw DeleteBlocked()}
+                    }
+                }
+            }.show()
+    }
+
+    private fun noTimerLink(id:String,project:Boolean):Boolean =
+        ShiftTimerStore.read(this)?.let{if(project)it.projectId!=id else it.workerId!=id} ?: true
+
+    private fun dialog(title: Int, content: LinearLayout, remove:DeleteRecord?=null, save: () -> Boolean) {
         val scroll=ScrollView(this).apply { addView(content) }
-        val dlg=workDialog().setTitle(t(title)).setView(scroll).setNegativeButton(t(14),null).setPositiveButton(t(13),null).create()
+        val builder=workDialog().setTitle(t(title)).setView(scroll).setNegativeButton(t(14),null).setPositiveButton(t(13),null)
+        if(remove!=null)builder.setNeutralButton(t(34),null)
+        val dlg=builder.create()
         dlg.setOnShowListener {
+            if(remove!=null)dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener{confirmRecordDeletion(remove,dlg)}
             dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 if (!busy && save()) {
                     if (busy) {
@@ -1655,14 +1684,14 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun invalid(): Boolean { Toast.makeText(this,t(17),Toast.LENGTH_SHORT).show(); return false }
     private fun clientDialog(old: Client?) {
         val f=form(); val name=field(f,7,old?.name.orEmpty()); val contact=field(f,8,old?.contact.orEmpty())
-        dialog(4,f) { val n=name.text.toString().trim(); val c=contact.text.toString().trim()
+        dialog(4,f,remove=old?.let{v->DeleteRecord(v.name){dao.deleteClient(v.id)}}) { val n=name.text.toString().trim(); val c=contact.text.toString().trim()
             if(n.isBlank()) invalid() else { refresh { if(old==null) dao.insertClient(Client(name=n,contact=c)) else check(dao.updateClient(old.copy(name=n,contact=c,modifiedAt=Instant.now().toString()))==1) }; true }
         }
     }
     private fun projectDialog(old: Project?) {
         if(clients.isEmpty()) { Toast.makeText(this,t(16),Toast.LENGTH_LONG).show(); return }
         val f=form(); val c=spinner(f,0,clients.map{it.name},clients.indexOfFirst{it.id==old?.clientId}); val name=field(f,7,old?.name.orEmpty()); val street=field(f,9,old?.street.orEmpty()); val city=field(f,10,old?.city.orEmpty()); val country=field(f,11,old?.country ?: "FI")
-        dialog(5,f) { val n=name.text.toString().trim(); val a=street.text.toString().trim(); val ct=city.text.toString().trim(); val co=country.text.toString().trim().uppercase(java.util.Locale.ROOT); val client=clients[c.selectedItemPosition].id
+        dialog(5,f,remove=old?.let{v->DeleteRecord(v.name){if(noTimerLink(v.id,true))dao.deleteProject(v.id) else 0}}) { val n=name.text.toString().trim(); val a=street.text.toString().trim(); val ct=city.text.toString().trim(); val co=country.text.toString().trim().uppercase(java.util.Locale.ROOT); val client=clients[c.selectedItemPosition].id
             if(n.isBlank() || !co.matches(Regex("[A-Z]{2}"))) invalid() else { refresh { if(old==null) dao.insertProject(Project(clientId=client,name=n,street=a,city=ct,country=co)) else check(dao.updateProject(old.copy(clientId=client,name=n,street=a,city=ct,country=co,modifiedAt=Instant.now().toString()))==1) }; true }
         }
     }
@@ -1723,7 +1752,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val interruptions=field(f,28,old?.interruptions.orEmpty(),true)
         val safety=field(f,29,old?.safety.orEmpty(),true)
         val notes=field(f,20,old?.notes.orEmpty(),true)
-        dialog(6,f) {
+        dialog(6,f,remove=old?.let{v->DeleteRecord(v.date+" · "+v.notes,photos.count{it.diaryId==v.id}){dao.deleteDiaryRecord(v.id)}}) {
             val d=date.text.toString().trim()
             val n=notes.text.toString().trim()
             val w=work.text.toString().trim()
@@ -2324,9 +2353,17 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             .filter{stockProjectId==null || it.key.projectId==stockProjectId}.sortedByDescending{it.date}
         for(v in history){
             val q=StockRules.display(v.amount)
-            body.addView(label(v.date+" · "+v.label+" · "+(if(v.amount.signum()>0)"+" else "")+q+" "+v.unit+
+            val detail=v.date+" · "+v.label+" · "+(if(v.amount.signum()>0)"+" else "")+q+" "+v.unit+
                 " · "+projects.find{it.id==v.key.projectId}?.name.orEmpty()+
-                " · "+t(if(v.sourceId.startsWith("delivery:"))27 else if(v.amount.signum()>0)385 else 383),14f))
+                " · "+t(if(v.sourceId.startsWith("delivery:"))27 else if(v.amount.signum()>0)385 else 383)
+            if(v.sourceId.startsWith("manual:")){
+                val id=v.sourceId.removePrefix("manual:")
+                card(v.label,detail){
+                    workDialog().setTitle(t(386)).setMessage(detail).setPositiveButton(t(14),null)
+                        .setNeutralButton(t(34)){_,_->confirmRecordDeletion(DeleteRecord(detail){dao.deleteStockMovement(id)})}
+                        .show()
+                }
+            }else body.addView(label(detail,14f))
         }
     }
     private fun stockMoveDialog(balance:StockRules.Balance?){
@@ -2375,7 +2412,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun checklistTemplateDialog(old:ChecklistTemplate?){
         val f=form();val title=field(f,7,old?.title.orEmpty())
         val items=field(f,378,old?.items.orEmpty(),true)
-        dialog(377,f){
+        dialog(377,f,remove=old?.let{v->DeleteRecord(v.title){dao.deleteChecklistTemplate(v.id)}}){
             val value=(old ?: ChecklistTemplate(title="",items="")).copy(title=title.text.toString().trim(),
                 items=ChecklistRules.normalize(items.text.toString()),modifiedAt=Instant.now().toString())
             if(!ChecklistRules.valid(value))invalid() else{refresh{dao.saveChecklistTemplate(value,old!=null)};true}
@@ -2403,7 +2440,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             checkBox().apply{text=item;isChecked=value.checks.getOrNull(i)=='1';f.addView(this)}
         }
         val notes=field(f,20,value.notes,true)
-        dialog(375,f){
+        dialog(375,f,remove=if(existing)DeleteRecord(value.title+" · "+value.date){dao.deleteChecklistRun(value.id)} else null){
             val v=value.copy(checks=boxes.joinToString(""){if(it.isChecked)"1" else "0"},notes=notes.text.toString().trim(),modifiedAt=Instant.now().toString())
             if(!ChecklistRules.valid(v))invalid() else{refresh{dao.saveChecklistRun(v,existing)};true}
         }
@@ -2514,7 +2551,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     private fun workerDialog(old: Worker?) {
         val f=form(); val name=field(f,330,old?.name.orEmpty()); val employer=field(f,53,old?.employer.orEmpty())
-        dialog(if(old==null)327 else 44,f) {
+        dialog(if(old==null)327 else 44,f,remove=old?.let{v->DeleteRecord(v.name){if(noTimerLink(v.id,false))dao.deleteWorker(v.id) else 0}}) {
             val n=name.text.toString().trim(); val e=employer.text.toString().trim()
             if(n.isBlank()) invalid() else {
                 val value=(old ?: Worker(name=n)).copy(name=n,employer=e,modifiedAt=Instant.now().toString())
@@ -2617,7 +2654,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         listOf(date,start,end,pause).forEach { it.addTextChangedListener(listener) }
         overnight.setOnCheckedChangeListener { _,_ -> update() }
         total.post { if(w.selectedItemPosition>=0 && p.selectedItemPosition>=0) update() }
-        dialog(45,f) {
+        dialog(45,f,remove=old?.let{v->DeleteRecord(v.date+" · "+workers.find{it.id==v.workerId}?.name.orEmpty()){dao.deleteShift(v.id)}}) {
             val value=candidate()
             if(value==null || WorkTime.minutes(value)==null) invalid()
             else if(shifts.any{it.id!=value.id && it.workerId==value.workerId && WorkTime.overlaps(it,value)}) { Toast.makeText(this,t(55),Toast.LENGTH_LONG).show(); false }
@@ -2709,7 +2746,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 }.show()
         }.apply { tag="dependencies" }
         f.addView(dependencyButton)
-        dialog(64,f) {
+        dialog(64,f,remove=old?.let{v->DeleteRecord(v.title){dao.deleteTaskRecord(v.id)}}) {
             val project=projects[p.selectedItemPosition].id
             val name=title.text.toString().trim()
             val a=start.text.toString(); val b=end.text.toString()
@@ -2820,7 +2857,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val date=dateField(f,12,old?.date ?: LocalDate.now().toString())
         val valid=dateField(f,107,old?.validUntil.orEmpty(),optional=true)
         val terms=field(f,108,old?.terms.orEmpty(),true)
-        dialog(87,f) {
+        dialog(87,f,remove=old?.let{v->DeleteRecord(v.title){dao.deleteEstimate(v.id)}}) {
             val project=projects[p.selectedItemPosition].id
             val title=name.text.toString().trim(); val day=date.text.toString().trim()
             val value=(old ?: Estimate(projectId=project,title=title,date=day)).copy(projectId=project,title=title,date=day,currency=EstimateMath.currencies[currency.selectedItemPosition],validUntil=valid.text.toString().trim().ifBlank { null },terms=terms.text.toString().trim(),modifiedAt=Instant.now().toString())
@@ -2953,7 +2990,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
         listOf(net,vat).forEach { it.addTextChangedListener(watcher) }
         sum.post { update() }
-        dialog(111,f) {
+        dialog(111,f,remove=old?.let{v->DeleteRecord(v.title){dao.deleteChange(v.id)}}) {
             val value=candidate()
             if(value==null || !ChangeRules.valid(value) || !ChangeRules.transition(old,value)) invalid()
             else { refresh { dao.saveChange(value,old!=null) }; true }
@@ -3049,7 +3086,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val net=field(f,99,old?.net ?: usable?.net.orEmpty())
         val vat=field(f,100,old?.vat ?: usable?.vat.orEmpty())
         val confirmed=if(scan!=null) checkBox().apply { text=t(149); f.addView(this) } else null
-        dialog(134,f) {
+        dialog(134,f,remove=old?.let{v->DeleteRecord(v.description+" · "+v.date,receipts.count{it.entryId==v.id}){dao.deleteFinancialRecord(v.id)}}) {
             val n=EstimateMath.decimal(net.text.toString())?.toPlainString()
             val tax=EstimateMath.decimal(vat.text.toString())?.toPlainString()
             if(n==null || tax==null || confirmed?.isChecked==false) invalid()
@@ -3170,7 +3207,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val people=field(f,174,old?.participants.orEmpty(),true)
         val scope=field(f,175,old?.scope.orEmpty(),true)
         val notes=field(f,20,old?.notes.orEmpty(),true)
-        dialog(154,f) {
+        dialog(154,f,remove=old?.let{v->DeleteRecord(v.method+" · "+v.date){dao.deleteSafetyRound(v.id)}}) {
             val value=(old ?: SafetyRound(projectId=projects[p.selectedItemPosition].id,method=SafetyRules.methods[method.selectedItemPosition],date=date.text.toString().trim(),participants="",scope="")).copy(
                 participants=people.text.toString().trim(),scope=scope.text.toString().trim(),notes=notes.text.toString().trim(),modifiedAt=Instant.now().toString())
             if(!SafetyRules.valid(value)) invalid() else { refresh { dao.saveSafetyRound(value,old!=null) }; true }
@@ -3191,7 +3228,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             f.addView(line); return value
         }
         val correct=counter(157,old?.correct ?: 0); val incorrect=counter(158,old?.incorrect ?: 0)
-        dialog(155,f) {
+        dialog(155,f,remove=old?.let{v->DeleteRecord(v.zone){dao.deleteSafetyCount(v.id)}}) {
             val a=correct.text.toString().toIntOrNull(); val b=incorrect.text.toString().toIntOrNull()
             if(a==null || b==null) invalid() else {
                 val name=zone.text.toString().trim(); val cat=cats[category.selectedItemPosition]
@@ -3215,7 +3252,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         f.addView(label(t(185),14f))
         val closed=dateField(f,180,old?.closedDate.orEmpty(),optional=true)
         val closure=field(f,181,old?.closureNote.orEmpty(),true)
-        dialog(172,f) {
+        dialog(172,f,remove=old?.let{v->DeleteRecord(v.description,safetyPhotos.count{it.findingId==v.id}){dao.deleteSafetyFindingRecord(v.id)}}) {
             val name=zone.text.toString().trim(); val cat=cats[category.selectedItemPosition]
             val value=(old ?: SafetyFinding(roundId=round.id,category=cat,zone=name,description="",action="",responsible="",dueDate=null,immediateDanger=false)).copy(
                 zone=name,category=cat,description=description.text.toString().trim(),action=action.text.toString().trim(),responsible=responsible.text.toString().trim(),
@@ -3339,9 +3376,16 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         body.addView(label(t(101)+": "+EstimateMath.money(a.gross,selected.currency)))
         body.addView(label(t(205),14f))
         if(PurchaseRules.next(selected,rows).isNotEmpty()) body.addView(editEntryButton(t(192)){purchaseDialog(selected)})
+        if(PurchaseRules.next(selected,rows).isEmpty() && rows.isEmpty())
+            body.addView(button(t(34)){confirmRecordDeletion(DeleteRecord(selected.description){dao.deletePurchase(selected.id)})})
         if(selected.status=="ordered" && PurchaseRules.remaining(selected,rows).signum()>0) body.addView(addEntryButton(t(193)){deliveryDialog(selected)})
         body.addView(pdfAction(){exportPurchase(selected,rows)})
-        rows.forEach { d -> card(d.date+" · "+d.reference,t(197)+": "+d.accepted+" · "+t(198)+": "+d.rejected+"\n"+d.receivedBy+"\n"+d.notes){workDialog().setTitle(d.reference).setMessage(d.date+"\n"+d.receivedBy+"\n"+d.notes).setPositiveButton(t(14),null).show()} }
+        rows.forEach { d -> card(d.date+" · "+d.reference,t(197)+": "+d.accepted+" · "+t(198)+": "+d.rejected+"\n"+d.receivedBy+"\n"+d.notes){
+            workDialog().setTitle(d.reference).setMessage(d.date+"\n"+d.receivedBy+"\n"+d.notes)
+                .setPositiveButton(t(14),null).setNeutralButton(t(34)){_,_->
+                    confirmRecordDeletion(DeleteRecord(d.date+" · "+d.reference){dao.deletePurchaseDelivery(d.id)})
+                }.show()
+        } }
     }
     private fun supplierList() {
         val records=suppliers.toList()
@@ -3349,7 +3393,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     private fun supplierDialog(old:Supplier?) {
         val f=form();val name=field(f,7,old?.name.orEmpty());val contact=field(f,8,old?.contact.orEmpty(),true);val reference=field(f,203,old?.reference.orEmpty())
-        dialog(if(old==null)328 else 194,f) {
+        dialog(if(old==null)328 else 194,f,remove=old?.let{v->DeleteRecord(v.name){dao.deleteSupplier(v.id)}}) {
             val value=(old ?: Supplier(name="")).copy(name=name.text.toString().trim(),contact=contact.text.toString().trim(),reference=reference.text.toString().trim(),modifiedAt=Instant.now().toString())
             if(value.name.isBlank()) invalid() else {refresh{dao.saveSupplier(value,old!=null)};true}
         }
@@ -3369,7 +3413,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val ref=field(f,203,old?.reference.orEmpty());val notes=field(f,20,old?.notes.orEmpty(),true)
         val state=spinner(f,65,allowed.map{when(it){"planned"->t(66);"ordered"->t(195);else->t(196)}},allowed.indexOf(old?.status ?: "planned"))
         if(old?.status=="ordered") listOf(p,s,desc,qty,unit,cost,vat,cur,date,ref).forEach{it.isEnabled=false}
-        dialog(192,f) {
+        dialog(192,f,remove=old?.let{v->DeleteRecord(v.description){dao.deletePurchase(v.id)}}) {
             val q=EstimateMath.decimal(qty.text.toString())?.toPlainString();val c=EstimateMath.decimal(cost.text.toString())?.toPlainString();val tax=EstimateMath.decimal(vat.text.toString())?.toPlainString()
             if(q==null || c==null || tax==null) invalid() else {
                 val v=(old ?: PurchaseItem(projectId="",supplierId="",description="",quantity=q,unit="",unitCost=c,vatPercent=tax,currency=defaultCurrency(),date="",expectedDate=null)).copy(
@@ -3435,11 +3479,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             ).filter{it.isNotBlank()}.joinToString(" · ")
             card(row.description,summary,editable=true){siteDefectDialog(row)}
             body.addView(button(t(32)+" ("+(photoCounts[row.id] ?: 0)+")"){siteDefectPhotoList(row)})
-            body.addView(button(t(34)){
-                workDialog().setMessage(t(105)).setNegativeButton(t(14),null).setPositiveButton(t(34)){_,_->
-                    refresh{check(dao.deleteSiteDefect(row.id)==1)}
-                }.show()
-            })
+            body.addView(button(t(34)){confirmRecordDeletion(siteDefectDeletion(row))})
         }
         val handoversById=handovers.associateBy{it.id}
         val linked=handoverDefects.mapNotNull{defect->handoversById[defect.handoverId]?.let{it to defect}}
@@ -3457,6 +3497,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             }
         }
     }
+
+    private fun siteDefectDeletion(row:SiteDefect)=DeleteRecord(row.description,
+        siteDefectPhotos.count{it.defectId==row.id}){dao.deleteSiteDefect(row.id)}
 
     private fun siteDefectDialog(old:SiteDefect?) {
         val projectsForDialog=projects.toList()
@@ -3476,7 +3519,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         },workersForDialog.indexOfFirst{it.id==old?.workerId}+1)
         val due=dateField(f,178,old?.dueDate.orEmpty(),optional=true)
         val closed=dateField(f,180,old?.closedDate.orEmpty(),optional=true)
-        dialog(209,f){
+        dialog(209,f,remove=old?.let(::siteDefectDeletion)){
             val projectId=projectsForDialog.getOrNull(project.selectedItemPosition)?.id ?: return@dialog invalid()
             val category=SiteDefectRules.kinds.getOrNull(kind.selectedItemPosition) ?: return@dialog invalid()
             val value=(old ?: SiteDefect(projectId=projectId,date="",location="",description="")).copy(
@@ -3608,7 +3651,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val state=spinner(f,65,allowed.map{t(210+HandoverRules.decisions.indexOf(it))},0)
         val decisionDate=dateField(f,120,"",optional=true);val who=field(f,121,"");val ref=field(f,122,"",true)
         f.addView(label(t(216),14f))
-        dialog(208,f) {
+        dialog(208,f,remove=old?.let{v->DeleteRecord(v.title){dao.deleteHandover(v.id)}}) {
             val st=allowed[state.selectedItemPosition]
             val v=(old ?: Handover(projectId=projects[p.selectedItemPosition].id,title="",date=date.text.toString().trim(),participants="",scope="")).copy(
                 title=title.text.toString().trim(),participants=people.text.toString().trim(),scope=scope.text.toString().trim(),notes=notes.text.toString().trim(),decision=st,
@@ -3624,7 +3667,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val action=field(f,177,old?.action.orEmpty(),true);val responsible=field(f,30,old?.responsible.orEmpty());val due=dateField(f,178,old?.dueDate.orEmpty(),optional=true)
         if(h.decision!="draft") listOf(loc,desc,action,responsible,due).forEach{it.isEnabled=false}
         val closed=dateField(f,180,old?.closedDate.orEmpty(),optional=true);val verified=field(f,214,old?.verifiedBy.orEmpty());val closure=field(f,181,old?.closureNote.orEmpty(),true)
-        dialog(209,f) {
+        dialog(209,f,remove=old?.takeIf{h.decision=="draft"}?.let{v->DeleteRecord(v.description,handoverPhotos.count{it.defectId==v.id}){dao.deleteHandoverDefectRecord(v.id)}}) {
             val v=(old ?: HandoverDefect(handoverId=h.id,location="",description="",action="",responsible="",dueDate=null)).copy(
                 location=loc.text.toString().trim(),description=desc.text.toString().trim(),action=action.text.toString().trim(),responsible=responsible.text.toString().trim(),
                 dueDate=due.text.toString().trim().ifBlank{null},closedDate=closed.text.toString().trim().ifBlank{null},verifiedBy=verified.text.toString().trim(),closureNote=closure.text.toString().trim(),modifiedAt=Instant.now().toString())
@@ -3694,7 +3737,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         if(old!=null) p.isEnabled=false
         if(old!=null && warrantyEvents.any{it.warrantyId==old.id}) listOf(scope,provider,reference,start,end).forEach{it.isEnabled=false}
         f.addView(label(t(227),14f))
-        dialog(218,f) {
+        dialog(218,f,remove=old?.let{v->DeleteRecord(v.title){dao.deleteWarranty(v.id)}}) {
             val v=(old ?: Warranty(projectId=projects[p.selectedItemPosition].id,title="",scope="",provider="",reference="",startDate="",endDate="")).copy(
                 title=title.text.toString().trim(),scope=scope.text.toString().trim(),provider=provider.text.toString().trim(),reference=reference.text.toString().trim(),
                 startDate=start.text.toString().trim(),endDate=end.text.toString().trim(),notes=notes.text.toString().trim(),modifiedAt=Instant.now().toString())
@@ -3707,7 +3750,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         if(old!=null){kind.isEnabled=false;date.isEnabled=false}
         val desc=field(f,176,old?.description.orEmpty(),true);val person=field(f,30,old?.responsible.orEmpty());val action=field(f,177,old?.action.orEmpty(),true)
         val due=dateField(f,178,old?.dueDate.orEmpty(),optional=true);val closed=dateField(f,180,old?.closedDate.orEmpty(),optional=true);val verified=field(f,214,old?.verifiedBy.orEmpty());val closure=field(f,181,old?.closureNote.orEmpty(),true)
-        dialog(219,f) {
+        dialog(219,f,remove=old?.takeIf{it.closedDate==null}?.let{v->DeleteRecord(v.description,warrantyPhotos.count{it.eventId==v.id}){dao.deleteWarrantyEventRecord(v.id)}}) {
             val v=(old ?: WarrantyEvent(warrantyId=w.id,kind=WarrantyRules.kinds[kind.selectedItemPosition],date=date.text.toString().trim(),location="",description="",responsible="",action="",dueDate=null)).copy(
                 location=location.text.toString().trim(),description=desc.text.toString().trim(),responsible=person.text.toString().trim(),action=action.text.toString().trim(),
                 dueDate=due.text.toString().trim().ifBlank{null},closedDate=closed.text.toString().trim().ifBlank{null},verifiedBy=verified.text.toString().trim(),closureNote=closure.text.toString().trim(),modifiedAt=Instant.now().toString())

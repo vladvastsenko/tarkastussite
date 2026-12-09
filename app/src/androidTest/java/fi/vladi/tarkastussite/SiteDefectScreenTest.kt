@@ -87,6 +87,38 @@ class SiteDefectScreenTest {
                 val dialog=instrumentation.uiAutomation.rootInActiveWindow ?: return@await false
                 sources.all{labelName->dialog.findAccessibilityNodeInfosByText(labelName).any{it.text==labelName}}
             }
+            assertTrue(instrumentation.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK))
+            val delete=Labels.text("en",34)
+            val cancel=Labels.text("en",14)
+            val prompt=RecordDeleteLabels.get("en").confirm
+            fun openConfirmation() {
+                instrumentation.runOnMainSync{
+                    val action=activity.window.decorView.all().filterIsInstance<TextView>()
+                        .first{it.text==delete && it.isShown && it.isClickable}
+                    assertTrue(action.performClick())
+                }
+                await("delete confirmation"){
+                    instrumentation.uiAutomation.rootInActiveWindow
+                        ?.findAccessibilityNodeInfosByText(prompt)?.isNotEmpty()==true
+                }
+            }
+            fun tapConfirmation(value:String) = await("confirmation action "+value) {
+                val root=instrumentation.uiAutomation.rootInActiveWindow ?: return@await false
+                if(root.findAccessibilityNodeInfosByText(prompt).isEmpty())return@await false
+                root.findAccessibilityNodeInfosByText(value).firstOrNull{it.text==value && it.isClickable}
+                    ?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)==true
+            }
+            openConfirmation()
+            assertNotNull(dao.siteDefect(defect.id))
+            tapConfirmation(cancel)
+            await("cancel closes confirmation"){instrumentation.uiAutomation.rootInActiveWindow
+                ?.findAccessibilityNodeInfosByText(prompt)?.isEmpty()==true}
+            assertNotNull(dao.siteDefect(defect.id))
+            openConfirmation()
+            tapConfirmation(delete)
+            await("only the chosen defect disappears"){dao.siteDefect(defect.id)==null}
+            assertTrue(dao.projects().any{it.id==project.id})
+            assertTrue(dao.workers().any{it.id==worker.id})
         }finally{
             instrumentation.runOnMainSync{activity.finish()}
             appDb.runInTransaction(Runnable{

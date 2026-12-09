@@ -176,6 +176,72 @@ data class StockMove(@PrimaryKey val id:String=newId(),val projectId:String,val 
 
 @Dao
 interface SiteDao {
+    @Query("DELETE FROM clients WHERE id=:id AND NOT EXISTS (SELECT 1 FROM tep_roots WHERE entityId=:id AND entityType='client')") fun deleteClient(id:String):Int
+    @Query("DELETE FROM projects WHERE id=:id AND NOT EXISTS (SELECT 1 FROM tep_roots WHERE entityId=:id AND entityType='project')") fun deleteProject(id:String):Int
+    @Query("DELETE FROM workers WHERE id=:id") fun deleteWorker(id:String):Int
+    @Query("DELETE FROM diary WHERE id=:id") fun deleteDiaryRow(id:String):Int
+    @Query("DELETE FROM work_shifts WHERE id=:id") fun deleteShift(id:String):Int
+    @Query("DELETE FROM site_tasks WHERE id=:id") fun deleteTaskRow(id:String):Int
+    @Query("DELETE FROM estimates WHERE id=:id") fun deleteEstimate(id:String):Int
+    @Query("DELETE FROM financial_entries WHERE id=:id") fun deleteFinancialRow(id:String):Int
+    @Query("DELETE FROM safety_rounds WHERE id=:id") fun deleteSafetyRound(id:String):Int
+    @Query("DELETE FROM safety_counts WHERE id=:id") fun deleteSafetyCount(id:String):Int
+    @Query("DELETE FROM safety_findings WHERE id=:id") fun deleteSafetyFindingRow(id:String):Int
+    @Query("DELETE FROM suppliers WHERE id=:id") fun deleteSupplier(id:String):Int
+    @Query("DELETE FROM purchase_items WHERE id=:id") fun deletePurchase(id:String):Int
+    @Query("DELETE FROM purchase_deliveries WHERE id=:id") fun deleteDeliveryRow(id:String):Int
+    @Query("DELETE FROM handover_defects WHERE id=:id") fun deleteHandoverDefectRow(id:String):Int
+    @Query("DELETE FROM warranties WHERE id=:id") fun deleteWarranty(id:String):Int
+    @Query("DELETE FROM checklist_templates WHERE id=:id") fun deleteChecklistTemplate(id:String):Int
+    @Query("DELETE FROM checklist_runs WHERE id=:id") fun deleteChecklistRun(id:String):Int
+    @Query("DELETE FROM stock_moves WHERE id=:id") fun deleteStockMoveRow(id:String):Int
+    @Query("DELETE FROM change_orders WHERE id=:id AND status IN ('draft','proposed')") fun deleteChange(id:String):Int
+    @Query("DELETE FROM handovers WHERE id=:id AND decision='draft'") fun deleteHandover(id:String):Int
+    @Query("DELETE FROM warranty_events WHERE id=:id AND closedDate IS NULL") fun deleteWarrantyEventRow(id:String):Int
+
+    @Transaction fun deleteDiaryRecord(id:String):Int {
+        photos().filter{it.diaryId==id}.forEach{check(deletePhoto(it.id,id)==1)}
+        return deleteDiaryRow(id)
+    }
+    @Transaction fun deleteFinancialRecord(id:String):Int {
+        receipts().filter{it.entryId==id}.forEach{check(deleteReceipt(it.id,id)==1)}
+        return deleteFinancialRow(id)
+    }
+    @Transaction fun deleteSafetyFindingRecord(id:String):Int {
+        safetyPhotos().filter{it.findingId==id}.forEach{check(deleteSafetyPhoto(it.id,id)==1)}
+        return deleteSafetyFindingRow(id)
+    }
+    @Transaction fun deleteHandoverDefectRecord(id:String):Int {
+        val defect=handoverDefects().firstOrNull{it.id==id} ?: return 0
+        if(handovers().none{it.id==defect.handoverId && it.decision=="draft"})return 0
+        handoverPhotos().filter{it.defectId==id}.forEach{
+            check(deleteHandoverPhotoRow(it.id,id)==1)
+            deletePhotoMarkup("handover",it.id)
+        }
+        check(deleteHandoverDefectRow(id)==1)
+        return 1
+    }
+    @Transaction fun deleteWarrantyEventRecord(id:String):Int {
+        if(warrantyEvents().none{it.id==id && it.closedDate==null})return 0
+        warrantyPhotos().filter{it.eventId==id}.forEach{check(deleteWarrantyPhoto(it.id,id)==1)}
+        check(deleteWarrantyEventRow(id)==1)
+        return 1
+    }
+    @Transaction fun deleteTaskRecord(id:String):Int {
+        // Other tasks must be unlinked first; only the selected task's links may go.
+        if(dependencies().any{it.predecessorId==id})return 0
+        clearDependencies(id)
+        return deleteTaskRow(id)
+    }
+    @Transaction fun deleteStockMovement(id:String):Int {
+        if(!fi.vladi.tarkastussite.StockRules.validHistory(purchases(),deliveries(),stockMoves().filterNot{it.id==id}))return 0
+        return deleteStockMoveRow(id)
+    }
+    @Transaction fun deletePurchaseDelivery(id:String):Int {
+        if(!fi.vladi.tarkastussite.StockRules.validHistory(purchases(),deliveries().filterNot{it.id==id},stockMoves()))return 0
+        return deleteDeliveryRow(id)
+    }
+
     @Query("SELECT * FROM stock_moves ORDER BY date DESC,createdAt DESC,id") fun stockMoves():List<StockMove>
     @Insert(onConflict=OnConflictStrategy.ABORT) fun insertStockMove(value:StockMove)
     @Transaction fun saveStockMove(value:StockMove){
