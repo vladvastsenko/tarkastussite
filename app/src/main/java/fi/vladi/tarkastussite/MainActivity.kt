@@ -964,7 +964,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun homeScreen() {
         body.addView(label(t(270),24f).apply{setTypeface(null,Typeface.BOLD)})
         calendarPanel()
-        if (trialEnded() && guestTrial?.dismissed == false) addTrialEndedActions()
+        body.addView(label(t(56),19f).apply{tag="site-home-today-heading";setTypeface(null,Typeface.BOLD)})
         val project=projects.find{it.id==homeProjectId}
         body.addView(button(t(272)+": "+(project?.name ?: t(31))){
             workDialog().setTitle(t(272)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()){_,i->
@@ -978,14 +978,18 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val snapshot=SiteSnapshot(clients,projects,diary,photos,workers,shifts,tasks,taskDependencies,estimates,estimateLines,changes,financialEntries,receipts,safetyRounds,safetyCounts,safetyFindings,safetyPhotos,suppliers,purchases,purchaseDeliveries,handovers,handoverDefects,warranties,warrantyEvents,warrantyPhotos,handoverPhotos,checklistTemplates,checklistRuns,stockMoves)
         val summary=DashboardSummary.calculate(snapshot,id,today)
         val details=DashboardDetails.calculate(snapshot,id,today)
-        body.addView(button(t(273)+" ›"){chooseProjectCharts(project)})
-        fun metricText(caption:String,value:String,target:Int,warning:Boolean=false):LinearLayout {
+        fun metricText(caption:String,value:String,target:Int,warning:Boolean=false,
+                       hint:String?=null,action:(()->Unit)?=null):LinearLayout {
             val view=LinearLayout(this).apply{
                 orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),dp(8));SiteSuiteStyle.tile(this)
-                isClickable=true;isFocusable=true;setOnClickListener{navigate(target,true)}
+                isClickable=true;isFocusable=true
+                setOnClickListener{if(!busy){if(action!=null)action() else navigate(target,true)}}
+                if(hint!=null)contentDescription=listOf(caption,value,hint).joinToString(" · ")
             }
             view.addView(label(value,26f).apply{setTypeface(null,Typeface.BOLD);setTextColor(if(warning)Color.rgb(159,72,26) else Color.rgb(35,101,93))})
-            view.addView(label(caption,14f));return view
+            view.addView(label(caption,14f))
+            if(hint!=null)view.addView(label(hint,14f).apply{setTextColor(SiteSuiteStyle.ACCENT)})
+            return view
         }
         fun metric(key:Int,value:Int,target:Int)=metricText(t(key),value.toString(),target,value>0 && key!=1)
         val metrics=listOf(Triple(1,summary.projects,1),Triple(279,summary.overdueTasks,5),Triple(280,summary.openSafety,9),
@@ -997,21 +1001,25 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             repeat(columns-views.size){row.addView(View(this),LinearLayout.LayoutParams(0,1,1f))}
             body.addView(row,LinearLayout.LayoutParams(-1,-2))
         }
-        metrics.chunked(columns).forEach{group->rowOf(group.map{metric(it.first,it.second,it.third)})}
-        if(details.openChecklists>0)body.addView(metricText(t(375)+" · "+t(380),details.openChecklists.toString(),15,true))
-        if(details.urgentSafety>0){
-            body.addView(metricText(t(153)+" · "+t(280),details.urgentSafety.toString(),9,true))
-        }
         // Explicitly registered records, not estimates of actual attendance.
-        body.addView(label(t(56),19f).apply{setTypeface(null,Typeface.BOLD)})
+        val todayWorkers=metricText(t(25),details.workersToday.toString(),4,hint=t(329)){
+            if(!interceptOfflineWork())shiftDialog(null,newProjectId=id,newDate=today,initialWorkerIds=emptySet())
+        }.apply{tag="site-home-add-workers"}
         val daily=listOf(
-            metricText(t(25),details.workersToday.toString(),4),
+            todayWorkers,
             metricText(t(50),WorkTime.formatDuration(details.minutesToday),4),
             metricText(t(2),details.diaryToday.toString(),2),
             metricText(t(27),details.deliveriesToday.toString(),10)
         )
         daily.chunked(columns).forEach(::rowOf)
         addHomeExpenses(project,today)
+        if (trialEnded() && guestTrial?.dismissed == false) addTrialEndedActions()
+        body.addView(button(t(273)+" ›"){chooseProjectCharts(project)})
+        metrics.chunked(columns).forEach{group->rowOf(group.map{metric(it.first,it.second,it.third)})}
+        if(details.openChecklists>0)body.addView(metricText(t(375)+" · "+t(380),details.openChecklists.toString(),15,true))
+        if(details.urgentSafety>0){
+            body.addView(metricText(t(153)+" · "+t(280),details.urgentSafety.toString(),9,true))
+        }
         body.addView(metricText(t(57)+" · "+t(50),WorkTime.formatDuration(details.minutesWeek),4))
         if(details.taskTotal>0){
             val tasksPanel=LinearLayout(this).apply{
@@ -1239,6 +1247,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     private fun calendarPanel(){
         val panel=LinearLayout(this).apply{
+            tag="site-home-calendar"
             orientation=LinearLayout.VERTICAL;setPanel(this)
             setPadding(dp(8),dp(8),dp(8),dp(8))
         }
@@ -2666,7 +2675,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 if(result.isSuccess)render() else Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
             }.show()
     }
-    private fun shiftDialog(old: WorkShift?,draft:WorkShift?=null) {
+    private fun shiftDialog(old:WorkShift?,draft:WorkShift?=null,newProjectId:String?=timeProjectId,
+                            newDate:LocalDate=LocalDate.now(),initialWorkerIds:Set<String> = setOfNotNull(timeWorkerId)) {
         if(workers.isEmpty() || projects.isEmpty()) { Toast.makeText(this,t(54),Toast.LENGTH_LONG).show(); return }
         val f=form()
         val initial=old ?: draft
@@ -2674,11 +2684,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val manualBatch=initial==null
         val shiftWorkers=workers.toList()
         var updateTotal:()->Unit={}
-        val selected=if(manualBatch)workerPicker(f,43,setOfNotNull(timeWorkerId)){updateTotal()} else null
+        val selected=if(manualBatch)workerPicker(f,43,initialWorkerIds){updateTotal()} else null
         val w=if(manualBatch)null else spinner(f,43,shiftWorkers.map{it.name+" · "+it.employer},
             shiftWorkers.indexOfFirst{it.id==initial?.workerId})
-        val p=spinner(f,1,projects.map{it.name+" · "+it.street},projects.indexOfFirst{it.id==(initial?.projectId ?: timeProjectId)})
-        val date=dateField(f,12,initial?.date ?: LocalDate.now().toString())
+        val p=spinner(f,1,projects.map{it.name+" · "+it.street},projects.indexOfFirst{it.id==(initial?.projectId ?: newProjectId)})
+        val date=dateField(f,12,initial?.date ?: newDate.toString())
         val start=field(f,46,WorkTime.formatTime(initial?.startMinute ?: 420))
         val end=field(f,47,WorkTime.formatTime(initial?.endMinute ?: 930))
         fun picker(input: EditText) {
