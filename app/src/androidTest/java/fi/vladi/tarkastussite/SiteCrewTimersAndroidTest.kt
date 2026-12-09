@@ -122,6 +122,13 @@ class SiteCrewTimersAndroidTest {
             val portions=dao.shiftTaskTimes().filter{it.shiftId==shift.id}
             assertEquals(setOf(null,task.id),portions.map{it.taskId}.toSet())
             assertEquals(WorkTime.minutes(shift),portions.sumOf{it.minutes})
+            await("open work time after registering a shift"){clickTile("site-home-work-time")}
+            await("Excel export is named rather than shown as a file extension"){
+                onMain{
+                    val view=activity.window.decorView.findViewWithTag<android.widget.TextView>("site-time-export-excel")
+                    view?.isShown==true && view.text.toString()=="Export to Excel"
+                }
+            }
         }finally{
             instrumentation.runOnMainSync{activity.finish()}
             CrewTimerStore.save(context,original,CrewTimerStore.read(context))

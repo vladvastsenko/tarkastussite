@@ -1023,7 +1023,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }.apply{tag="site-home-add-workers"}
         val daily=listOf(
             todayWorkers,
-            metricText(t(50),WorkTime.formatDuration(details.minutesToday),4),
+            metricText(t(50),WorkTime.formatDuration(details.minutesToday),4).apply{tag="site-home-work-time"},
             metricText(t(2),details.diaryToday.toString(),2),
             metricText(t(27),details.deliveriesToday.toString(),10)
         )
@@ -2561,7 +2561,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         body.addView(pdfAction(enabled=shown.isNotEmpty()) { exportTime(shown,false) })
         if(shown.isEmpty()) body.addView(label(t(15)))
         else {
-            body.addView(button("XLSX") { exportTime(shown,true) })
+            body.addView(button(CrewTimerLabels.get(language).exportExcel) { exportTime(shown,true) }.apply{tag="site-time-export-excel"})
             body.addView(button(t(62)) { timeSummaryDialog(shown) })
         }
         val assignments=shiftTaskTimes.groupBy{it.shiftId}
