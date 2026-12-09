@@ -17,17 +17,18 @@ internal object SiteBackup {
     private val tables=listOf("clients","projects","diary","diary_photos","workers","work_shifts","site_tasks","task_dependencies",
         "estimates","estimate_lines","change_orders","financial_entries","receipt_images","safety_rounds","safety_counts","safety_findings",
         "safety_photos","suppliers","purchase_items","purchase_deliveries","handovers","handover_defects","warranties","warranty_events",
-        "warranty_photos","tep_roots","tep_revisions","workspace_documents","workspace_log","handover_photos","photo_markup","checklist_templates","checklist_runs","stock_moves","site_defects","site_defect_photos","site_defect_workers","site_task_workers","project_workers","diary_workers")
-    private const val VERSION=24
+        "warranty_photos","tep_roots","tep_revisions","workspace_documents","workspace_log","handover_photos","photo_markup","checklist_templates","checklist_runs","stock_moves","site_defects","site_defect_photos","site_defect_workers","site_task_workers","project_workers","diary_workers","shift_task_time")
+    private const val VERSION=25
     // Logical ZIP history is append-only; older versions have shorter table lists.
     private fun archiveTables(version:Int)=when(version){
-        17->tables.dropLast(11)
-        18->tables.dropLast(10)
-        19->tables.dropLast(9)
-        20->tables.dropLast(7)
-        21->tables.dropLast(6)
-        22->tables.dropLast(4)
-        23->tables.dropLast(1)
+        17->tables.dropLast(12)
+        18->tables.dropLast(11)
+        19->tables.dropLast(10)
+        20->tables.dropLast(8)
+        21->tables.dropLast(7)
+        22->tables.dropLast(5)
+        23->tables.dropLast(2)
+        24->tables.dropLast(1)
         VERSION->tables
         else->error("Unsupported backup schema")
     }
@@ -255,6 +256,17 @@ internal object SiteBackup {
                 require(stockMoves.all(StockRules::valid))
                 require(StockRules.balances(stockDao.purchases(),stockDao.deliveries(),stockMoves).all{it.quantity.signum()>=0})
                 require(StockRules.validHistory(stockDao.purchases(),stockDao.deliveries(),stockMoves))
+                // The logical ZIP writer stores SQLite integers as Long. Reject ranges
+                // which would otherwise be truncated while Room maps them to Int.
+                db.query("SELECT 1 FROM shift_task_time WHERE ordinal NOT BETWEEN 0 AND 1439 OR minutes NOT BETWEEN 1 AND 1440 LIMIT 1").use{require(!it.moveToFirst())}
+                val taskTimes=stockDao.shiftTaskTimes().groupBy{it.shiftId}
+                if(taskTimes.isNotEmpty()){
+                    val shifts=stockDao.shifts().associateBy{it.id}
+                    for((shiftId,rows) in taskTimes){
+                        val shift=shifts.getValue(shiftId)
+                        ShiftTaskAllocationRules.requireValid(shift,rows)
+                    }
+                }
                 db.query("PRAGMA foreign_key_check").use{require(!it.moveToFirst())}
                 db.query("PRAGMA integrity_check").use{require(it.moveToFirst() && it.getString(0)=="ok" && !it.moveToNext())}
                 if(docs.isNotEmpty()){

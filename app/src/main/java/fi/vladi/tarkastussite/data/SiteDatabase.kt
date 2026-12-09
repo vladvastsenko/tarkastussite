@@ -49,6 +49,13 @@ data class WorkShift(@PrimaryKey val id: String = newId(), val workerId: String,
     val date: String, val startMinute: Int, val endMinute: Int, val overnight: Boolean, val breakMinutes: Int,
     val notes: String = "", val createdAt: String = now(), val modifiedAt: String = createdAt)
 
+/** Ordinal preserves the sequence of assignments within a completed shift.
+ * No task FK: a later task deletion must not erase already reported work. */
+@Entity(tableName="shift_task_time",primaryKeys=["shiftId","ordinal"],foreignKeys=[
+    ForeignKey(entity=WorkShift::class,parentColumns=["id"],childColumns=["shiftId"],onDelete=ForeignKey.CASCADE)
+])
+data class ShiftTaskTime(val shiftId:String,val ordinal:Int,val taskId:String?,val taskTitle:String,val minutes:Int)
+
 @Entity(tableName = "site_tasks", foreignKeys = [
     ForeignKey(entity = Project::class, parentColumns = ["id"], childColumns = ["projectId"], onDelete = ForeignKey.RESTRICT),
     ForeignKey(entity = Worker::class, parentColumns = ["id"], childColumns = ["workerId"], onDelete = ForeignKey.RESTRICT)
@@ -616,10 +623,28 @@ interface SiteDao {
     @Update fun updateWorker(value: Worker): Int
     @Insert(onConflict = OnConflictStrategy.ABORT) fun insertShift(value: WorkShift)
     @Update fun updateShift(value: WorkShift): Int
+    @Query("SELECT * FROM shift_task_time ORDER BY shiftId, ordinal") fun shiftTaskTimes():List<ShiftTaskTime>
+    @Query("SELECT EXISTS(SELECT 1 FROM shift_task_time WHERE shiftId=:id)") fun hasShiftTaskTimes(id:String):Boolean
+    @Query("SELECT * FROM work_shifts WHERE id=:id") fun shiftById(id:String):WorkShift?
+    @Insert(onConflict=OnConflictStrategy.ABORT) fun insertShiftTaskTimes(values:List<ShiftTaskTime>)
+    @Transaction fun saveCrewShift(value:WorkShift,allocations:List<ShiftTaskTime>){
+        fi.vladi.tarkastussite.ShiftTaskAllocationRules.requireValid(value,allocations)
+        val taskProjects=tasks().associate{it.id to it.projectId}
+        require(allocations.all{item->item.taskId?.let{taskProjects[it]}?.let{it==value.projectId} != false})
+        saveShift(value,false)
+        insertShiftTaskTimes(allocations.sortedBy{it.ordinal})
+    }
     @Transaction fun saveShift(value: WorkShift, existing: Boolean) {
         require(fi.vladi.tarkastussite.WorkTime.minutes(value) != null)
         require(shifts().none { it.id != value.id && it.workerId == value.workerId && fi.vladi.tarkastussite.WorkTime.overlaps(it,value) })
-        if(existing) check(updateShift(value)==1) else insertShift(value)
+        if(existing){
+            if(hasShiftTaskTimes(value.id)){
+                val prior=requireNotNull(shiftById(value.id))
+                // Changing the interval or ownership would rewrite the meaning of its task allocations.
+                require(prior.copy(notes=value.notes,modifiedAt=value.modifiedAt)==value)
+            }
+            check(updateShift(value)==1)
+        } else insertShift(value)
     }
     @Query("SELECT * FROM clients ORDER BY name, id") fun clients(): List<Client>
     @Query("SELECT * FROM projects ORDER BY name, id") fun projects(): List<Project>
@@ -645,7 +670,7 @@ interface SiteDao {
     @Update fun updateProject(value: Project): Int
     @Update fun updateDiary(value: DiaryEntry): Int
 }
-@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class, Worker::class, WorkShift::class, SiteTask::class, TaskDependency::class, Estimate::class, EstimateLine::class, ChangeOrder::class, FinancialEntry::class, ReceiptImage::class, SafetyRound::class, SafetyCount::class, SafetyFinding::class, SafetyPhoto::class, Supplier::class, PurchaseItem::class, PurchaseDelivery::class, Handover::class, HandoverDefect::class, Warranty::class, WarrantyEvent::class, WarrantyPhoto::class, TepRoot::class, TepRevision::class, WorkspaceDocument::class, WorkspaceLog::class, HandoverPhoto::class, PhotoMarkup::class, ChecklistTemplate::class, ChecklistRun::class, StockMove::class, SiteDefect::class, SiteDefectPhoto::class, DefectWorker::class, TaskWorker::class, ProjectWorker::class, DiaryWorker::class], version = 24, exportSchema = true)
+@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class, Worker::class, WorkShift::class, SiteTask::class, TaskDependency::class, Estimate::class, EstimateLine::class, ChangeOrder::class, FinancialEntry::class, ReceiptImage::class, SafetyRound::class, SafetyCount::class, SafetyFinding::class, SafetyPhoto::class, Supplier::class, PurchaseItem::class, PurchaseDelivery::class, Handover::class, HandoverDefect::class, Warranty::class, WarrantyEvent::class, WarrantyPhoto::class, TepRoot::class, TepRevision::class, WorkspaceDocument::class, WorkspaceLog::class, HandoverPhoto::class, PhotoMarkup::class, ChecklistTemplate::class, ChecklistRun::class, StockMove::class, SiteDefect::class, SiteDefectPhoto::class, DefectWorker::class, TaskWorker::class, ProjectWorker::class, DiaryWorker::class, ShiftTaskTime::class], version = 25, exportSchema = true)
 abstract class SiteDatabase : RoomDatabase() {
     abstract fun dao(): SiteDao
     companion object {
@@ -826,7 +851,12 @@ abstract class SiteDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_diary_workers_workerId` ON `diary_workers` (`workerId`)")
             }
         }
-        internal val ALL_MIGRATIONS: Array<Migration> get()=arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24)
+        internal val MIGRATION_24_25=object:Migration(24,25){
+            override fun migrate(db:SupportSQLiteDatabase){
+                db.execSQL("CREATE TABLE IF NOT EXISTS `shift_task_time` (`shiftId` TEXT NOT NULL, `ordinal` INTEGER NOT NULL, `taskId` TEXT, `taskTitle` TEXT NOT NULL, `minutes` INTEGER NOT NULL, PRIMARY KEY(`shiftId`, `ordinal`), FOREIGN KEY(`shiftId`) REFERENCES `work_shifts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)")
+            }
+        }
+        internal val ALL_MIGRATIONS: Array<Migration> get()=arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25)
         @Volatile private var instance: SiteDatabase? = null
         fun get(context: Context): SiteDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, SiteDatabase::class.java, "site.db").addMigrations(*ALL_MIGRATIONS).build().also { instance = it }

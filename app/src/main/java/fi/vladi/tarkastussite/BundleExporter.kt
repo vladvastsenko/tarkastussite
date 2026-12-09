@@ -35,7 +35,7 @@ internal object BundleExporter {
                     "offer","estimate"->{val v=s.estimates.first{it.id==item.id};EstimatePdf.write(out,EstimateDocument.create(v,s.estimateLines.filter{it.estimateId==v.id},p,client,lang,item.kind=="offer"),profile=profile)}
                     "change"->{val v=s.changes.first{it.id==item.id};val e=s.estimates.first{it.id==v.estimateId};EstimatePdf.write(out,ChangeDocument.create(e,v,p,client,lang),profile=profile)}
                     "diary"->DiaryPdf.write(out,p,client,s.diary.filter{it.projectId==p.id},lang,dao,profile=profile)
-                    "time"->TimePdf.write(out,TimeReport.create(s.shifts.filter{it.projectId==p.id},s.workers,s.projects,lang,null,null),profile=profile)
+                    "time"->TimePdf.write(out,TimeReport.create(s.shifts.filter{it.projectId==p.id},s.workers,s.projects,lang,null,null, taskTimes=s.shiftTaskTimes),profile=profile)
                     "tasks"->EstimatePdf.write(out,buildList {
                         add(t(63)+" — "+p.name)
                         val rows=s.tasks.filter{it.projectId==p.id}
