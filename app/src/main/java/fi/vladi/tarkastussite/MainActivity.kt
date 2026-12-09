@@ -3128,9 +3128,20 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         selected.forEach { entry ->
             val total=requireNotNull(FinanceMath.money(entry.net,entry.currency))+requireNotNull(FinanceMath.money(entry.vat,entry.currency))
             card(entry.description,listOf(entry.date,t(129+FinanceMath.directions.indexOf(entry.direction)),entry.counterparty,money(total),entry.reference).filter{it.isNotBlank()}.joinToString("\n"),editable=true) { financialDialog(project,entry) }
-            body.addView(button(t(135)+" ("+receipts.count{it.entryId==entry.id}+")") { receiptDialog(entry) })
+            val receiptAction=button(t(135)+" ("+receipts.count{it.entryId==entry.id}+")") { receiptDialog(entry) }
+            if(entry.direction=="expense"){
+                val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+                actions.addView(receiptAction,LinearLayout.LayoutParams(0,-2,1f))
+                actions.addView(button(t(34)){confirmRecordDeletion(financialDeletion(entry))}.apply{
+                    contentDescription=t(34)+" · "+entry.description
+                },LinearLayout.LayoutParams(0,-2,1f).apply{marginStart=dp(8)})
+                body.addView(actions)
+            }else body.addView(receiptAction)
         }
     }
+    private fun financialDeletion(entry:FinancialEntry)=DeleteRecord(entry.description+" · "+entry.date,
+        receipts.count{it.entryId==entry.id}){dao.deleteFinancialRecord(entry.id)}
+
     private fun financialDialog(project:Project,old:FinancialEntry?,scan:ByteArray?=null,proposal:ReceiptParser.Suggestion?=null,recognized:String?=null,scanCurrency:String?=null) {
         val f=form()
         val currency=old?.currency ?: scanCurrency ?: financeCurrency
@@ -3155,7 +3166,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val net=field(f,99,old?.net ?: usable?.net.orEmpty())
         val vat=field(f,100,old?.vat ?: usable?.vat.orEmpty())
         val confirmed=if(scan!=null) checkBox().apply { text=t(149); f.addView(this) } else null
-        dialog(134,f,remove=old?.let{v->DeleteRecord(v.description+" · "+v.date,receipts.count{it.entryId==v.id}){dao.deleteFinancialRecord(v.id)}}) {
+        dialog(134,f,remove=old?.let(::financialDeletion)) {
             val n=EstimateMath.decimal(net.text.toString())?.toPlainString()
             val tax=EstimateMath.decimal(vat.text.toString())?.toPlainString()
             if(n==null || tax==null || confirmed?.isChecked==false) invalid()
