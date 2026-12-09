@@ -109,20 +109,24 @@ class CommonDrivePdfTest {
             val tree=DocumentsContract.buildTreeDocumentUri("test.site.common","root")
             val remote=SafWorkspace(ContentResolver.wrap(provider),tree)
             val source=File(root,"export.pdf").apply{writeText("%PDF-1.4\n%%EOF\n")}
-            val good=CommonDrivePdf.fileName("Example")
+            val good="Объект_Учёт времени_2026-12-09.pdf"
             remote.savePdfInSharedRoot(source,good){true}
             val list=remote.pdfItems(emptyList())
             assertEquals(setOf("Original.pdf","TarkastusPro_PDF",good),list.map{it.name}.toSet())
             assertArrayEquals(source.readBytes(),remote.openPdf(emptyList(),list.single{it.name==good}).use{it.readBytes()})
             assertEquals("%PDF-1.6\n%%EOF\n",remote.openPdf(emptyList(),list.single{it.name=="Original.pdf"}).use{it.bufferedReader().readText()})
-            assertThrows(IllegalArgumentException::class.java){remote.savePdfInSharedRoot(source,good){true}}
+            source.writeText("%PDF-1.7\n%%EOF\n")
+            remote.savePdfInSharedRoot(source,good){true}
+            val copies=remote.pdfItems(emptyList())
+            assertEquals("%PDF-1.4\n%%EOF\n",remote.openPdf(emptyList(),copies.single{it.name==good}).use{it.bufferedReader().readText()})
+            assertArrayEquals(source.readBytes(),remote.openPdf(emptyList(),copies.single{it.name=="Объект_Учёт времени_2026-12-09 (2).pdf"}).use{it.readBytes()})
             assertThrows(IllegalStateException::class.java){remote.savePdfInSharedRoot(source,CommonDrivePdf.fileName("Denied")){false}}
             val denied=CommonDrivePdf.fileName("Interrupted")
             provider.failWrite=true
             assertThrows(java.io.FileNotFoundException::class.java){remote.savePdfInSharedRoot(source,denied){true}}
             assertTrue(source.isFile)
             assertFalse(denied in remote.pdfItems(emptyList()).map{it.name})
-            assertEquals(listOf("root","root"),provider.creationParents)
+            assertEquals(listOf("root","root","root"),provider.creationParents)
         }finally{root.deleteRecursively()}
     }
 

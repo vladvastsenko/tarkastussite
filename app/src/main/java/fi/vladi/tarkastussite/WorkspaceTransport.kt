@@ -160,10 +160,13 @@ internal class SafWorkspace(private val resolver:ContentResolver,private val tre
     @Synchronized fun savePdfInSharedRoot(source:java.io.File,name:String,allowed:()->Boolean) {
         check(allowed())
         DrivePdfPreview.checkComplete(source)
-        require(CommonDrivePdf.validName(name))
+        require(SiteExportName.validSharedPdfName(name))
         val expected=source.inputStream().use{DiaryPhotoCodec.digest(it)}
         check(allowed())
-        val made=createExact(root,name,"application/pdf",relaxed=true)
+        val childNames = commonChildren(root, name).map { it.name.lowercase(java.util.Locale.ROOT) }.toSet()
+        val destination = SiteExportName.availablePdfName(name) { it.lowercase(java.util.Locale.ROOT) in childNames }
+        check(allowed())
+        val made=createExact(root,destination,"application/pdf",relaxed=true)
         try {
             check(allowed())
             requireNotNull(resolver.openOutputStream(made,"w")).use{out->

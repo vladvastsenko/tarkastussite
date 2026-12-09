@@ -321,6 +321,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private var photos = emptyList<DiaryPhotoInfo>()
     private var pendingDiaryId: String? = null
     private var pendingPdf: String? = null
+    private var pendingExportName: String? = null
     private var pendingPrivateBackupUid:String?=null
     private var pendingSharedPdfSave: SitePdfDestination.Pending? = null
     private var workers = emptyList<Worker>()
@@ -519,6 +520,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         pendingCameraTarget=state?.getInt("pendingCameraTarget") ?: 0
         pendingDiaryId = state?.getString("pendingDiaryId")
         pendingPdf = state?.getString("pendingPdf")
+        pendingExportName = state?.getString("pendingExportName")
         pendingPrivateBackupUid=state?.getString("pendingPrivateBackupUid")
         pendingSharedPdfSave = SitePdfDestination.Pending.restore(state)
         timeProjectId = state?.getString("timeProjectId")
@@ -580,6 +582,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         outState.putString("guideChapterId", guideChapterId)
         outState.putBoolean("guideHandledThisLaunch", guideHandledThisLaunch)
         outState.putBoolean("guideDontShowChecked", guideDontShowChecked)
+        outState.putString("pendingExportName", pendingExportName)
         outState.putString("checklistProjectId",checklistProjectId);outState.putString("stockProjectId",stockProjectId);outState.putInt("screen", screen); outState.putBoolean("personalSettingsOpen",personalSettingsOpen);outState.putBoolean("pdfLayoutOpen",pdfLayoutOpen);outState.putBoolean("accountPageOpen",accountPageOpen); outState.putString("calendarDay",calendarDay.toString());outState.putString("calendarStart",calendarStart.toString()); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("firstWelcome",firstWelcome); outState.putLong("welcomeDeadline",welcomeDeadline); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); outState.putString("selectedHandoverId",selectedHandoverId); outState.putString("handoverProjectId",handoverProjectId); outState.putString("selectedWarrantyId",selectedWarrantyId); outState.putString("warrantyProjectId",warrantyProjectId); outState.putString("pendingWarrantyEvent",pendingWarrantyEvent); outState.putString("pendingWarrantyPhase",pendingWarrantyPhase); outState.putString("bundleProjectId",bundleProjectId);outState.putBoolean("bundleInternal",bundleInternal);outState.putStringArrayList("bundleSelection",ArrayList(bundleSelection)); outState.putString("homeProjectId",homeProjectId);outState.putString("estimateProjectId",estimateProjectId); outState.putString("pendingCameraName",pendingCameraName);outState.putInt("pendingCameraTarget",pendingCameraTarget);outState.putString("pendingHandoverDefect",pendingHandoverDefect);outState.putString("pendingHandoverPhase",pendingHandoverPhase);markupView?.let{view->
             val name=markupDraftName ?: PhotoDraft.newName().also{markupDraftName=it}
             if(runCatching{PhotoDraft.write(cacheDir,name,view.values())}.isFailure)Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
@@ -2114,6 +2117,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         if(requestCode==SitePdfDestination.REQUEST) finishSharedPdfSave(resultCode,data)
         if(requestCode==102) {
             val name=pendingPdf; pendingPdf=null
+            val exportName=pendingExportName; pendingExportName=null
             val uri=data?.data
             if(name!=null && name.matches(Regex("(diary|time|tasks|estimate|offer|change|finance|safety|purchase|handover|warranty|shared|checklist)-[a-f0-9-]+[.](pdf|xlsx)|(bundle|tep|backup)-[a-f0-9-]+[.]zip|backup-[a-f0-9-]+[.]tsbackup|drive-preview-[0-9]+[.]pdf"))) {
                 val file=File(cacheDir,name)
@@ -2135,11 +2139,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             busy=false
                             if(!isDestroyed && !isFinishing) {
                                 if(result.isSuccess) Toast.makeText(this,if(file.name.startsWith("backup-"))BackupLabels.saved(language) else t(when(file.extension){"xlsx"->61;"zip"->234;else->41}),Toast.LENGTH_SHORT).show()
-                                else { Toast.makeText(this,t(18),Toast.LENGTH_LONG).show(); if(file.isFile) reopenExport(file) }
+                                else { Toast.makeText(this,t(18),Toast.LENGTH_LONG).show(); if(file.isFile) reopenExport(file,exportName) }
                             }
                         }
                     }
-                } else if(file.isFile) reopenExport(file)
+                } else if(file.isFile) reopenExport(file,exportName)
             }
         }
     }
@@ -2186,6 +2190,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val project=projects.find { it.id==records.firstOrNull()?.projectId } ?: return
         val client=clients.find { it.id==project.clientId }
         val file=File(cacheDir,"diary-"+java.util.UUID.randomUUID()+".pdf")
+        val exportName = SiteExportName.create(project.name, Labels.text(language,2), SiteExportName.singleDay(records.map { it.date }, LocalDate.now()))
         // Freeze the source lists at export start. Both pagination passes use identical text.
         val sourceShifts=shifts;val sourceTasks=tasks;val sourcePurchases=purchases
         val sourceDeliveries=purchaseDeliveries;val sourceRounds=safetyRounds;val sourceFindings=safetyFindings
@@ -2205,18 +2210,16 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 busy=false
                 if(isDestroyed || isFinishing) { file.delete(); return@runOnUiThread }
                 savingDialog?.dismiss(); savingDialog=null
-                if(result.isSuccess) previewPdf(file)
+                if(result.isSuccess) previewPdf(file,exportName=exportName)
                 else { file.delete(); Toast.makeText(this,t(18),Toast.LENGTH_LONG).show() }
             }
         }
     }
     private fun previewPdf(
-        file: File, allowSave:Boolean=true, sharedName:String?=null,
+        file: File, allowSave:Boolean=true, sharedName:String?=null, exportName:String?=null,
         allowed:()->Boolean={true},
     ) {
-        val tempDrive=file.name.startsWith("drive-preview-")
-        val suggestedName=sharedName ?: if(tempDrive)"Tarkastus.pdf" else
-            "Tarkastus_Site_"+file.name.substringBefore('-')+"_"+LocalDate.now()+"_"+file.name.substringAfter('-').take(8)+".pdf"
+        val suggestedName=SiteExportName.pdfCopy(sharedName ?: exportName ?: "Tarkastus.pdf")
         var index=0
         var count=0
         var bitmap:Bitmap?=null
@@ -2298,11 +2301,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             if(loading || transferring || count==0 || !allowed())return@setOnClickListener
             val copy=SitePdfDestination.labels(language)
             fun saveOnDevice(){
-                pendingPdf=file.name
+                pendingPdf=file.name; pendingExportName=suggestedName
                 try{
                     startActivityForResult(SitePdfDestination.deviceIntent(suggestedName),102)
                     keep=true;dialog.dismiss()
-                }catch(e:Exception){pendingPdf=null;Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+                }catch(e:Exception){pendingPdf=null;pendingExportName=null;Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
             }
             fun saveInSharedFolder(){
                 if(busy || !allowed() || pendingSharedPdfSave!=null)return
@@ -2362,7 +2365,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun reopenSharedPdfSave(save:SitePdfDestination.Pending){
         if(isDestroyed || isFinishing)return
         val file=save.cacheFile(cacheDir) ?: return
-        if(save.sourceName==null)previewPdf(file)
+        if(save.sourceName==null)previewPdf(file,exportName=save.name)
         else if(sharedPdfSaveAccess(save))previewPdf(file,sharedName=save.sourceName,allowed={sharedPdfSaveAccess(save)})
         else file.delete()
     }
@@ -2379,7 +2382,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         worker.execute{
             val result=runCatching {
                 check(!WorkspaceAccess.providerOverlap(contentResolver,save.tree,prefs.getString("private_backup_tree",null)))
-                SafWorkspace(contentResolver,tree).savePdfInSharedRoot(file,CommonDrivePdf.fileName(save.name),::authorized)
+                SafWorkspace(contentResolver,tree).savePdfInSharedRoot(file,save.name,::authorized)
             }
             if(result.isSuccess)file.delete()
             runOnUiThread{
@@ -2512,13 +2515,14 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             val p=projects.find{it.id==v.projectId} ?: return@withPdfLanguage
             val c=clients.find{it.id==p.clientId}
             val file=File(cacheDir,"checklist-"+java.util.UUID.randomUUID()+".pdf")
+            val exportName = SiteExportName.create(p.name, Labels.text(lang,375), SiteExportName.singleDay(listOf(v.date), LocalDate.now()))
             busy=true
             worker.execute{
                 val result=runCatching{EstimatePdf.write(file,ChecklistRules.document(v,p,c,lang),profile=PdfProfile.read(prefs,lang))}
                 runOnUiThread{
                     busy=false
                     if(isDestroyed || isFinishing){file.delete();return@runOnUiThread}
-                    if(result.isSuccess)previewPdf(file) else{file.delete();Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+                    if(result.isSuccess)previewPdf(file,exportName=exportName) else{file.delete();Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
                 }
             }
         }
@@ -2582,12 +2586,20 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
     }
 
+    private fun exportProjectName(ids: List<String>, language: String): String? {
+        val unique=ids.toSet()
+        return if(unique.size>1) Labels.text(language,31) else projects.find { it.id==unique.singleOrNull() }?.name
+    }
+
     private fun exportTime(records: List<WorkShift>, xlsx: Boolean) {
         if(xlsx)chooseSpreadsheetLanguage{chosen->exportTime(records,true,chosen)}
         else withPdfLanguage{chosen->exportTime(records,false,chosen)}
     }
     private fun exportTime(records: List<WorkShift>, xlsx: Boolean,documentLanguage:String) {
         val snapshot=TimeReport.create(records,workers,projects,documentLanguage,timeFrom,timeTo,taskTimes=shiftTaskTimes)
+        val projectName = exportProjectName(records.map { it.projectId }, documentLanguage)
+        val date = SiteExportName.singleDay(records.map { it.date }, LocalDate.now())
+        val exportName = SiteExportName.create(projectName, Labels.text(documentLanguage,42), date, if(xlsx) "xlsx" else "pdf")
         val file=File(cacheDir,"time-"+java.util.UUID.randomUUID()+if(xlsx) ".xlsx" else ".pdf")
         busy=true
         worker.execute {
@@ -2598,17 +2610,17 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 busy=false
                 if(isDestroyed || isFinishing) { file.delete(); return@runOnUiThread }
                 if(result.isSuccess){
-                    if(xlsx)reopenExport(file)
-                    else previewPdf(file)
+                    if(xlsx)reopenExport(file,exportName)
+                    else previewPdf(file,exportName=exportName)
                 } else { file.delete(); Toast.makeText(this,t(18),Toast.LENGTH_LONG).show() }
             }
         }
     }
-    private fun reopenExport(file: File) {
+    private fun reopenExport(file: File, exportName: String? = null) {
         if(file.extension=="pdf") {
             if(file.name.startsWith("drive-preview-")) {
                 file.delete()
-            } else previewPdf(file)
+            } else previewPdf(file,exportName=exportName)
             return
         }
         val zip=file.extension=="zip"
@@ -2617,10 +2629,10 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         var keep=false
         val localBackup=SitePrivateBackupAccess.isBackupExport(file.name)
         if(localBackup && !canCreateLocalBackup()){file.delete();return}
-        val dialog=AlertDialog.Builder(this).setTitle(t(key)).setMessage(if(localBackup)t(265) else file.name)
+        val dialog=AlertDialog.Builder(this).setTitle(t(key)).setMessage(if(localBackup)t(265) else exportName ?: file.name)
             .setNegativeButton(t(14),null).setPositiveButton(t(key)) { _,_ ->
                 if(localBackup && !canCreateLocalBackup())return@setPositiveButton
-                pendingPdf=file.name
+                pendingPdf=file.name;pendingExportName=exportName
                 try {
                     startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                         type=if(zip)"application/zip" else if(encrypted)"application/octet-stream" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -2629,11 +2641,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                         val filename=if(localBackup){
                             val timestamp=java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd_HH-mm-ss",java.util.Locale.ROOT))
                             "Tarkastus_Site_backup_$timestamp."+file.extension
-                        }else "Tarkastus_Site_"+(if(zip || encrypted)file.name.substringBefore('-')+"_" else "time_")+LocalDate.now()+"_"+file.name.substringAfter('-').take(8)+"."+file.extension
+                        }else exportName ?: "Tarkastus_" + LocalDate.now() + "." + file.extension
                         putExtra(Intent.EXTRA_TITLE,filename)
                     },102)
                     keep=true
-                } catch(e:Exception) { pendingPdf=null; Toast.makeText(this,t(18),Toast.LENGTH_LONG).show() }
+                } catch(e:Exception) { pendingPdf=null; pendingExportName=null; Toast.makeText(this,t(18),Toast.LENGTH_LONG).show() }
             }.create()
         dialog.setOnDismissListener { if(!keep) file.delete() }
         dialog.show()
@@ -3026,6 +3038,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val deps=taskDependencies.toList()
         withPdfLanguage{lang->
             val file=File(cacheDir,"tasks-"+java.util.UUID.randomUUID()+".pdf")
+            val exportName = SiteExportName.create(exportProjectName(rows.map { it.projectId },lang), Labels.text(lang,63), LocalDate.now())
             busy=true
             worker.execute{
                 val result=runCatching{
@@ -3050,7 +3063,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 runOnUiThread{
                     busy=false
                     if(isDestroyed || isFinishing){file.delete();return@runOnUiThread}
-                    if(result.isSuccess)previewPdf(file) else {file.delete();Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+                    if(result.isSuccess)previewPdf(file,exportName=exportName) else {file.delete();Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
                 }
             }
         }
@@ -3171,13 +3184,14 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val project=projects.find { it.id==estimate.projectId } ?: return
         val client=clients.find { it.id==project.clientId }
         val file=File(cacheDir,(if(offer) "offer-" else "estimate-")+java.util.UUID.randomUUID()+".pdf")
+        val exportName = SiteExportName.create(project.name, Labels.text(lang,if(offer)103 else 104).removeSuffix(" PDF"), LocalDate.now())
         busy=true
         worker.execute {
             val result=runCatching { EstimatePdf.write(file,EstimateDocument.create(estimate,lines,project,client,lang,offer),profile=PdfProfile.read(prefs,lang)) }
             runOnUiThread {
                 busy=false
                 if(isDestroyed || isFinishing) { file.delete(); return@runOnUiThread }
-                if(result.isSuccess) previewPdf(file) else { file.delete(); Toast.makeText(this,t(18),Toast.LENGTH_LONG).show() }
+                if(result.isSuccess) previewPdf(file,exportName=exportName) else { file.delete(); Toast.makeText(this,t(18),Toast.LENGTH_LONG).show() }
             }
         }
     }
@@ -3261,13 +3275,14 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val project=projects.find { it.id==estimate.projectId } ?: return
         val client=clients.find { it.id==project.clientId }
         val file=File(cacheDir,"change-"+java.util.UUID.randomUUID()+".pdf")
+        val exportName = SiteExportName.create(project.name, Labels.text(lang,110), LocalDate.now())
         busy=true
         worker.execute {
             val result=runCatching { EstimatePdf.write(file,ChangeDocument.create(estimate,value,project,client,lang),profile=PdfProfile.read(prefs,lang)) }
             runOnUiThread {
                 busy=false
                 if(isDestroyed || isFinishing) { file.delete(); return@runOnUiThread }
-                if(result.isSuccess) previewPdf(file) else { file.delete(); Toast.makeText(this,t(18),Toast.LENGTH_LONG).show() }
+                if(result.isSuccess) previewPdf(file,exportName=exportName) else { file.delete(); Toast.makeText(this,t(18),Toast.LENGTH_LONG).show() }
             }
         }
     }
@@ -3405,13 +3420,14 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val currency=financeCurrency
         val lines=estimateLines.toList(); val orders=changes.toList()
         val file=File(cacheDir,"finance-"+java.util.UUID.randomUUID()+".pdf")
+        val exportName = SiteExportName.create(project.name, Labels.text(lang,128), LocalDate.now())
         busy=true
         worker.execute {
             val result=runCatching { EstimatePdf.write(file,FinanceDocument.create(project,currency,selected,estimate,lines,orders,lang),profile=PdfProfile.read(prefs,lang)) }
             runOnUiThread {
                 busy=false
                 if(isDestroyed || isFinishing) { file.delete(); return@runOnUiThread }
-                if(result.isSuccess) previewPdf(file) else { file.delete(); Toast.makeText(this,t(18),Toast.LENGTH_LONG).show() }
+                if(result.isSuccess) previewPdf(file,exportName=exportName) else { file.delete(); Toast.makeText(this,t(18),Toast.LENGTH_LONG).show() }
             }
         }
     }
@@ -3588,6 +3604,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun exportSafety(round:SafetyRound,counts:List<SafetyCount>,findings:List<SafetyFinding>,lang:String) {
         val project=projects.find{it.id==round.projectId} ?: return
         val file=File(cacheDir,"safety-"+java.util.UUID.randomUUID()+".pdf")
+        val exportName = SiteExportName.create(project.name, Labels.text(lang,153), LocalDate.now())
         busy=true
         worker.execute {
             val result=runCatching {
@@ -3602,7 +3619,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             runOnUiThread {
                 busy=false
                 if(isDestroyed || isFinishing) { file.delete();return@runOnUiThread }
-                if(result.isSuccess) previewPdf(file) else {file.delete();Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+                if(result.isSuccess) previewPdf(file,exportName=exportName) else {file.delete();Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
             }
         }
     }
@@ -3713,13 +3730,14 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val project=projects.find{it.id==v.projectId} ?: return
         val supplier=suppliers.find{it.id==v.supplierId} ?: return
         val file=File(cacheDir,"purchase-"+java.util.UUID.randomUUID()+".pdf")
+        val exportName = SiteExportName.create(project.name, Labels.text(lang,190), LocalDate.now())
         busy=true
         worker.execute {
             val result=runCatching{EstimatePdf.write(file,PurchaseDocument.create(project,supplier,v,rows,lang),profile=PdfProfile.read(prefs,lang))}
             runOnUiThread {
                 busy=false
                 if(isDestroyed || isFinishing){file.delete();return@runOnUiThread}
-                if(result.isSuccess) previewPdf(file) else {file.delete();Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+                if(result.isSuccess) previewPdf(file,exportName=exportName) else {file.delete();Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
             }
         }
     }
@@ -3950,6 +3968,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val project=projects.find{it.id==h.projectId} ?: return
         val client=clients.find{it.id==project.clientId}
         val file=File(cacheDir,"handover-"+java.util.UUID.randomUUID()+".pdf")
+        val exportName = SiteExportName.create(project.name, Labels.text(lang,207), LocalDate.now())
         busy=true
         worker.execute {
             val result=runCatching{
@@ -3959,7 +3978,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             runOnUiThread {
                 busy=false
                 if(isDestroyed || isFinishing){file.delete();return@runOnUiThread}
-                if(result.isSuccess) previewPdf(file) else {file.delete();Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+                if(result.isSuccess) previewPdf(file,exportName=exportName) else {file.delete();Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
             }
         }
     }
@@ -4059,6 +4078,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun exportWarranty(w:Warranty,rows:List<WarrantyEvent>,lang:String) {
         val project=projects.find{it.id==w.projectId} ?: return
         val file=File(cacheDir,"warranty-"+java.util.UUID.randomUUID()+".pdf")
+        val exportName = SiteExportName.create(project.name, Labels.text(lang,217), LocalDate.now())
         busy=true
         worker.execute {
             val result=runCatching {
@@ -4070,7 +4090,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             runOnUiThread {
                 busy=false
                 if(isDestroyed || isFinishing){file.delete();return@runOnUiThread}
-                if(result.isSuccess)previewPdf(file) else {file.delete();Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+                if(result.isSuccess)previewPdf(file,exportName=exportName) else {file.delete();Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
             }
         }
     }
@@ -4113,6 +4133,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     private fun exportBundle(projectId:String,internal:Boolean,selected:Set<String>,lang:String) {
         val file=File(cacheDir,"bundle-"+java.util.UUID.randomUUID()+".zip")
+        val exportName = SiteExportName.create(projects.find { it.id==projectId }?.name, Labels.text(lang,228), LocalDate.now(), "zip")
         busy=true
         worker.execute {
             val result=runCatching {
@@ -4123,7 +4144,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             runOnUiThread {
                 busy=false
                 if(isDestroyed || isFinishing){file.delete();return@runOnUiThread}
-                if(result.isSuccess)reopenExport(file) else {file.delete();Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+                if(result.isSuccess)reopenExport(file,exportName) else {file.delete();Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
             }
         }
     }
@@ -4989,7 +5010,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             }
             runOnUiThread{
                 busy=false;if(isDestroyed || isFinishing){result.getOrNull()?.delete();return@runOnUiThread}
-                result.onSuccess{previewPdf(it,allowSave=allowSave)}.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+                result.onSuccess{previewPdf(it,allowSave=allowSave,exportName=v.title)}.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
             }
         }
     }
