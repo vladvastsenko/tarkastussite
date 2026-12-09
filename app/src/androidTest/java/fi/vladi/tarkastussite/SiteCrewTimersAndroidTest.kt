@@ -122,7 +122,18 @@ class SiteCrewTimersAndroidTest {
             val portions=dao.shiftTaskTimes().filter{it.shiftId==shift.id}
             assertEquals(setOf(null,task.id),portions.map{it.taskId}.toSet())
             assertEquals(WorkTime.minutes(shift),portions.sumOf{it.minutes})
-            await("open work time after registering a shift"){clickTile("site-home-work-time")}
+            // The database row can become visible before refresh clears the UI busy flag.
+            // A consumed click does not prove that the Home tile navigated.
+            await("open work time after registering a shift"){
+                onMain{
+                    val root=activity.window.decorView
+                    if(root.findViewWithTag<View>("site-time-export-excel")!=null) true
+                    else {
+                        if(root.hasWindowFocus())root.findViewWithTag<View>("site-home-work-time")?.performClick()
+                        false
+                    }
+                }
+            }
             await("Excel export is named rather than shown as a file extension"){
                 onMain{
                     val view=activity.window.decorView.findViewWithTag<android.widget.TextView>("site-time-export-excel")
