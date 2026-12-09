@@ -28,7 +28,7 @@ class LegacyBackupRestoreTest {
     // and v1 manifest without currency, calendar or profile. Identity is a synthetic
     // well-formed legacy hash; no historic Room schema JSON was committed.
     private fun fixture(room:SiteDatabase,file:File,version:Int,omitLast:Boolean=false,manifestVersion:Int=version){
-        val tables=(when(version){17->v17;18->v17+"handover_photos";19->v17+listOf("handover_photos","photo_markup");20->v17+listOf("handover_photos","photo_markup","checklist_templates","checklist_runs");21->v17+listOf("handover_photos","photo_markup","checklist_templates","checklist_runs","stock_moves");22->v17+listOf("handover_photos","photo_markup","checklist_templates","checklist_runs","stock_moves","site_defects","site_defect_photos");else->error("Unsupported fixture")}).let{if(omitLast)it.dropLast(1) else it}
+        val tables=(when(version){17->v17;18->v17+"handover_photos";19->v17+listOf("handover_photos","photo_markup");20->v17+listOf("handover_photos","photo_markup","checklist_templates","checklist_runs");21->v17+listOf("handover_photos","photo_markup","checklist_templates","checklist_runs","stock_moves");22->v17+listOf("handover_photos","photo_markup","checklist_templates","checklist_runs","stock_moves","site_defects","site_defect_photos");23->v17+listOf("handover_photos","photo_markup","checklist_templates","checklist_runs","stock_moves","site_defects","site_defect_photos","site_defect_workers","site_task_workers","project_workers");else->error("Unsupported fixture")}).let{if(omitLast)it.dropLast(1) else it}
         val db=room.openHelper.writableDatabase
         val buffer=ByteArrayOutputStream()
         DataOutputStream(buffer).use{out->
@@ -72,7 +72,7 @@ class LegacyBackupRestoreTest {
         }
     }
 
-    @Test fun v17ThroughV22RestoreAndRejectIncompleteOrFutureArchive(){
+    @Test fun v17ThroughV23RestoreAndRejectIncompleteOrFutureArchive(){
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val source=Room.inMemoryDatabaseBuilder(context,SiteDatabase::class.java).build()
         val dir=kotlin.io.path.createTempDirectory(context.cacheDir.toPath(),"legacy-archive-").toFile()
@@ -81,14 +81,17 @@ class LegacyBackupRestoreTest {
             val project=Project(clientId=client.id,name="Legacy project")
             val diary=DiaryEntry(projectId=project.id,date="2026-12-05",notes="Original",workerCount=3)
             source.dao().insertClient(client);source.dao().insertProject(project);source.dao().insertDiary(diary)
-            for(version in 17..22){
+            val worker=Worker(name="Legacy assigned worker")
+            source.dao().insertWorker(worker)
+            source.dao().setProjectWorkers(project.id,listOf(worker.id))
+            for(version in 17..23){
                 val target=Room.inMemoryDatabaseBuilder(context,SiteDatabase::class.java).build()
                 try{
                     val file=File(dir,"legacy-"+version+".zip")
                     fixture(source,file,version,omitLast=true)
                     assertTrue(runCatching{file.inputStream().use{SiteBackup.restore(it,target,dir,dir)}}.isFailure)
                     assertTrue(target.dao().clients().isEmpty())
-                    fixture(source,file,version,manifestVersion=24)
+                    fixture(source,file,version,manifestVersion=25)
                     assertTrue(runCatching{file.inputStream().use{SiteBackup.restore(it,target,dir,dir)}}.isFailure)
                     assertTrue(target.dao().clients().isEmpty())
                     fixture(source,file,version)
@@ -98,8 +101,10 @@ class LegacyBackupRestoreTest {
                     assertEquals(client,target.dao().clients().single())
                     assertEquals(project,target.dao().projects().single())
                     assertEquals(diary,target.dao().diary().single())
-                    assertEquals(23,target.openHelper.writableDatabase.version)
-                    for(table in listOf("handover_photos","photo_markup")){
+                    assertEquals(24,target.openHelper.writableDatabase.version)
+                    assertEquals(if(version==23)listOf(ProjectWorker(project.id,worker.id)) else emptyList(),
+                        target.dao().projectWorkers())
+                    for(table in listOf("handover_photos","photo_markup","diary_workers")){
                         target.openHelper.writableDatabase.query("SELECT COUNT(*) FROM "+table).use{c->assertTrue(c.moveToFirst());assertEquals(0,c.getInt(0))}
                     }
                     val current=File(dir,"current-"+version+".zip")

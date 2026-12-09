@@ -9,8 +9,11 @@ import fi.vladi.tarkastussite.data.*
 import java.io.File
 
 internal object DiaryPdf {
-    fun write(file: File, project: Project, client: Client?, records: List<DiaryEntry>, language: String, dao: SiteDao, profile:PdfProfile=PdfProfile(),linked:Map<String,List<DiaryLinkReport.Section>> = emptyMap()) {
+    fun write(file: File, project: Project, client: Client?, records: List<DiaryEntry>, language: String, dao: SiteDao, profile:PdfProfile=PdfProfile(),linked:Map<String,List<DiaryLinkReport.Section>> = emptyMap(),includeWorkerNames:Boolean=false) {
         require(records.isNotEmpty() && records.all { it.projectId==project.id })
+        val entryIds=records.mapTo(hashSetOf()){it.id}
+        val workersByEntry=dao.diaryWorkers().filter{it.diaryId in entryIds}.groupBy({it.diaryId},{it.workerId})
+        val workerNames=if(includeWorkerNames)dao.workers().associate{it.id to it.name} else emptyMap()
         fun render(document:PdfDocument?,total:Int):Int {
         val budget=PdfBudget()
         val paint=TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.rgb(24,43,39); textSize=12f }
@@ -56,7 +59,10 @@ internal object DiaryPdf {
                 text(t(1)+": "+project.name)
                 text(listOf(project.street,project.city,project.country).filter{it.isNotBlank()}.joinToString(", "))
                 client?.let { text(t(0)+": "+it.name) }
-                for((key,value) in listOf(24 to record.weather,25 to record.workerCount?.toString().orEmpty(),30 to record.responsible,26 to record.workPerformed,27 to record.deliveries,28 to record.interruptions,29 to record.safety,20 to record.notes)) {
+                val crew=workersByEntry[record.id].orEmpty()
+                val count=record.workerCount ?: crew.size.takeIf{it>0}
+                val names=crew.mapNotNull(workerNames::get).sorted().joinToString(", ")
+                for((key,value) in listOf(24 to record.weather,25 to count?.toString().orEmpty(),43 to names,30 to record.responsible,26 to record.workPerformed,27 to record.deliveries,28 to record.interruptions,29 to record.safety,20 to record.notes)) {
                     if(value.isNotBlank()) text(t(key)+": "+value)
                 }
                 // One linked block per project/date, even if several diary entries exist.

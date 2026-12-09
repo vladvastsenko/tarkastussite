@@ -47,6 +47,45 @@ class SiteWorkerSelectionTest {
         }
     }
 
+    @Test fun diaryWorkersCanBeEditedRestoredAndRemovedWithoutChangingTheDirectory(){
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val source=Room.inMemoryDatabaseBuilder(context,SiteDatabase::class.java).build()
+        val target=Room.inMemoryDatabaseBuilder(context,SiteDatabase::class.java).build()
+        val dir=kotlin.io.path.createTempDirectory(context.cacheDir.toPath(),"diary-crew-").toFile()
+        try{
+            val dao=source.dao()
+            val client=Client(name="Client")
+            val project=Project(clientId=client.id,name="Project")
+            val a=Worker(name="Worker A")
+            val b=Worker(name="Worker B")
+            val c=Worker(name="Worker C")
+            dao.insertClient(client);dao.insertProject(project)
+            listOf(a,b,c).forEach{dao.insertWorker(it)}
+            val entry=DiaryEntry(projectId=project.id,date="2026-12-09",notes="Original")
+            dao.saveDiaryAndWorkers(entry,false,listOf(a.id,b.id))
+            assertEquals(setOf(a.id,b.id),dao.diaryWorkers().map{it.workerId}.toSet())
+            val edited=entry.copy(notes="Still here",workerCount=3)
+            assertTrue(runCatching{dao.saveDiaryAndWorkers(edited,true,listOf(c.id,"missing"))}.isFailure)
+            assertEquals(entry,dao.diary().single())
+            assertEquals(setOf(a.id,b.id),dao.diaryWorkers().map{it.workerId}.toSet())
+            dao.saveDiaryAndWorkers(edited,true,listOf(b.id,c.id))
+            assertEquals(edited,dao.diary().single())
+            assertTrue(runCatching{dao.deleteWorker(b.id)}.isFailure)
+            val backup=java.io.File(dir,"crew.zip")
+            SiteBackup.write(backup,source,dir,SiteBackup.Settings("en","en",true,null))
+            backup.inputStream().use{SiteBackup.restore(it,target,dir,dir)}
+            val restored=target.dao()
+            assertEquals(edited,restored.diary().single())
+            assertEquals(setOf(b.id,c.id),restored.diaryWorkers().map{it.workerId}.toSet())
+            restored.saveDiaryAndWorkers(edited,true,emptyList())
+            assertTrue(restored.diaryWorkers().isEmpty())
+            restored.saveDiaryAndWorkers(edited,true,listOf(b.id,c.id))
+            assertEquals(1,restored.deleteDiaryRecord(edited.id))
+            assertTrue(restored.diaryWorkers().isEmpty())
+            assertEquals(setOf(a.id,b.id,c.id),restored.workers().map{it.id}.toSet())
+        }finally{source.close();target.close();dir.deleteRecursively()}
+    }
+
     @Test fun multiWorkerShiftsAreSeparateAndRollbackOnAnyWorkerConflict(){
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val db=Room.inMemoryDatabaseBuilder(context,SiteDatabase::class.java).build()

@@ -312,6 +312,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private var pendingPdf: String? = null
     private var pendingSharedPdfSave: SitePdfDestination.Pending? = null
     private var workers = emptyList<Worker>()
+    private var diaryWorkerIds=emptyMap<String,List<String>>()
     private var projectWorkerIds=emptyMap<String,List<String>>()
     private var defectWorkerIds=emptyMap<String,List<String>>()
     private var taskWorkerIds=emptyMap<String,List<String>>()
@@ -672,6 +673,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     diary=snapshot.diary
                     photos=snapshot.photos
                     workers=snapshot.workers
+                    diaryWorkerIds=snapshot.diaryWorkers.groupBy({it.diaryId},{it.workerId})
                     projectWorkerIds=snapshot.projectWorkers.groupBy({it.projectId},{it.workerId})
                     defectWorkerIds=snapshot.defectWorkers.groupBy({it.defectId},{it.workerId})
                     taskWorkerIds=snapshot.taskWorkers.groupBy({it.taskId},{it.workerId})
@@ -1748,10 +1750,13 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         body.addView(pdfAction(t(37)+" · "+t(36),diary.isNotEmpty()) { periodDialog() })
         val shown = diary.filter { diaryProjectId == null || it.projectId == diaryProjectId }
         if (shown.isEmpty()) body.addView(label(t(15)))
+        val workerById=workers.associateBy{it.id}
         shown.forEach { d ->
+            val crew=diaryWorkerIds[d.id].orEmpty().mapNotNull{workerById[it]?.name}.sorted()
             val summary = listOf(
                 d.workPerformed, d.notes,
-                d.workerCount?.let { t(25) + ": " + it }.orEmpty(),
+                (d.workerCount ?: crew.size.takeIf{it>0})?.let { t(25) + ": " + it }.orEmpty(),
+                crew.takeIf{it.isNotEmpty()}?.joinToString(", ",prefix=t(43)+": ").orEmpty(),
                 d.weather
             ).filter { it.isNotBlank() }.joinToString("\n")
             card(d.date + " · " + projects.find { it.id == d.projectId }?.name.orEmpty(), summary,editable=true) { diaryDialog(d) }
@@ -1785,6 +1790,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             projects.getOrNull(p.selectedItemPosition)?.let{showDiaryLinks(it.id,date.text.toString())}
         })
         val weather=field(f,24,old?.weather.orEmpty())
+        val selectedWorkers=workerPicker(f,43,diaryWorkerIds[old?.id].orEmpty().toSet())
         val workers=field(f,25,old?.workerCount?.toString().orEmpty()).apply { inputType=android.text.InputType.TYPE_CLASS_NUMBER }
         val responsible=field(f,30,old?.responsible.orEmpty())
         val work=field(f,26,old?.workPerformed.orEmpty(),true)
@@ -1804,13 +1810,15 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             val de=deliveries.text.toString().trim()
             val it=interruptions.text.toString().trim()
             val sa=safety.text.toString().trim()
-            if (!DiaryValidation.valid(d,workerText,listOf(n,w,we,re,de,it,sa))) invalid()
+            val workerIds=selectedWorkers()
+            val countForValidation=workerText.ifBlank{workerIds.size.takeIf{it>0}?.toString().orEmpty()}
+            if (!DiaryValidation.valid(d,countForValidation,listOf(n,w,we,re,de,it,sa))) invalid()
             else {
                 val entry=(old ?: DiaryEntry(projectId=project,date=d,notes=n)).copy(
                     projectId=project,date=d,notes=n,weather=we,workerCount=count,responsible=re,
                     workPerformed=w,deliveries=de,interruptions=it,safety=sa,modifiedAt=Instant.now().toString()
                 )
-                refresh { if(old==null) dao.insertDiary(entry) else check(dao.updateDiary(entry)==1) }
+                refresh { dao.saveDiaryAndWorkers(entry,old!=null,workerIds) }
                 true
             }
         }
@@ -2148,10 +2156,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val choices=DiaryLinkReport.Group.entries.associateWith{group->
             checkBox().apply{text=t(group.label);isChecked=false;f.addView(this)}
         }
-        val names=checkBox().apply{text=t(43);isChecked=false;isEnabled=false;f.addView(this)}
+        val hasDiaryWorkers=records.any{diaryWorkerIds[it.id].orEmpty().isNotEmpty()}
+        val names=checkBox().apply{text=t(43);isChecked=false;isEnabled=hasDiaryWorkers;f.addView(this)}
         choices.getValue(DiaryLinkReport.Group.TIME).setOnCheckedChangeListener{_,checked->
-            names.isEnabled=checked
-            if(!checked)names.isChecked=false
+            names.isEnabled=checked || hasDiaryWorkers
+            if(!names.isEnabled)names.isChecked=false
         }
         workDialog().setTitle(t(338)).setView(ScrollView(this).apply{addView(f)})
             .setNegativeButton(t(14),null).setPositiveButton(t(151)){_,_->
@@ -2177,7 +2186,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                         sourceDeliveries,sourceRounds,sourceFindings,sourceChecklists,sourceStock)
                     DiaryLinkReport.sections(day,sourceWorkers,sourceSuppliers,language,selected,includeNames)
                 }.filterValues{it.isNotEmpty()}
-                DiaryPdf.write(file,project,client,records,language,dao,PdfProfile.read(prefs,language),linked)
+                DiaryPdf.write(file,project,client,records,language,dao,PdfProfile.read(prefs,language),linked,includeWorkerNames=includeNames)
             }
             runOnUiThread {
                 busy=false
