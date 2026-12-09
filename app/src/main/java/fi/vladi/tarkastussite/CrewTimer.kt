@@ -1,6 +1,7 @@
 package fi.vladi.tarkastussite
 
 import fi.vladi.tarkastussite.data.WorkShift
+import java.time.Instant
 import java.time.ZoneId
 
 /** An immutable label snapshot; deleting or renaming a task does not rewrite recorded time. */
@@ -41,7 +42,9 @@ internal data class CrewMember(
         val worked=timer.accumulated-timer.breakMs
         if(worked<=0L)return null
         val remaining=worked-allocated
-        return CrewShiftProposal(shift,if(remaining==0L)portions else portions+CrewWorkPortion(task,remaining))
+        val recordedAt=Instant.ofEpochMilli(timer.anchorWall).toString()
+        val recorded=shift.copy(createdAt=recordedAt,modifiedAt=recordedAt)
+        return CrewShiftProposal(recorded,if(remaining==0L)portions else portions+CrewWorkPortion(task,remaining))
     }
 
     companion object {

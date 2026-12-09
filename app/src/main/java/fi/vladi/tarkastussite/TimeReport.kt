@@ -38,9 +38,9 @@ internal data class TimeReport(
                 for(day in listOf(s.date,null)){
                     accumulate(Bucket(day,p.id,0,null),site,minutes)
                     accumulate(Bucket(day,p.id,1,w.id),w.name,minutes)
-                    if(portions.isEmpty())accumulate(Bucket(day,p.id,2,null),t(72),minutes)
+                    if(portions.isEmpty())accumulate(Bucket(day,p.id,2,null),t(71),minutes)
                     else portions.sortedBy{it.ordinal}.forEach{
-                        accumulate(Bucket(day,p.id,2,it.taskId),it.taskTitle.ifEmpty{t(72)},it.minutes)
+                        accumulate(Bucket(day,p.id,2,it.taskId),it.taskTitle.ifEmpty{t(71)},it.minutes)
                     }
                 }
                 Row(s.date,w.name,w.employer,site,WorkTime.formatTime(s.startMinute),WorkTime.formatTime(s.endMinute)+(if(s.overnight) " (+1)" else ""),s.breakMinutes,minutes,s.notes)
