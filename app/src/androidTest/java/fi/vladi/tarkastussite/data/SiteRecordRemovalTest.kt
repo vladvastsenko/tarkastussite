@@ -10,9 +10,14 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class SiteRecordRemovalTest {
-    @Test fun protectsLinkedRecordsAndRemovesOnlyTheSelectedDiaryAndItsPhotos(){
+    private fun withDb(block:(SiteDatabase)->Unit) {
         val context=InstrumentationRegistry.getInstrumentation().targetContext
-        Room.inMemoryDatabaseBuilder(context,SiteDatabase::class.java).build().use { db->
+        val db=Room.inMemoryDatabaseBuilder(context,SiteDatabase::class.java).build()
+        try{block(db)}finally{db.close()}
+    }
+
+    @Test fun protectsLinkedRecordsAndRemovesOnlyTheSelectedDiaryAndItsPhotos(){
+        withDb{db->
             val dao=db.dao()
             val client=Client(name="Client")
             val project=Project(clientId=client.id,name="Project")
@@ -35,8 +40,7 @@ class SiteRecordRemovalTest {
     }
 
     @Test fun protectsTaskPredecessorsPostedHandoverAndNonnegativeStock(){
-        val context=InstrumentationRegistry.getInstrumentation().targetContext
-        Room.inMemoryDatabaseBuilder(context,SiteDatabase::class.java).build().use { db->
+        withDb{db->
             val dao=db.dao()
             val client=Client(name="Client")
             val project=Project(clientId=client.id,name="Project")

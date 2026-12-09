@@ -312,6 +312,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private var pendingPdf: String? = null
     private var pendingSharedPdfSave: SitePdfDestination.Pending? = null
     private var workers = emptyList<Worker>()
+    private var projectWorkerIds=emptyMap<String,List<String>>()
+    private var defectWorkerIds=emptyMap<String,List<String>>()
+    private var taskWorkerIds=emptyMap<String,List<String>>()
     private var shifts = emptyList<WorkShift>()
     private var timeProjectId: String? = null
     private var timeWorkerId: String? = null
@@ -669,6 +672,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     diary=snapshot.diary
                     photos=snapshot.photos
                     workers=snapshot.workers
+                    projectWorkerIds=snapshot.projectWorkers.groupBy({it.projectId},{it.workerId})
+                    defectWorkerIds=snapshot.defectWorkers.groupBy({it.defectId},{it.workerId})
+                    taskWorkerIds=snapshot.taskWorkers.groupBy({it.taskId},{it.workerId})
                     shifts=snapshot.shifts
                     tasks=snapshot.tasks
                     checklistTemplates=snapshot.checklistTemplates;checklistRuns=snapshot.checklistRuns;stockMoves=snapshot.stockMoves
@@ -838,7 +844,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 if(projects.isNotEmpty() && prefs.contains("tep_workspace"))body.addView(button(t(258)){chooseLocalDocumentProject(readOnly=true)})
                 if(projects.isEmpty()) body.addView(label(t(15))); projects.forEach { p -> card(p.name, listOf(p.street,p.city,p.country,clients.find { it.id==p.clientId }?.name.orEmpty()).filter{it.isNotBlank()}.joinToString(" · ")) {
                     homeProjectId=p.id;prefs.edit().putString("home_project",p.id).apply();screen=SiteNavigation.HOME;render()
-                };body.addView(button(t(273)+" · "+p.name){showProjectCharts(p)});body.addView(editEntryButton(t(5)+" · "+p.name){projectDialog(p)}) } }
+                };body.addView(button(t(273)+" · "+p.name){showProjectCharts(p)});body.addView(editEntryButton(t(5)+" · "+p.name){projectDialog(p)})
+                body.addView(button(t(43)+" ("+projectWorkerIds[p.id].orEmpty().size+") · "+p.name){projectWorkerDialog(p)}) } }
             2 -> diaryScreen()
             3 -> settings()
             4 -> timeScreen()
@@ -1688,11 +1695,44 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             if(n.isBlank()) invalid() else { refresh { if(old==null) dao.insertClient(Client(name=n,contact=c)) else check(dao.updateClient(old.copy(name=n,contact=c,modifiedAt=Instant.now().toString()))==1) }; true }
         }
     }
+    private fun workerPicker(container:LinearLayout,caption:Int,initial:Set<String>,onChanged:()->Unit={}):()->List<String>{
+        val available=workers.toList()
+        var ids=available.filter{it.id in initial}.map{it.id}
+        fun summary()=t(caption)+" ("+ids.size+")"+available.filter{it.id in ids}
+            .joinToString(", "){it.name}.takeIf{it.isNotBlank()}?.let{" · "+it}.orEmpty()
+        val control=button(summary()){
+            if(available.isEmpty()){
+                workDialog().setTitle(t(caption)).setMessage(t(15)).setPositiveButton(t(14),null).show()
+            }else{
+                val draft=BooleanArray(available.size){available[it].id in ids}
+                val names=available.map{listOf(it.name,it.employer).filter(String::isNotBlank).joinToString(" · ")}
+                workDialog().setTitle(t(caption)).setMultiChoiceItems(names.toTypedArray(),draft){_,index,marked->draft[index]=marked}
+                    .setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
+                        ids=available.filterIndexed{index,_->draft[index]}.map{it.id}
+                        container.findViewWithTag<Button>("worker-selection").text=summary()
+                        onChanged()
+                    }.show()
+            }
+        }.apply{tag="worker-selection"}
+        container.addView(control)
+        return {ids.toList()}
+    }
+    private fun projectWorkerDialog(project:Project){
+        val f=form()
+        f.addView(label(project.name))
+        val selected=workerPicker(f,43,projectWorkerIds[project.id].orEmpty().toSet())
+        dialog(43,f){val ids=selected();refresh{dao.setProjectWorkers(project.id,ids)};true}
+    }
     private fun projectDialog(old: Project?) {
         if(clients.isEmpty()) { Toast.makeText(this,t(16),Toast.LENGTH_LONG).show(); return }
         val f=form(); val c=spinner(f,0,clients.map{it.name},clients.indexOfFirst{it.id==old?.clientId}); val name=field(f,7,old?.name.orEmpty()); val street=field(f,9,old?.street.orEmpty()); val city=field(f,10,old?.city.orEmpty()); val country=field(f,11,old?.country ?: "FI")
+        val selected=workerPicker(f,43,projectWorkerIds[old?.id].orEmpty().toSet())
         dialog(5,f,remove=old?.let{v->DeleteRecord(v.name){if(noTimerLink(v.id,true))dao.deleteProject(v.id) else 0}}) { val n=name.text.toString().trim(); val a=street.text.toString().trim(); val ct=city.text.toString().trim(); val co=country.text.toString().trim().uppercase(java.util.Locale.ROOT); val client=clients[c.selectedItemPosition].id
-            if(n.isBlank() || !co.matches(Regex("[A-Z]{2}"))) invalid() else { refresh { if(old==null) dao.insertProject(Project(clientId=client,name=n,street=a,city=ct,country=co)) else check(dao.updateProject(old.copy(clientId=client,name=n,street=a,city=ct,country=co,modifiedAt=Instant.now().toString()))==1) }; true }
+            if(n.isBlank() || !co.matches(Regex("[A-Z]{2}"))) invalid() else {
+                val value=(old ?: Project(clientId=client,name=n)).copy(clientId=client,name=n,street=a,city=ct,country=co,modifiedAt=Instant.now().toString())
+                val ids=selected()
+                refresh{dao.saveProjectAndWorkers(value,old!=null,ids)};true
+            }
         }
     }
     private fun diaryScreen() {
@@ -2622,7 +2662,12 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val f=form()
         val initial=old ?: draft
         if(draft!=null && (workers.none{it.id==draft.workerId} || projects.none{it.id==draft.projectId})){invalid();return}
-        val w=spinner(f,43,workers.map{it.name+" · "+it.employer},workers.indexOfFirst{it.id==(initial?.workerId ?: timeWorkerId)})
+        val manualBatch=initial==null
+        val shiftWorkers=workers.toList()
+        var updateTotal:()->Unit={}
+        val selected=if(manualBatch)workerPicker(f,43,setOfNotNull(timeWorkerId)){updateTotal()} else null
+        val w=if(manualBatch)null else spinner(f,43,shiftWorkers.map{it.name+" · "+it.employer},
+            shiftWorkers.indexOfFirst{it.id==initial?.workerId})
         val p=spinner(f,1,projects.map{it.name+" · "+it.street},projects.indexOfFirst{it.id==(initial?.projectId ?: timeProjectId)})
         val date=dateField(f,12,initial?.date ?: LocalDate.now().toString())
         val start=field(f,46,WorkTime.formatTime(initial?.startMinute ?: 420))
@@ -2638,14 +2683,18 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val pause=field(f,48,(initial?.breakMinutes ?: 30).toString()).apply { inputType=android.text.InputType.TYPE_CLASS_NUMBER }
         val notes=field(f,20,initial?.notes.orEmpty(),true)
         val total=label(t(50)+": —",18f); f.addView(total)
-        fun candidate(): WorkShift? {
+        fun candidate(workerId:String): WorkShift? {
             val a=WorkTime.parseTime(start.text.toString()) ?: return null
             val b=WorkTime.parseTime(end.text.toString()) ?: return null
             val c=pause.text.toString().toIntOrNull() ?: return null
             val d=date.text.toString().trim()
-            return (initial ?: WorkShift(workerId=workers[w.selectedItemPosition].id,projectId=projects[p.selectedItemPosition].id,date=d,startMinute=a,endMinute=b,overnight=overnight.isChecked,breakMinutes=c)).copy(workerId=workers[w.selectedItemPosition].id,projectId=projects[p.selectedItemPosition].id,date=d,startMinute=a,endMinute=b,overnight=overnight.isChecked,breakMinutes=c,notes=notes.text.toString().trim(),modifiedAt=Instant.now().toString())
+            val project=projects.getOrNull(p.selectedItemPosition)?.id ?: return null
+            return (initial ?: WorkShift(workerId=workerId,projectId=project,date=d,startMinute=a,endMinute=b,overnight=overnight.isChecked,breakMinutes=c))
+                .copy(workerId=workerId,projectId=project,date=d,startMinute=a,endMinute=b,overnight=overnight.isChecked,breakMinutes=c,notes=notes.text.toString().trim(),modifiedAt=Instant.now().toString())
         }
-        fun update() { total.text=t(50)+": "+(candidate()?.let(WorkTime::minutes)?.let{WorkTime.formatDuration(it.toLong())} ?: "—") }
+        fun ids()=selected?.invoke() ?: listOfNotNull(w?.selectedItemPosition?.let{shiftWorkers.getOrNull(it)?.id})
+        fun update() { total.text=t(50)+": "+(ids().firstOrNull()?.let(::candidate)?.let(WorkTime::minutes)?.let{WorkTime.formatDuration(it.toLong())} ?: "—") }
+        updateTotal=::update
         val listener=object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?,start: Int,count: Int,after: Int) {}
             override fun onTextChanged(s: CharSequence?,start: Int,before: Int,count: Int) { update() }
@@ -2653,19 +2702,26 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
         listOf(date,start,end,pause).forEach { it.addTextChangedListener(listener) }
         overnight.setOnCheckedChangeListener { _,_ -> update() }
-        total.post { if(w.selectedItemPosition>=0 && p.selectedItemPosition>=0) update() }
+        total.post{update()}
         dialog(45,f,remove=old?.let{v->DeleteRecord(v.date+" · "+workers.find{it.id==v.workerId}?.name.orEmpty()){dao.deleteShift(v.id)}}) {
-            val value=candidate()
-            if(value==null || WorkTime.minutes(value)==null) invalid()
-            else if(shifts.any{it.id!=value.id && it.workerId==value.workerId && WorkTime.overlaps(it,value)}) { Toast.makeText(this,t(55),Toast.LENGTH_LONG).show(); false }
-            else { refresh {
-                if(draft!=null){
-                    check(ShiftTimerStore.read(this)?.let{it.id==draft.id && it.stopped}==true)
-                    check(dao.shifts().none{it.id==draft.id})
-                }
-                dao.saveShift(value,old!=null)
-                if(draft!=null)runCatching{ShiftTimerStore.clear(this,draft.id)}.onFailure{android.util.Log.w("ShiftTimer","Saved draft cleanup failed")}
-            }; true }
+            val chosen=ids()
+            val values=chosen.mapNotNull(::candidate)
+            if(chosen.isEmpty() || values.size!=chosen.size || values.any{WorkTime.minutes(it)==null})invalid()
+            else if(values.any{v->shifts.any{it.id!=v.id && it.workerId==v.workerId && WorkTime.overlaps(it,v)}}) {
+                Toast.makeText(this,t(55),Toast.LENGTH_LONG).show();false
+            } else {
+                refresh{
+                    if(manualBatch)dao.saveNewShifts(values)
+                    else {
+                        if(draft!=null){
+                            check(ShiftTimerStore.read(this)?.let{it.id==draft.id && it.stopped}==true)
+                            check(dao.shifts().none{it.id==draft.id})
+                        }
+                        dao.saveShift(values.single(),old!=null)
+                        if(draft!=null)runCatching{ShiftTimerStore.clear(this,draft.id)}.onFailure{android.util.Log.w("ShiftTimer","Saved draft cleanup failed")}
+                    }
+                };true
+            }
         }
     }
     private fun timePeriod() {
@@ -2708,7 +2764,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         if(shown.isEmpty()) body.addView(label(t(15)))
         shown.forEach { value ->
             val summary=listOf(projects.find{it.id==value.projectId}?.name.orEmpty(),
-                workers.find{it.id==value.workerId}?.name ?: t(71),
+                workers.filter{it.id in assignmentIds(value.workerId,taskWorkerIds[value.id].orEmpty())}
+                    .joinToString(", "){it.name}.ifBlank{t(71)},
                 value.startDate+" – "+value.endDate,statusLabel(value.status)+" · "+value.progress+"%",
                 if(TaskRules.overdue(value,today)) t(74) else "",
                 if(TaskRules.scheduleConflict(value,tasks,taskDependencies)) t(84) else "",value.notes).filter{it.isNotBlank()}.joinToString("\n")
@@ -2721,7 +2778,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val f=form()
         val p=spinner(f,1,projects.map{it.name+" · "+it.street},projects.indexOfFirst{it.id==(old?.projectId ?: taskProjectId)})
         val title=field(f,7,old?.title.orEmpty())
-        val w=spinner(f,30,listOf(t(71))+workers.map{it.name+" · "+it.employer},workers.indexOfFirst{it.id==old?.workerId}+1)
+        val assigned=workerPicker(f,30,assignmentIds(old?.workerId,taskWorkerIds[old?.id].orEmpty()))
         val start=dateField(f,72,old?.startDate ?: LocalDate.now().toString())
         val end=dateField(f,73,old?.endDate ?: LocalDate.now().toString())
         val state=spinner(f,65,TaskRules.statuses.map(::statusLabel),TaskRules.statuses.indexOf(old?.status ?: "planned"))
@@ -2750,21 +2807,23 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             val project=projects[p.selectedItemPosition].id
             val name=title.text.toString().trim()
             val a=start.text.toString(); val b=end.text.toString()
+            val workerIds=assigned()
             val value=(old ?: SiteTask(projectId=project,title=name,startDate=a,endDate=b)).copy(
-                projectId=project,workerId=workers.getOrNull(w.selectedItemPosition-1)?.id,title=name,
+                projectId=project,workerId=workerIds.firstOrNull(),title=name,
                 startDate=a,endDate=b,status=TaskRules.statuses[state.selectedItemPosition],notes=notes.text.toString().trim(),modifiedAt=Instant.now().toString(),
                 resources=resources.text.toString().trim(),materials=materials.text.toString().trim(),risks=risks.text.toString().trim(),quality=quality.text.toString().trim(),
                 progress=if(state.selectedItemPosition==3) 100 else progress.text.toString().toIntOrNull() ?: -1,
                 actualStart=actualStart.text.toString().trim().ifBlank { null },actualEnd=actualEnd.text.toString().trim().ifBlank { null })
             if(!TaskRules.valid(value)) invalid()
             else if(!TaskRules.validDependencies(value,selected.toList(),tasks,taskDependencies)) { Toast.makeText(this,t(85),Toast.LENGTH_LONG).show(); false }
-            else { val ids=selected.toList(); refresh { dao.saveTask(value,old!=null,ids) }; true }
+            else { val ids=selected.toList(); refresh { dao.saveTask(value,old!=null,ids,workerIds.drop(1)) }; true }
         }
     }
     private fun exportTasks(values:List<SiteTask>) {
         if(values.isEmpty())return
         val rows=values.toList();val projectNames=projects.associate{it.id to it.name}
         val workerNames=workers.associate{it.id to it.name}
+        val assignedWorkers=taskWorkerIds.toMap()
         val titles=tasks.associate{it.id to it.title}
         val deps=taskDependencies.toList()
         withPdfLanguage{lang->
@@ -2779,7 +2838,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             add(v.title+" · "+projectNames[v.projectId].orEmpty())
                             add(v.startDate+" — "+v.endDate+" · "+v.progress+"%")
                             add(tr(65)+": "+tr(66+TaskRules.statuses.indexOf(v.status)))
-                            v.workerId?.let{workerNames[it]?.let{name->add(tr(43)+": "+name)}}
+                            assignmentIds(v.workerId,assignedWorkers[v.id].orEmpty()).mapNotNull{workerNames[it]}
+                                .joinToString(", ").takeIf{it.isNotBlank()}?.let{add(tr(43)+": "+it)}
                             v.actualStart?.let{add(tr(80)+": "+it)}
                             v.actualEnd?.let{add(tr(81)+": "+it)}
                             for((key,value) in listOf(20 to v.notes,75 to v.resources,76 to v.materials,77 to v.risks,78 to v.quality))
@@ -3474,7 +3534,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             val summary=listOf(
                 if(row.kind=="violation")copy.violation else copy.defect,
                 projectNames[row.projectId]?.name.orEmpty(),row.location,row.date,
-                workersById[row.workerId]?.name ?: t(71),row.action,row.dueDate.orEmpty(),
+                assignmentIds(row.workerId,defectWorkerIds[row.id].orEmpty()).mapNotNull{workersById[it]?.name}
+                    .joinToString(", ").ifBlank{t(71)},row.action,row.dueDate.orEmpty(),
                 row.closedDate?.let{t(69)+" · "+it} ?: t(182),
             ).filter{it.isNotBlank()}.joinToString(" · ")
             card(row.description,summary,editable=true){siteDefectDialog(row)}
@@ -3505,7 +3566,6 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val projectsForDialog=projects.toList()
         if(projectsForDialog.isEmpty()){Toast.makeText(this,t(16),Toast.LENGTH_LONG).show();return}
         val copy=SiteDefectLabels.get(language)
-        val workersForDialog=workers.toList()
         val f=form()
         val project=spinner(f,1,projectsForDialog.map{it.name+" · "+it.street},
             projectsForDialog.indexOfFirst{it.id==(old?.projectId ?: defectsProjectId)})
@@ -3514,23 +3574,22 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val location=field(f,156,old?.location.orEmpty())
         val description=field(f,176,old?.description.orEmpty(),true)
         val action=field(f,177,old?.action.orEmpty(),true)
-        val person=spinner(f,30,listOf(t(71))+workersForDialog.map{
-            listOf(it.name,it.employer).filter(String::isNotBlank).joinToString(" · ")
-        },workersForDialog.indexOfFirst{it.id==old?.workerId}+1)
+        val people=workerPicker(f,30,assignmentIds(old?.workerId,defectWorkerIds[old?.id].orEmpty()))
         val due=dateField(f,178,old?.dueDate.orEmpty(),optional=true)
         val closed=dateField(f,180,old?.closedDate.orEmpty(),optional=true)
         dialog(209,f,remove=old?.let(::siteDefectDeletion)){
             val projectId=projectsForDialog.getOrNull(project.selectedItemPosition)?.id ?: return@dialog invalid()
             val category=SiteDefectRules.kinds.getOrNull(kind.selectedItemPosition) ?: return@dialog invalid()
+            val workerIds=people()
             val value=(old ?: SiteDefect(projectId=projectId,date="",location="",description="")).copy(
-                projectId=projectId,workerId=workersForDialog.getOrNull(person.selectedItemPosition-1)?.id,
+                projectId=projectId,workerId=workerIds.firstOrNull(),
                 kind=category,date=date.text.toString().trim(),location=location.text.toString().trim(),
                 description=description.text.toString().trim(),action=action.text.toString().trim(),
                 dueDate=due.text.toString().trim().ifBlank{null},closedDate=closed.text.toString().trim().ifBlank{null},
                 modifiedAt=Instant.now().toString(),
             )
             if(!SiteDefectRules.valid(value))invalid()
-            else {refresh{dao.saveSiteDefect(value,old!=null)};true}
+            else {refresh{dao.saveSiteDefect(value,old!=null,workerIds.drop(1))};true}
         }
     }
 
