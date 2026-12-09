@@ -629,8 +629,8 @@ interface SiteDao {
     @Insert(onConflict=OnConflictStrategy.ABORT) fun insertShiftTaskTimes(values:List<ShiftTaskTime>)
     @Transaction fun saveCrewShift(value:WorkShift,allocations:List<ShiftTaskTime>){
         fi.vladi.tarkastussite.ShiftTaskAllocationRules.requireValid(value,allocations)
-        val taskProjects=tasks().associate{it.id to it.projectId}
-        require(allocations.all{item->item.taskId?.let{taskProjects[it]}?.let{it==value.projectId} != false})
+        // Task refs were captured within the shift's project. Do not query their
+        // live project here: a task may have moved or been deleted since capture.
         saveShift(value,false)
         insertShiftTaskTimes(allocations.sortedBy{it.ordinal})
     }
