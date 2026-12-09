@@ -62,13 +62,17 @@ class SiteExpenseRemovalTest {
         guide.edit().putBoolean(SiteGuidePreference.DONT_SHOW,true).commit()
         val activity=instrumentation.startActivitySync(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         try{
-            await("finance shortcut with no expense breakdown by project on Home"){
+            await("open the regular Site finances module without an expense card in Today"){
                 onMain{
                     val root=activity.window.decorView
-                    val shortcut=root.findViewWithTag<View>("site-home-open-finance") ?: return@onMain false
-                    val byProject=DashboardExpenseLabels.get("en").byProject
-                    assertFalse(root.all().filterIsInstance<TextView>().any{it.text==byProject})
-                    shortcut.performClick()
+                    val finance=Labels.text("en",128)
+                    val module=root.all().firstOrNull{it.isShown && it.isClickable && it.contentDescription==finance}
+                        ?: return@onMain false
+                    val copy=DashboardExpenseLabels.get("en")
+                    assertFalse(root.all().filterIsInstance<TextView>().any{
+                        it.text.toString().startsWith(Labels.text("en",130)+" · ") || it.text.toString().startsWith(copy.today)
+                    })
+                    module.performClick()
                 }
             }
             val delete=Labels.text("en",34)

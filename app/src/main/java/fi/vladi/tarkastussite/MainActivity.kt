@@ -1029,7 +1029,6 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         )
         daily.chunked(columns).forEach(::rowOf)
         crewTimerPanel(project?.id,project?.id,fromHome=true)
-        addHomeExpenses(project,today)
         if (trialEnded() && guestTrial?.dismissed == false) addTrialEndedActions()
         body.addView(button(t(273)+" ›"){chooseProjectCharts(project)})
         metrics.chunked(columns).forEach{group->rowOf(group.map{metric(it.first,it.second,it.third)})}
@@ -1236,32 +1235,6 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         dialog.window?.setLayout(dp(minOf(resources.configuration.screenWidthDp-24,720).coerceAtLeast(240)),-1)
     }
 
-    private fun addHomeExpenses(activeProject:Project?,today:LocalDate){
-        val totals=DashboardExpenses.calculate(projects,financialEntries,today,activeProject?.id)
-        val copy=DashboardExpenseLabels.get(language)
-        val panel=LinearLayout(this).apply{
-            orientation=LinearLayout.VERTICAL;background=background(Color.WHITE)
-            setPadding(dp(10),dp(8),dp(10),dp(8))
-        }
-        panel.addView(label(t(130)+" · "+copy.vat,18f).apply{setTypeface(null,Typeface.BOLD)})
-        val todayCaption=listOfNotNull(copy.today,activeProject?.name).joinToString(" · ")
-        panel.addView(label(todayCaption,16f).apply{setTypeface(null,Typeface.BOLD)})
-        panel.addView(label(DashboardExpenses.render(totals.today).ifBlank{t(15)}))
-        fun openFinance(chosen:Project){
-            val currencies=financialEntries.asSequence().filter{it.projectId==chosen.id && it.direction=="expense"}.map{it.currency}.toSet()
-            financeProjectId=chosen.id
-            financeEstimateId=null
-            financeCurrency=defaultCurrency().takeIf{it in currencies} ?: currencies.sorted().firstOrNull() ?: defaultCurrency()
-            screen=8;render()
-        }
-        if(projects.isNotEmpty())panel.addView(button(t(128)){
-            if(activeProject!=null)openFinance(activeProject)
-            else workDialog().setTitle(t(1)).setItems(projects.map{it.name+" · "+it.street}.toTypedArray()){_,i->
-                projects.getOrNull(i)?.let(::openFinance)
-            }.setNegativeButton(t(14),null).show()
-        }.apply{tag="site-home-open-finance"})
-        body.addView(panel,LinearLayout.LayoutParams(-1,-2).apply{setMargins(dp(3),dp(3),dp(3),dp(8))})
-    }
     private fun calendarPanel(){
         val panel=LinearLayout(this).apply{
             tag="site-home-calendar"
