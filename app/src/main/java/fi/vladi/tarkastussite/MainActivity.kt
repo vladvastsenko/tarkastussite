@@ -321,6 +321,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private var photos = emptyList<DiaryPhotoInfo>()
     private var pendingDiaryId: String? = null
     private var pendingPdf: String? = null
+    private var pendingPrivateBackupUid:String?=null
     private var pendingSharedPdfSave: SitePdfDestination.Pending? = null
     private var workers = emptyList<Worker>()
     private var diaryWorkerIds=emptyMap<String,List<String>>()
@@ -518,6 +519,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         pendingCameraTarget=state?.getInt("pendingCameraTarget") ?: 0
         pendingDiaryId = state?.getString("pendingDiaryId")
         pendingPdf = state?.getString("pendingPdf")
+        pendingPrivateBackupUid=state?.getString("pendingPrivateBackupUid")
         pendingSharedPdfSave = SitePdfDestination.Pending.restore(state)
         timeProjectId = state?.getString("timeProjectId")
         timeWorkerId = state?.getString("timeWorkerId")
@@ -571,6 +573,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("sharedFolderPickerUid",sharedFolderPickerUid)
         pendingSharedPdfSave?.store(outState)
+        outState.putString("pendingPrivateBackupUid",pendingPrivateBackupUid)
         outState.putString("pendingSiteDefect",pendingSiteDefect)
         outState.putString("defectsProjectId",defectsProjectId)
         outState.putBoolean("guideVisible", guideVisible)
@@ -2129,19 +2132,27 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
         if(requestCode==WorkspaceAccess.SHARED_FOLDER_REQUEST) finishSharedFolderPicker(resultCode,data)
         if(requestCode==110 && resultCode==RESULT_OK) data?.data?.let{restoreSiteBackup(it)}
-        if(requestCode==WorkspaceAccess.PRIVATE_BACKUP_REQUEST && resultCode==RESULT_OK) data?.data?.let{connectPrivateBackup(it,data.flags)}
+        if(requestCode==WorkspaceAccess.PRIVATE_BACKUP_REQUEST){
+            val uid=pendingPrivateBackupUid
+            pendingPrivateBackupUid=null
+            if(resultCode==RESULT_OK && uid!=null)data?.data?.let{connectPrivateBackup(it,data.flags,uid)}
+            return
+        }
         if(requestCode==SitePdfDestination.REQUEST) finishSharedPdfSave(resultCode,data)
         if(requestCode==102) {
             val name=pendingPdf; pendingPdf=null
             val uri=data?.data
             if(name!=null && name.matches(Regex("(diary|time|tasks|estimate|offer|change|finance|safety|purchase|handover|warranty|shared|checklist)-[a-f0-9-]+[.](pdf|xlsx)|(bundle|tep|backup)-[a-f0-9-]+[.]zip|backup-[a-f0-9-]+[.]tsbackup|drive-preview-[0-9]+[.]pdf"))) {
                 val file=File(cacheDir,name)
+                val privateBackup=SitePrivateBackupAccess.isBackupExport(name)
+                if(privateBackup && !canCreateLocalBackup()){file.delete();return}
                 if(resultCode==RESULT_OK && uri!=null) {
                     busy=true
                     worker.execute {
                         val result=runCatching {
                             require(file.isFile)
                             if(file.extension=="pdf")require(SitePdfDestination.isLocalDestination(uri))
+                            if(privateBackup)require(SitePrivateBackupAccess.mayWriteDeviceCopy(canCreateLocalBackup(),uri))
                             requireNotNull(contentResolver.openOutputStream(uri,"wt")).use { out -> file.inputStream().use { it.copyTo(out) } }
                             val actual=requireNotNull(contentResolver.openInputStream(uri)).use { DiaryPhotoCodec.digest(it) }
                             check(actual==file.inputStream().use { DiaryPhotoCodec.digest(it) })
@@ -2631,18 +2642,20 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val encrypted=file.extension=="tsbackup"
         val key=if(zip)233 else if(encrypted)13 else 60
         var keep=false
-        val localZipBackup=zip && file.name.startsWith("backup-")
-        val dialog=AlertDialog.Builder(this).setTitle(t(key)).setMessage(if(localZipBackup)t(265) else file.name)
+        val localBackup=SitePrivateBackupAccess.isBackupExport(file.name)
+        if(localBackup && !canCreateLocalBackup()){file.delete();return}
+        val dialog=AlertDialog.Builder(this).setTitle(t(key)).setMessage(if(localBackup)t(265) else file.name)
             .setNegativeButton(t(14),null).setPositiveButton(t(key)) { _,_ ->
+                if(localBackup && !canCreateLocalBackup())return@setPositiveButton
                 pendingPdf=file.name
                 try {
                     startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                         type=if(zip)"application/zip" else if(encrypted)"application/octet-stream" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                         addCategory(Intent.CATEGORY_OPENABLE)
-                        if(localZipBackup)putExtra(Intent.EXTRA_LOCAL_ONLY,true)
-                        val filename=if(localZipBackup){
+                        if(localBackup)putExtra(Intent.EXTRA_LOCAL_ONLY,true)
+                        val filename=if(localBackup){
                             val timestamp=java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd_HH-mm-ss",java.util.Locale.ROOT))
-                            "Tarkastus_Site_backup_$timestamp.zip"
+                            "Tarkastus_Site_backup_$timestamp."+file.extension
                         }else "Tarkastus_Site_"+(if(zip || encrypted)file.name.substringBefore('-')+"_" else "time_")+LocalDate.now()+"_"+file.name.substringAfter('-').take(8)+"."+file.extension
                         putExtra(Intent.EXTRA_TITLE,filename)
                     },102)
@@ -4634,7 +4647,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         // Previously exported archives remain recoverable after Premium ends.
         body.addView(outlineButton(t(264),R.drawable.ic_suite_backup){
             workDialog().setTitle(t(264)).setMessage(t(266)).setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
-                try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="*/*";addCategory(Intent.CATEGORY_OPENABLE)},110)}
+                try{startActivityForResult(SitePrivateBackupAccess.deviceRestoreIntent(),110)}
                 catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
             }.show()
         })
@@ -4646,9 +4659,14 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         if(folder==null && prefs.getString("private_backup_tree",null)!=null)body.addView(label(t(18),14f))
         val drive=DriveWorkspaceLabels.get(language)
         body.addView(button(if(folder==null)drive.chooseFolder else drive.changeFolder){
+            val uid=privateBackupDriveUid() ?: return@button
+            pendingPrivateBackupUid=uid
             try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply{
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
-            },WorkspaceAccess.PRIVATE_BACKUP_REQUEST)}catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
+            },WorkspaceAccess.PRIVATE_BACKUP_REQUEST)}catch(e:Exception){
+                pendingPrivateBackupUid=null
+                Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
+            }
         })
         if(folder!=null){
             body.addView(button(t(372)){uploadPrivateBackup(folder)})
@@ -4663,9 +4681,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             })
         }
     }
-    private fun connectPrivateBackup(uri:Uri,flags:Int){
-        if(!sharedWorkspaceAllowed() || busy){Toast.makeText(this,t(365),Toast.LENGTH_LONG).show();return}
-        val uid=account.status().uid ?: return
+    private fun privateBackupDriveUid():String? =
+        if(sharedWorkspaceAllowed())account.status().uid else null
+
+    private fun connectPrivateBackup(uri:Uri,flags:Int,uid:String){
+        if(privateBackupDriveUid()!=uid || busy){Toast.makeText(this,t(365),Toast.LENGTH_LONG).show();return}
         val grant=Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         val previous=prefs.getString("private_backup_tree",null)
         val shared=prefs.getString("tep_tree",null)
@@ -4675,12 +4695,13 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         busy=true
         worker.execute{
             val result=runCatching{
+                check(privateBackupDriveUid()==uid)
                 contentResolver.takePersistableUriPermission(uri,grant)
                 try{
-                    check(sharedWorkspaceAllowed() && account.status().uid==uid && WorkspaceAccess.persisted(contentResolver,uri))
+                    check(privateBackupDriveUid()==uid && WorkspaceAccess.persisted(contentResolver,uri))
                     check(!WorkspaceAccess.providerOverlap(contentResolver,uri.toString(),shared))
                     PrivateDriveBackup.validateSelection(SafWorkspace(contentResolver,uri))
-                    check(sharedWorkspaceAllowed() && account.status().uid==uid)
+                    check(privateBackupDriveUid()==uid)
                     check(prefs.edit().putString("private_backup_tree",uri.toString()).putString("private_backup_uid",uid).commit())
                 }catch(e:Throwable){
                     if(previous!=uri.toString())runCatching{contentResolver.releasePersistableUriPermission(uri,grant)}
@@ -4702,14 +4723,15 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             .setPositiveButton(android.R.string.ok,null).show()
     }
     private fun uploadPrivateBackup(folder:String){
-        if(!sharedWorkspaceAllowed() || folder!=privateBackupFolder() || busy)return
+        val uid=privateBackupDriveUid() ?: return
+        if(folder!=privateBackupFolder() || busy)return
         workDialog().setTitle(t(372)).setMessage(t(265))
             .setNegativeButton(t(14),null).setPositiveButton(t(372)){_,_->
-                if(!sharedWorkspaceAllowed() || folder!=privateBackupFolder() || busy)return@setPositiveButton
+                if(privateBackupDriveUid()!=uid || folder!=privateBackupFolder() || busy)return@setPositiveButton
                 val settings=SiteBackup.Settings(language,defaultDocumentLanguage(),prefs.getBoolean("onboarding_complete",false),prefs.getString("tep_workspace",null),defaultCurrency())
                 busy=true
                 worker.execute{
-                    val allowed={sharedWorkspaceAllowed() && folder==privateBackupFolder()}
+                    val allowed={privateBackupDriveUid()==uid && folder==privateBackupFolder()}
                     val result=runCatching{
                         check(allowed())
                         check(!WorkspaceAccess.providerOverlap(contentResolver,folder,prefs.getString("tep_tree",null)))
@@ -4729,15 +4751,17 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             }.show()
     }
     private fun browsePrivateBackups(folder:String){
-        if(!sharedWorkspaceAllowed() || folder!=privateBackupFolder())return
+        val uid=privateBackupDriveUid() ?: return
+        if(busy || folder!=privateBackupFolder())return
+        fun allowed()=privateBackupDriveUid()==uid && folder==privateBackupFolder()
         busy=true
         worker.execute{
             val result=runCatching{
-                check(sharedWorkspaceAllowed() && folder==privateBackupFolder())
-                PrivateDriveBackup.list(SafWorkspace(contentResolver,Uri.parse(folder)))
+                check(allowed())
+                PrivateDriveBackup.list(SafWorkspace(contentResolver,Uri.parse(folder))).also{check(allowed())}
             }
             runOnUiThread{
-                busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
+                busy=false;if(isDestroyed || isFinishing || !allowed())return@runOnUiThread
                 result.onSuccess{rows->
                     if(rows.isEmpty()){Toast.makeText(this,t(15),Toast.LENGTH_LONG).show();return@onSuccess}
                     workDialog().setTitle(t(373)).setItems(rows.map{ref->
@@ -4745,23 +4769,24 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     }.toTypedArray()){_,index->
                         workDialog().setTitle(t(373)).setMessage(t(266))
                             .setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
+                                if(!allowed())return@setPositiveButton
                                 val ref=rows[index]
-                                if(ref.encrypted)legacyBackupPassword{password->restorePrivateBackup(folder,ref,password)}
-                                else restorePrivateBackup(folder,ref,null)
+                                if(ref.encrypted)legacyBackupPassword{password->restorePrivateBackup(folder,ref,password,uid)}
+                                else restorePrivateBackup(folder,ref,null,uid)
                             }.show()
                     }.setNegativeButton(t(14),null).show()
                 }.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
             }
         }
     }
-    private fun restorePrivateBackup(folder:String,ref:PrivateDriveBackup.Ref,password:CharArray?){
-        if(!sharedWorkspaceAllowed() || folder!=privateBackupFolder() || busy || ref.encrypted!=(password!=null)){
+    private fun restorePrivateBackup(folder:String,ref:PrivateDriveBackup.Ref,password:CharArray?,uid:String){
+        if(privateBackupDriveUid()!=uid || folder!=privateBackupFolder() || busy || ref.encrypted!=(password!=null)){
             password?.fill(' ');return
         }
         busy=true
         worker.execute{
             val result=runCatching{
-                val allowed={sharedWorkspaceAllowed() && folder==privateBackupFolder()}
+                val allowed={privateBackupDriveUid()==uid && folder==privateBackupFolder()}
                 check(allowed())
                 val stage=kotlin.io.path.createTempDirectory(cacheDir.toPath(),"site-drive-restore-").toFile()
                 try{
@@ -4812,6 +4837,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val file=File(cacheDir,"backup-"+java.util.UUID.randomUUID()+".zip")
         busy=true;worker.execute{
             val result=runCatching{
+                check(canCreateLocalBackup())
                 SiteBackup.write(file,SiteDatabase.get(this),filesDir,settings.copy(calendar=SiteCalendar.snapshot(this),profile=BackupProfile.snapshot(prefs)))
             }
             runOnUiThread{
@@ -4848,6 +4874,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     private fun restoreSiteBackup(uri:Uri) {
         if(busy)return
+        if(!SitePrivateBackupAccess.mayReadDeviceCopy(uri)){
+            Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return
+        }
         busy=true
         worker.execute{
             // Sniff the stream, not the extension: legacy ZIPs are still accepted.
