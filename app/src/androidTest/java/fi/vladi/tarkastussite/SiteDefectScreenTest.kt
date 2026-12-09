@@ -87,35 +87,53 @@ class SiteDefectScreenTest {
                 val dialog=instrumentation.uiAutomation.rootInActiveWindow ?: return@await false
                 sources.all{labelName->dialog.findAccessibilityNodeInfosByText(labelName).any{it.text==labelName}}
             }
-            assertTrue(instrumentation.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK))
-            val delete=Labels.text("en",34)
             val cancel=Labels.text("en",14)
+            val delete=Labels.text("en",34)
+            fun clickDialogButton(root:android.view.accessibility.AccessibilityNodeInfo,
+                                  buttonId:String,label:String):Boolean {
+                val button=root.findAccessibilityNodeInfosByViewId("android:id/"+buttonId).firstOrNull()
+                    ?: root.findAccessibilityNodeInfosByText(label)
+                        .firstOrNull{node->node.isClickable && node.text?.toString()?.equals(label,ignoreCase=true)==true}
+                return button?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)==true
+            }
+            // Wait for the activity to regain focus before opening a second modal.
+            await("photo source chooser cancel"){
+                val root=instrumentation.uiAutomation.rootInActiveWindow ?: return@await false
+                if(sources.none{root.findAccessibilityNodeInfosByText(it).isNotEmpty()})return@await false
+                clickDialogButton(root,"button2",cancel)
+            }
             val prompt=RecordDeleteLabels.get("en").confirm
+            fun activityFocused():Boolean {
+                var focused=false
+                instrumentation.runOnMainSync{ focused=activity.window.decorView.hasWindowFocus() }
+                return focused
+            }
+            fun confirmationRoot():android.view.accessibility.AccessibilityNodeInfo? {
+                val root=instrumentation.uiAutomation.rootInActiveWindow ?: return null
+                val message=root.findAccessibilityNodeInfosByText(defect.description)
+                    .any{it.text?.contains(prompt)==true}
+                return root.takeIf{message}
+            }
             fun openConfirmation() {
+                await("defects screen regains focus",::activityFocused)
                 instrumentation.runOnMainSync{
                     val action=activity.window.decorView.all().filterIsInstance<TextView>()
                         .first{it.text==delete && it.isShown && it.isClickable}
                     assertTrue(action.performClick())
                 }
-                await("delete confirmation"){
-                    instrumentation.uiAutomation.rootInActiveWindow
-                        ?.findAccessibilityNodeInfosByText(prompt)?.isNotEmpty()==true
-                }
+                await("delete confirmation"){confirmationRoot()!=null}
             }
-            fun tapConfirmation(value:String) = await("confirmation action "+value) {
-                val root=instrumentation.uiAutomation.rootInActiveWindow ?: return@await false
-                if(root.findAccessibilityNodeInfosByText(prompt).isEmpty())return@await false
-                root.findAccessibilityNodeInfosByText(value).firstOrNull{it.text==value && it.isClickable}
-                    ?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)==true
+            fun tapConfirmation(buttonId:String,label:String) = await("confirmation action "+label) {
+                val root=confirmationRoot() ?: return@await false
+                clickDialogButton(root,buttonId,label)
             }
             openConfirmation()
             assertNotNull(dao.siteDefect(defect.id))
-            tapConfirmation(cancel)
-            await("cancel closes confirmation"){instrumentation.uiAutomation.rootInActiveWindow
-                ?.findAccessibilityNodeInfosByText(prompt)?.isEmpty()==true}
+            tapConfirmation("button2",cancel)
+            await("cancel closes confirmation",::activityFocused)
             assertNotNull(dao.siteDefect(defect.id))
             openConfirmation()
-            tapConfirmation(delete)
+            tapConfirmation("button1",delete)
             await("only the chosen defect disappears"){dao.siteDefect(defect.id)==null}
             assertTrue(dao.projects().any{it.id==project.id})
             assertTrue(dao.workers().any{it.id==worker.id})
