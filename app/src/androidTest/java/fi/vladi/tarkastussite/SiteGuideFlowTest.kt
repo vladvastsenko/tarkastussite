@@ -26,6 +26,7 @@ class SiteGuideFlowTest {
             assertFalse("$locale: obsolete publication route",CommonDrivePdf.publishLabel(locale) in drive)
             assertTrue("$locale: choose route missing",SiteSharedPdfLabels.choose(locale) in drive)
             assertTrue("$locale: open route missing",CommonDrivePdf.openLabel(locale) in drive)
+            assertTrue("$locale: explicit save route missing", "${Labels.text(locale, 40)} → ${SitePdfDestination.labels(locale).shared}" in drive)
             assertTrue("$locale: PDF-only scope missing",SiteSharedPdfLabels.hint(locale) in drive)
             assertFalse("$locale: obsolete project transfer in manual",DriveWorkspaceLabels.get(locale).scope in drive)
             val backup = manual.chapters.single { it.id == "backup" }.paragraphs

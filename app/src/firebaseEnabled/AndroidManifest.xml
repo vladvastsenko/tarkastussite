@@ -13,7 +13,6 @@
         <provider android:name=".SiteCameraProvider" android:authorities="${applicationId}.camera" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/camera_paths"/>
         </provider>
-        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="${siteAdMobAppId}"/>
         <receiver android:name=".CalendarReminderReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>

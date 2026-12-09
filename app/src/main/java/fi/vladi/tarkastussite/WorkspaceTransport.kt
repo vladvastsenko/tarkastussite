@@ -156,6 +156,36 @@ internal class SafWorkspace(private val resolver:ContentResolver,private val tre
             throw e
         }
     }
+    /** Explicit single-PDF save into the exact shared folder already selected by the user. */
+    @Synchronized fun savePdfInSharedRoot(source:java.io.File,name:String,allowed:()->Boolean) {
+        check(allowed())
+        DrivePdfPreview.checkComplete(source)
+        require(CommonDrivePdf.validName(name))
+        val expected=source.inputStream().use{DiaryPhotoCodec.digest(it)}
+        check(allowed())
+        val made=createExact(root,name,"application/pdf",relaxed=true)
+        try {
+            check(allowed())
+            requireNotNull(resolver.openOutputStream(made,"w")).use{out->
+                source.inputStream().use{input->
+                    val buffer=ByteArray(65536)
+                    while(true){
+                        check(allowed())
+                        val count=input.read(buffer)
+                        if(count<0)break
+                        out.write(buffer,0,count)
+                    }
+                }
+            }
+            check(allowed())
+            val verified=requireNotNull(resolver.openInputStream(made)).use{DiaryPhotoCodec.digest(it)}
+            check(verified==expected && allowed())
+        }catch(e:Exception){
+            if(allowed())runCatching{DocumentsContract.deleteDocument(resolver,made)}
+            throw e
+        }
+    }
+
     override fun names(folder:String)=index.names(folder,children(folder))
     override fun existingDirectory(parent:String,name:String):String? = child(parent,name)?.let {
         require(it.mime==Document.MIME_TYPE_DIR)

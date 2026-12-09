@@ -27,6 +27,12 @@ data class DiaryEntry(@PrimaryKey val id: String = newId(), val projectId: Strin
     @ColumnInfo(defaultValue = "''") val responsible: String = ""
 )
 
+@Entity(tableName="diary_workers",primaryKeys=["diaryId","workerId"],foreignKeys=[
+    ForeignKey(entity=DiaryEntry::class,parentColumns=["id"],childColumns=["diaryId"],onDelete=ForeignKey.CASCADE),
+    ForeignKey(entity=Worker::class,parentColumns=["id"],childColumns=["workerId"],onDelete=ForeignKey.RESTRICT)
+],indices=[Index("workerId")])
+data class DiaryWorker(val diaryId:String,val workerId:String)
+
 @Entity(tableName = "diary_photos", foreignKeys = [ForeignKey(entity = DiaryEntry::class, parentColumns = ["id"], childColumns = ["diaryId"], onDelete = ForeignKey.RESTRICT)], indices = [Index("diaryId")])
 data class DiaryPhoto(@PrimaryKey val id: String = newId(), val diaryId: String, val jpeg: ByteArray, val createdAt: String = now())
 
@@ -176,6 +182,116 @@ data class StockMove(@PrimaryKey val id:String=newId(),val projectId:String,val 
 
 @Dao
 interface SiteDao {
+    @Query("SELECT * FROM diary_workers") fun diaryWorkers():List<DiaryWorker>
+    @Query("DELETE FROM diary_workers WHERE diaryId=:id") fun clearDiaryWorkers(id:String)
+    @Insert(onConflict=OnConflictStrategy.ABORT) fun insertDiaryWorkers(values:List<DiaryWorker>)
+    @Transaction fun saveDiaryAndWorkers(value:DiaryEntry,existing:Boolean,workerIds:List<String>){
+        require(workerIds.size==workerIds.toSet().size)
+        if(existing)check(updateDiary(value)==1) else insertDiary(value)
+        clearDiaryWorkers(value.id)
+        if(workerIds.isNotEmpty())insertDiaryWorkers(workerIds.map{DiaryWorker(value.id,it)})
+    }
+
+    @Query("SELECT * FROM site_defect_workers") fun defectWorkers():List<DefectWorker>
+    @Query("DELETE FROM site_defect_workers WHERE defectId=:id") fun clearDefectWorkers(id:String)
+    @Insert(onConflict=OnConflictStrategy.ABORT) fun insertDefectWorkers(values:List<DefectWorker>)
+    @Query("SELECT * FROM site_task_workers") fun taskWorkers():List<TaskWorker>
+    @Query("DELETE FROM site_task_workers WHERE taskId=:id") fun clearTaskWorkers(id:String)
+    @Insert(onConflict=OnConflictStrategy.ABORT) fun insertTaskWorkers(values:List<TaskWorker>)
+    @Query("SELECT * FROM project_workers") fun projectWorkers():List<ProjectWorker>
+    @Query("DELETE FROM project_workers WHERE projectId=:id") fun clearProjectWorkers(id:String)
+    @Insert(onConflict=OnConflictStrategy.ABORT) fun insertProjectWorkers(values:List<ProjectWorker>)
+
+    @Transaction fun setProjectWorkers(projectId:String,workerIds:List<String>){
+        require(projects().any{it.id==projectId})
+        require(workerIds.size==workerIds.toSet().size)
+        clearProjectWorkers(projectId)
+        if(workerIds.isNotEmpty())insertProjectWorkers(workerIds.map{ProjectWorker(projectId,it)})
+    }
+
+    @Transaction fun saveProjectAndWorkers(value:Project,existing:Boolean,workerIds:List<String>){
+        if(existing)check(updateProject(value)==1) else insertProject(value)
+        setProjectWorkers(value.id,workerIds)
+    }
+
+    @Insert(onConflict=OnConflictStrategy.ABORT) fun insertShifts(values:List<WorkShift>)
+    @Transaction fun saveNewShifts(values:List<WorkShift>){
+        require(values.isNotEmpty() && values.map{it.workerId}.toSet().size==values.size)
+        val current=shifts().groupBy{it.workerId}
+        for(value in values){
+            require(fi.vladi.tarkastussite.WorkTime.minutes(value)!=null)
+            require(current[value.workerId].orEmpty().none{fi.vladi.tarkastussite.WorkTime.overlaps(it,value)})
+        }
+        insertShifts(values)
+    }
+
+
+    @Query("DELETE FROM clients WHERE id=:id AND NOT EXISTS (SELECT 1 FROM tep_roots WHERE entityId=:id AND entityType='client')") fun deleteClient(id:String):Int
+    @Query("DELETE FROM projects WHERE id=:id AND NOT EXISTS (SELECT 1 FROM tep_roots WHERE entityId=:id AND entityType='project')") fun deleteProject(id:String):Int
+    @Query("DELETE FROM workers WHERE id=:id") fun deleteWorker(id:String):Int
+    @Query("DELETE FROM diary WHERE id=:id") fun deleteDiaryRow(id:String):Int
+    @Query("DELETE FROM work_shifts WHERE id=:id") fun deleteShift(id:String):Int
+    @Query("DELETE FROM site_tasks WHERE id=:id") fun deleteTaskRow(id:String):Int
+    @Query("DELETE FROM estimates WHERE id=:id") fun deleteEstimate(id:String):Int
+    @Query("DELETE FROM financial_entries WHERE id=:id") fun deleteFinancialRow(id:String):Int
+    @Query("DELETE FROM safety_rounds WHERE id=:id") fun deleteSafetyRound(id:String):Int
+    @Query("DELETE FROM safety_counts WHERE id=:id") fun deleteSafetyCount(id:String):Int
+    @Query("DELETE FROM safety_findings WHERE id=:id") fun deleteSafetyFindingRow(id:String):Int
+    @Query("DELETE FROM suppliers WHERE id=:id") fun deleteSupplier(id:String):Int
+    @Query("DELETE FROM purchase_items WHERE id=:id") fun deletePurchase(id:String):Int
+    @Query("DELETE FROM purchase_deliveries WHERE id=:id") fun deleteDeliveryRow(id:String):Int
+    @Query("DELETE FROM handover_defects WHERE id=:id") fun deleteHandoverDefectRow(id:String):Int
+    @Query("DELETE FROM warranties WHERE id=:id") fun deleteWarranty(id:String):Int
+    @Query("DELETE FROM checklist_templates WHERE id=:id") fun deleteChecklistTemplate(id:String):Int
+    @Query("DELETE FROM checklist_runs WHERE id=:id") fun deleteChecklistRun(id:String):Int
+    @Query("DELETE FROM stock_moves WHERE id=:id") fun deleteStockMoveRow(id:String):Int
+    @Query("DELETE FROM change_orders WHERE id=:id AND status IN ('draft','proposed')") fun deleteChange(id:String):Int
+    @Query("DELETE FROM handovers WHERE id=:id AND decision='draft'") fun deleteHandover(id:String):Int
+    @Query("DELETE FROM warranty_events WHERE id=:id AND closedDate IS NULL") fun deleteWarrantyEventRow(id:String):Int
+
+    @Transaction fun deleteDiaryRecord(id:String):Int {
+        photos().filter{it.diaryId==id}.forEach{check(deletePhoto(it.id,id)==1)}
+        return deleteDiaryRow(id)
+    }
+    @Transaction fun deleteFinancialRecord(id:String):Int {
+        receipts().filter{it.entryId==id}.forEach{check(deleteReceipt(it.id,id)==1)}
+        return deleteFinancialRow(id)
+    }
+    @Transaction fun deleteSafetyFindingRecord(id:String):Int {
+        safetyPhotos().filter{it.findingId==id}.forEach{check(deleteSafetyPhoto(it.id,id)==1)}
+        return deleteSafetyFindingRow(id)
+    }
+    @Transaction fun deleteHandoverDefectRecord(id:String):Int {
+        val defect=handoverDefects().firstOrNull{it.id==id} ?: return 0
+        if(handovers().none{it.id==defect.handoverId && it.decision=="draft"})return 0
+        handoverPhotos().filter{it.defectId==id}.forEach{
+            check(deleteHandoverPhotoRow(it.id,id)==1)
+            deletePhotoMarkup("handover",it.id)
+        }
+        check(deleteHandoverDefectRow(id)==1)
+        return 1
+    }
+    @Transaction fun deleteWarrantyEventRecord(id:String):Int {
+        if(warrantyEvents().none{it.id==id && it.closedDate==null})return 0
+        warrantyPhotos().filter{it.eventId==id}.forEach{check(deleteWarrantyPhoto(it.id,id)==1)}
+        check(deleteWarrantyEventRow(id)==1)
+        return 1
+    }
+    @Transaction fun deleteTaskRecord(id:String):Int {
+        // Other tasks must be unlinked first; only the selected task's links may go.
+        if(dependencies().any{it.predecessorId==id})return 0
+        clearDependencies(id)
+        return deleteTaskRow(id)
+    }
+    @Transaction fun deleteStockMovement(id:String):Int {
+        if(!fi.vladi.tarkastussite.StockRules.validHistory(purchases(),deliveries(),stockMoves().filterNot{it.id==id}))return 0
+        return deleteStockMoveRow(id)
+    }
+    @Transaction fun deletePurchaseDelivery(id:String):Int {
+        if(!fi.vladi.tarkastussite.StockRules.validHistory(purchases(),deliveries().filterNot{it.id==id},stockMoves()))return 0
+        return deleteDeliveryRow(id)
+    }
+
     @Query("SELECT * FROM stock_moves ORDER BY date DESC,createdAt DESC,id") fun stockMoves():List<StockMove>
     @Insert(onConflict=OnConflictStrategy.ABORT) fun insertStockMove(value:StockMove)
     @Transaction fun saveStockMove(value:StockMove){
@@ -253,6 +369,35 @@ interface SiteDao {
         require(value.phase in listOf("before","after") && value.jpeg.isNotEmpty() && value.jpeg.size<=350000)
         require(warrantyPhotos().count{it.eventId==value.eventId && it.phase==value.phase}<20)
         insertWarrantyPhoto(value)
+    }
+    @Query("SELECT * FROM site_defects ORDER BY date DESC,createdAt DESC,id")
+    fun siteDefects():List<SiteDefect>
+    @Query("SELECT * FROM site_defects WHERE id=:id")
+    fun siteDefect(id:String):SiteDefect?
+    @Insert(onConflict=OnConflictStrategy.ABORT) fun insertSiteDefect(value:SiteDefect)
+    @Update fun updateSiteDefect(value:SiteDefect):Int
+    @Query("DELETE FROM site_defects WHERE id=:id") fun deleteSiteDefect(id:String):Int
+    @Transaction fun saveSiteDefect(value:SiteDefect,existing:Boolean,additionalWorkers:List<String> = emptyList()){
+        require(SiteDefectRules.valid(value))
+        require((siteDefect(value.id)!=null)==existing)
+        require(additionalWorkers.size==additionalWorkers.toSet().size && value.workerId !in additionalWorkers)
+        if(existing) check(updateSiteDefect(value)==1) else insertSiteDefect(value)
+        clearDefectWorkers(value.id)
+        if(additionalWorkers.isNotEmpty())insertDefectWorkers(additionalWorkers.map{DefectWorker(value.id,it)})
+    }
+    @Query("SELECT id,defectId,createdAt FROM site_defect_photos ORDER BY createdAt,id")
+    fun siteDefectPhotos():List<SiteDefectPhotoInfo>
+    @Query("SELECT jpeg FROM site_defect_photos WHERE id=:id AND defectId=:defectId")
+    fun siteDefectPhoto(id:String,defectId:String):ByteArray?
+    @Query("SELECT COUNT(*) FROM site_defect_photos WHERE defectId=:defectId")
+    fun siteDefectPhotoCount(defectId:String):Int
+    @Insert(onConflict=OnConflictStrategy.ABORT) fun insertSiteDefectPhoto(value:SiteDefectPhoto)
+    @Query("DELETE FROM site_defect_photos WHERE id=:id AND defectId=:defectId")
+    fun deleteSiteDefectPhoto(id:String,defectId:String):Int
+    @Transaction fun addSiteDefectPhoto(value:SiteDefectPhoto){
+        require(value.jpeg.size in 1..SiteDefectRules.MAX_PHOTO_BYTES)
+        require(siteDefectPhotoCount(value.defectId)<SiteDefectRules.MAX_PHOTOS)
+        insertSiteDefectPhoto(value)
     }
     @Query("SELECT * FROM handovers ORDER BY date DESC,createdAt DESC,id") fun handovers():List<Handover>
     @Query("SELECT * FROM photo_markup WHERE kind=:kind AND photoId=:photoId") fun photoMarkup(kind:String,photoId:String):PhotoMarkup?
@@ -453,7 +598,7 @@ interface SiteDao {
     @Query("SELECT * FROM task_dependencies ORDER BY taskId, predecessorId") fun dependencies(): List<TaskDependency>
     @Query("DELETE FROM task_dependencies WHERE taskId = :taskId") fun clearDependencies(taskId: String)
     @Insert(onConflict = OnConflictStrategy.ABORT) fun insertDependencies(values: List<TaskDependency>)
-    @Transaction fun saveTask(value: SiteTask, existing: Boolean, predecessors: List<String>) {
+    @Transaction fun saveTask(value: SiteTask, existing: Boolean, predecessors: List<String>,additionalWorkers:List<String> = emptyList()) {
         require(fi.vladi.tarkastussite.TaskRules.valid(value))
         val current=tasks()
         val edges=dependencies()
@@ -461,6 +606,9 @@ interface SiteDao {
         if(existing) check(updateTask(value)==1) else insertTask(value)
         clearDependencies(value.id)
         insertDependencies(predecessors.map { TaskDependency(value.id,it) })
+        require(additionalWorkers.size==additionalWorkers.toSet().size && value.workerId !in additionalWorkers)
+        clearTaskWorkers(value.id)
+        if(additionalWorkers.isNotEmpty())insertTaskWorkers(additionalWorkers.map{TaskWorker(value.id,it)})
     }
     @Query("SELECT * FROM workers ORDER BY name, id") fun workers(): List<Worker>
     @Query("SELECT * FROM work_shifts ORDER BY date DESC, startMinute DESC, id") fun shifts(): List<WorkShift>
@@ -497,7 +645,7 @@ interface SiteDao {
     @Update fun updateProject(value: Project): Int
     @Update fun updateDiary(value: DiaryEntry): Int
 }
-@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class, Worker::class, WorkShift::class, SiteTask::class, TaskDependency::class, Estimate::class, EstimateLine::class, ChangeOrder::class, FinancialEntry::class, ReceiptImage::class, SafetyRound::class, SafetyCount::class, SafetyFinding::class, SafetyPhoto::class, Supplier::class, PurchaseItem::class, PurchaseDelivery::class, Handover::class, HandoverDefect::class, Warranty::class, WarrantyEvent::class, WarrantyPhoto::class, TepRoot::class, TepRevision::class, WorkspaceDocument::class, WorkspaceLog::class, HandoverPhoto::class, PhotoMarkup::class, ChecklistTemplate::class, ChecklistRun::class, StockMove::class], version = 21, exportSchema = true)
+@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class, Worker::class, WorkShift::class, SiteTask::class, TaskDependency::class, Estimate::class, EstimateLine::class, ChangeOrder::class, FinancialEntry::class, ReceiptImage::class, SafetyRound::class, SafetyCount::class, SafetyFinding::class, SafetyPhoto::class, Supplier::class, PurchaseItem::class, PurchaseDelivery::class, Handover::class, HandoverDefect::class, Warranty::class, WarrantyEvent::class, WarrantyPhoto::class, TepRoot::class, TepRevision::class, WorkspaceDocument::class, WorkspaceLog::class, HandoverPhoto::class, PhotoMarkup::class, ChecklistTemplate::class, ChecklistRun::class, StockMove::class, SiteDefect::class, SiteDefectPhoto::class, DefectWorker::class, TaskWorker::class, ProjectWorker::class, DiaryWorker::class], version = 24, exportSchema = true)
 abstract class SiteDatabase : RoomDatabase() {
     abstract fun dao(): SiteDao
     companion object {
@@ -651,7 +799,34 @@ abstract class SiteDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_stock_moves_projectId ON stock_moves(projectId)")
             }
         }
-        internal val ALL_MIGRATIONS: Array<Migration> get()=arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21)
+        internal val MIGRATION_21_22=object:Migration(21,22){
+            override fun migrate(db:SupportSQLiteDatabase){
+                db.execSQL("CREATE TABLE IF NOT EXISTS site_defects (id TEXT NOT NULL PRIMARY KEY,projectId TEXT NOT NULL,workerId TEXT,kind TEXT NOT NULL,date TEXT NOT NULL,location TEXT NOT NULL,description TEXT NOT NULL,action TEXT NOT NULL,dueDate TEXT,closedDate TEXT,createdAt TEXT NOT NULL,modifiedAt TEXT NOT NULL,FOREIGN KEY(projectId) REFERENCES projects(id) ON UPDATE NO ACTION ON DELETE RESTRICT,FOREIGN KEY(workerId) REFERENCES workers(id) ON UPDATE NO ACTION ON DELETE SET NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_site_defects_projectId ON site_defects(projectId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_site_defects_workerId ON site_defects(workerId)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS site_defect_photos (id TEXT NOT NULL PRIMARY KEY,defectId TEXT NOT NULL,jpeg BLOB NOT NULL,createdAt TEXT NOT NULL,FOREIGN KEY(defectId) REFERENCES site_defects(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_site_defect_photos_defectId ON site_defect_photos(defectId)")
+            }
+        }
+        // Old primary assignments remain readable through workerId; these tables
+        // store additional assignees and project membership without changing old columns.
+        internal val MIGRATION_22_23=object:Migration(22,23){
+            override fun migrate(db:SupportSQLiteDatabase){
+                db.execSQL("CREATE TABLE IF NOT EXISTS `site_defect_workers` (`defectId` TEXT NOT NULL, `workerId` TEXT NOT NULL, PRIMARY KEY(`defectId`, `workerId`), FOREIGN KEY(`defectId`) REFERENCES `site_defects`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE, FOREIGN KEY(`workerId`) REFERENCES `workers`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_site_defect_workers_workerId` ON `site_defect_workers` (`workerId`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `site_task_workers` (`taskId` TEXT NOT NULL, `workerId` TEXT NOT NULL, PRIMARY KEY(`taskId`, `workerId`), FOREIGN KEY(`taskId`) REFERENCES `site_tasks`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE, FOREIGN KEY(`workerId`) REFERENCES `workers`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_site_task_workers_workerId` ON `site_task_workers` (`workerId`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `project_workers` (`projectId` TEXT NOT NULL, `workerId` TEXT NOT NULL, PRIMARY KEY(`projectId`, `workerId`), FOREIGN KEY(`projectId`) REFERENCES `projects`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE, FOREIGN KEY(`workerId`) REFERENCES `workers`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_project_workers_workerId` ON `project_workers` (`workerId`)")
+            }
+        }
+        internal val MIGRATION_23_24=object:Migration(23,24){
+            override fun migrate(db:SupportSQLiteDatabase){
+                db.execSQL("CREATE TABLE IF NOT EXISTS `diary_workers` (`diaryId` TEXT NOT NULL, `workerId` TEXT NOT NULL, PRIMARY KEY(`diaryId`, `workerId`), FOREIGN KEY(`diaryId`) REFERENCES `diary`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE, FOREIGN KEY(`workerId`) REFERENCES `workers`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_diary_workers_workerId` ON `diary_workers` (`workerId`)")
+            }
+        }
+        internal val ALL_MIGRATIONS: Array<Migration> get()=arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24)
         @Volatile private var instance: SiteDatabase? = null
         fun get(context: Context): SiteDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, SiteDatabase::class.java, "site.db").addMigrations(*ALL_MIGRATIONS).build().also { instance = it }

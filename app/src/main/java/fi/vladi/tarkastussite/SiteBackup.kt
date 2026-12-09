@@ -17,15 +17,17 @@ internal object SiteBackup {
     private val tables=listOf("clients","projects","diary","diary_photos","workers","work_shifts","site_tasks","task_dependencies",
         "estimates","estimate_lines","change_orders","financial_entries","receipt_images","safety_rounds","safety_counts","safety_findings",
         "safety_photos","suppliers","purchase_items","purchase_deliveries","handovers","handover_defects","warranties","warranty_events",
-        "warranty_photos","tep_roots","tep_revisions","workspace_documents","workspace_log","handover_photos","photo_markup","checklist_templates","checklist_runs","stock_moves")
-    private const val VERSION=21
-    // Historical logical ZIP formats: 55e7a4c (v17), 5646598 (v18).
-    // Migrations 17->18 and 18->19 only add tables. Existing entity columns are unchanged.
+        "warranty_photos","tep_roots","tep_revisions","workspace_documents","workspace_log","handover_photos","photo_markup","checklist_templates","checklist_runs","stock_moves","site_defects","site_defect_photos","site_defect_workers","site_task_workers","project_workers","diary_workers")
+    private const val VERSION=24
+    // Logical ZIP history is append-only; older versions have shorter table lists.
     private fun archiveTables(version:Int)=when(version){
-        17->tables.dropLast(5)
-        18->tables.dropLast(4)
-        19->tables.dropLast(3)
-        20->tables.dropLast(1)
+        17->tables.dropLast(11)
+        18->tables.dropLast(10)
+        19->tables.dropLast(9)
+        20->tables.dropLast(7)
+        21->tables.dropLast(6)
+        22->tables.dropLast(4)
+        23->tables.dropLast(1)
         VERSION->tables
         else->error("Unsupported backup schema")
     }
@@ -241,6 +243,14 @@ internal object SiteBackup {
                     while(c.moveToNext())require(ChecklistRules.validRun(c.getString(0),c.getString(1),c.getString(2),c.getString(3),c.getString(4)))
                 }
                 val stockDao=room.dao()
+                require(stockDao.siteDefects().all(fi.vladi.tarkastussite.data.SiteDefectRules::valid))
+                val photoLimits=fi.vladi.tarkastussite.data.SiteDefectRules
+                db.query("SELECT COUNT(*) FROM site_defect_photos WHERE length(jpeg) NOT BETWEEN 1 AND "+photoLimits.MAX_PHOTO_BYTES).use{c->
+                    require(c.moveToFirst() && c.getLong(0)==0L)
+                }
+                db.query("SELECT defectId FROM site_defect_photos GROUP BY defectId HAVING COUNT(*) > "+photoLimits.MAX_PHOTOS).use{c->
+                    require(!c.moveToFirst())
+                }
                 val stockMoves=stockDao.stockMoves()
                 require(stockMoves.all(StockRules::valid))
                 require(StockRules.balances(stockDao.purchases(),stockDao.deliveries(),stockMoves).all{it.quantity.signum()>=0})

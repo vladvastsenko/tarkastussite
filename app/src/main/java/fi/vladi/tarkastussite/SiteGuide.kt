@@ -51,6 +51,7 @@ internal object SiteGuide {
                 "drive" -> listOf(
                     "${text(3)} → Google Drive → ${SiteSharedPdfLabels.choose(locale)}",
                     CommonDrivePdf.openLabel(locale),
+                    "${text(40)} → ${SitePdfDestination.labels(locale).shared}",
                     SiteSharedPdfLabels.hint(locale),
                     text(365)
                 )

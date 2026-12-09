@@ -28,6 +28,7 @@ internal class SiteAds(private val activity:Activity){
     }
     fun detach(){
         container=null
+        eligible=false
         (banner?.parent as? ViewGroup)?.removeView(banner)
     }
     fun attach(target:LinearLayout,allowed:Boolean){
@@ -48,7 +49,7 @@ internal class SiteAds(private val activity:Activity){
     }
     private fun update(){
         if(closed || activity.isFinishing || activity.isDestroyed)return
-        if(!eligible || !info.canRequestAds()){
+        if(!eligible || !requested || !info.canRequestAds()){
             (banner?.parent as? ViewGroup)?.removeView(banner)
             banner?.destroy();banner=null
             return

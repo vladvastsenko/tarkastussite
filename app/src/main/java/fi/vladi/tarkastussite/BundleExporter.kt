@@ -42,7 +42,8 @@ internal object BundleExporter {
                         for(v in rows) {
                             add(v.title+" · "+v.startDate+" — "+v.endDate+" · "+v.progress+"%")
                             add(t(65)+": "+t(66+TaskRules.statuses.indexOf(v.status)))
-                            v.workerId?.let{id->s.workers.find{it.id==id}?.let{add(t(43)+": "+it.name)}}
+                            val ids=assignmentIds(v.workerId,s.taskWorkers.filter{it.taskId==v.id}.map{it.workerId})
+                            s.workers.filter{it.id in ids}.joinToString(", "){it.name}.takeIf{it.isNotBlank()}?.let{add(t(43)+": "+it)}
                             add(v.notes);add(t(75)+": "+v.resources);add(t(76)+": "+v.materials);add(t(77)+": "+v.risks);add(t(78)+": "+v.quality)
                             val predecessors=s.taskDependencies.filter{it.taskId==v.id}.mapNotNull{d->rows.find{it.id==d.predecessorId}?.title}
                             if(predecessors.isNotEmpty())add(t(83)+": "+predecessors.joinToString(", "))

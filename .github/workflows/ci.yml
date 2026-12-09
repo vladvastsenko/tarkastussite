@@ -50,6 +50,36 @@ jobs:
           grep -F 'SITE_TRIAL_SERVER = true;' "$config"
           grep -F 'SITE_CHECKOUT = false;' "$config"
           grep -F 'SITE_DEVELOPER_TEST = false;' "$config"
+      - name: Verify ad-free release and test-only debug configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle --no-daemon :app:compileReleaseKotlin :app:processReleaseMainManifest :app:processDebugMainManifest -PsiteFirebase=true
+          release_config=app/build/generated/source/buildConfig/release/fi/vladi/tarkastussite/BuildConfig.java
+          debug_config=app/build/generated/source/buildConfig/debug/fi/vladi/tarkastussite/BuildConfig.java
+          grep -F 'SITE_ADS_ENABLED = false;' "$release_config"
+          grep -F 'SITE_PRODUCTION_ADS = false;' "$release_config"
+          if grep -F 'SITE_BANNER_ID' "$release_config"; then exit 1; fi
+          grep -F 'SITE_ADS_ENABLED = true;' "$debug_config"
+          grep -F 'SITE_PRODUCTION_ADS = false;' "$debug_config"
+          grep -F 'ca-app-pub-3940256099942544/6300978111' "$debug_config"
+          release_manifest="$(find app/build/intermediates -path '*/release/processReleaseMainManifest/AndroidManifest.xml' -print -quit)"
+          debug_manifest="$(find app/build/intermediates -path '*/debug/processDebugMainManifest/AndroidManifest.xml' -print -quit)"
+          test -f "$release_manifest" && test -f "$debug_manifest"
+          if grep -E 'com.google.android.gms.ads.APPLICATION_ID|com.google.android.gms.permission.AD_ID|MobileAdsInitProvider' "$release_manifest"; then exit 1; fi
+          grep -F 'ca-app-pub-3940256099942544~3347511713' "$debug_manifest"
+          gradle --no-daemon :app:dependencies --configuration releaseRuntimeClasspath -PsiteFirebase=true > "$RUNNER_TEMP/site-release-dependencies.log"
+          if grep -E 'play-services-ads([ :-]|$)|user-messaging-platform' "$RUNNER_TEMP/site-release-dependencies.log"; then exit 1; fi
+          if gradle --no-daemon :app:help -PsiteFirebase=true -PsiteProductionAds=true > "$RUNNER_TEMP/site-missing-ad-ids.log" 2>&1; then
+            echo "Production without AdMob IDs should fail"; exit 1
+          fi
+          grep -F "Production Site ads require the owner's non-test" "$RUNNER_TEMP/site-missing-ad-ids.log"
+          if gradle --no-daemon :app:help -PsiteFirebase=true -PsiteProductionAds=true \
+              -PsiteAdMobAppId=ca-app-pub-3940256099942544~3347511713 \
+              -PsiteBannerId=ca-app-pub-3940256099942544/6300978111 > "$RUNNER_TEMP/site-sample-ad-ids.log" 2>&1; then
+            echo "Production with sample AdMob IDs should fail"; exit 1
+          fi
+          grep -F "Production Site ads require the owner's non-test" "$RUNNER_TEMP/site-sample-ad-ids.log"
       - name: Remove Firebase config
         if: always()
         run: rm -f app/google-services.json

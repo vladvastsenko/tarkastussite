@@ -13,6 +13,23 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class SiteOfflineGateAndroidTest {
+    @Test fun developerFreePersistsInPrivatePreferencesAndSuppressesAnActiveTrial(){
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val name="site_test_mode_fixture_"+java.util.UUID.randomUUID()
+        val prefs=context.getSharedPreferences(name,Context.MODE_PRIVATE)
+        val tester=AccountStatus(true,true,"vlad.vastsenko@gmail.com","tester-fixture",true,true)
+        val trial=GuestTrial.start(null,GuestTrial.Time(System.currentTimeMillis(),android.os.SystemClock.elapsedRealtime(),1))
+        assertTrue(GuestTrial.active(trial))
+        try{
+            assertTrue(DeveloperPremium.selection(prefs).select(true,tester,true))
+            val restored=DeveloperPremium.selection(context.getSharedPreferences(name,Context.MODE_PRIVATE))
+            assertTrue(restored.free(true,tester))
+            assertFalse(siteOfflineEntitled(restored.free(true,tester),restored.premium(true,tester),GuestTrial.active(trial)))
+            assertTrue(restored.select(true,tester,false))
+            assertTrue(siteOfflineEntitled(restored.free(true,tester),restored.premium(true,tester),GuestTrial.active(trial)))
+        }finally{context.deleteSharedPreferences(name)}
+    }
+
     @Suppress("DEPRECATION")
     @Test fun gateBlocksInputWithoutDiscardingTheActiveWorkForm() {
         val instrumentation=InstrumentationRegistry.getInstrumentation()
