@@ -58,14 +58,18 @@ class SiteExpenseRemovalTest {
         dao.insertClient(client);dao.insertProject(project);dao.insertFinancial(expense);dao.insertFinancial(other)
         dao.insertReceipt(receipt);dao.insertReceipt(keptReceipt)
         prefs.edit().putString("ui_language","en").putBoolean("onboarding_complete",true)
-            .remove("home_project").remove(SiteBiometric.PREFERENCE).commit()
+            .putString("home_project",project.id).remove(SiteBiometric.PREFERENCE).commit()
         guide.edit().putBoolean(SiteGuidePreference.DONT_SHOW,true).commit()
         val activity=instrumentation.startActivitySync(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         try{
-            await("project link in dashboard expenses"){
-                onMain{activity.window.decorView.all().filterIsInstance<TextView>().firstOrNull{
-                    it.isShown && it.isClickable && it.text.toString().startsWith(project.name+"\n")
-                }?.performClick()==true}
+            await("finance shortcut with no expense breakdown by project on Home"){
+                onMain{
+                    val root=activity.window.decorView
+                    val shortcut=root.findViewWithTag<View>("site-home-open-finance") ?: return@onMain false
+                    val byProject=DashboardExpenseLabels.get("en").byProject
+                    assertFalse(root.all().filterIsInstance<TextView>().any{it.text==byProject})
+                    shortcut.performClick()
+                }
             }
             val delete=Labels.text("en",34)
             val cancel=Labels.text("en",14)

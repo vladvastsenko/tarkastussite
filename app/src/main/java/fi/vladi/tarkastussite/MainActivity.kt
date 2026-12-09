@@ -286,6 +286,17 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             if(!timer.stopped)timerHandler.postDelayed(this,1000L)
         }
     }
+    private val crewTimerViews=mutableListOf<Pair<TextView,ShiftTimer>>()
+    private val crewTimerTick=object:Runnable{
+        override fun run(){
+            val clock=ShiftTimerStore.clock(this@MainActivity)
+            crewTimerViews.forEach{(view,timer)->
+                val elapsed=runCatching{timer.duration(clock)}.getOrNull()
+                view.text=if(elapsed==null)"—" else t(50)+": "+WorkTime.formatDuration(elapsed.worked/60000L)+" · "+t(48)+": "+elapsed.breaks/60000L
+            }
+            if(crewTimerViews.any{!it.second.stopped})timerHandler.postDelayed(this,1000L)
+        }
+    }
     private val guestTrialStore by lazy { GuestTrialStore(this) }
     private var guestTrial: GuestTrial.Record? = null
     private var premiumForeground=false
@@ -317,6 +328,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private var defectWorkerIds=emptyMap<String,List<String>>()
     private var taskWorkerIds=emptyMap<String,List<String>>()
     private var shifts = emptyList<WorkShift>()
+    private var shiftTaskTimes=emptyList<ShiftTaskTime>()
     private var timeProjectId: String? = null
     private var timeWorkerId: String? = null
     private var timeFrom: LocalDate? = null
@@ -591,6 +603,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         guideForeground = true
         offerSiteGuideIfReady()
         timerHandler.removeCallbacks(timerTick);if(timerText!=null)timerTick.run()
+        timerHandler.removeCallbacks(crewTimerTick);if(crewTimerViews.isNotEmpty())crewTimerTick.run()
         premiumHandler.removeCallbacks(premiumTick)
         if(account.enabled && (account.checkoutEnabled || account.trialServerEnabled))premiumTick.run()
         updateGuestTrial()
@@ -609,6 +622,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     override fun onPause(){
         guideForeground = false
         timerHandler.removeCallbacks(timerTick)
+        timerHandler.removeCallbacks(crewTimerTick)
         offlineHandler.removeCallbacks(offlineTick)
         premiumForeground=false;premiumHandler.removeCallbacks(premiumTick);premiumHandler.removeCallbacks(trialTick)
         super.onPause()
@@ -656,7 +670,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         offlineDialog?.dismiss();offlineDialog=null
         if(internetDelegate.isInitialized())internet.close()
         guideDialog?.dismiss(); guideDialog = null
-        timerHandler.removeCallbacks(timerTick);timerText=null;premiumForeground=false;premiumHandler.removeCallbacks(premiumTick);premiumHandler.removeCallbacks(trialTick);welcomeHandler.removeCallbacks(finishGreeting);if(adsDelegate.isInitialized())ads.close();if(accountDelegate.isInitialized())account.close();worker.shutdown(); super.onDestroy() }
+        timerHandler.removeCallbacks(timerTick);timerText=null;timerHandler.removeCallbacks(crewTimerTick);crewTimerViews.clear();premiumForeground=false;premiumHandler.removeCallbacks(premiumTick);premiumHandler.removeCallbacks(trialTick);welcomeHandler.removeCallbacks(finishGreeting);if(adsDelegate.isInitialized())ads.close();if(accountDelegate.isInitialized())account.close();worker.shutdown(); super.onDestroy() }
     private fun refresh(write: (() -> Unit)? = null) {
         if (busy) return
         busy = true
@@ -678,6 +692,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     defectWorkerIds=snapshot.defectWorkers.groupBy({it.defectId},{it.workerId})
                     taskWorkerIds=snapshot.taskWorkers.groupBy({it.taskId},{it.workerId})
                     shifts=snapshot.shifts
+                    shiftTaskTimes=snapshot.shiftTaskTimes
                     tasks=snapshot.tasks
                     checklistTemplates=snapshot.checklistTemplates;checklistRuns=snapshot.checklistRuns;stockMoves=snapshot.stockMoves
                     taskDependencies=snapshot.taskDependencies
@@ -781,6 +796,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     private fun render() {
         timerHandler.removeCallbacks(timerTick);timerText=null;timerState=null
+        timerHandler.removeCallbacks(crewTimerTick);crewTimerViews.clear()
         if(adsDelegate.isInitialized())ads.detach()
         root.removeAllViews()
         val appLocked=locked()
@@ -1012,6 +1028,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             metricText(t(27),details.deliveriesToday.toString(),10)
         )
         daily.chunked(columns).forEach(::rowOf)
+        crewTimerPanel(project?.id,project?.id,fromHome=true)
         addHomeExpenses(project,today)
         if (trialEnded() && guestTrial?.dismissed == false) addTrialEndedActions()
         body.addView(button(t(273)+" ›"){chooseProjectCharts(project)})
@@ -1230,19 +1247,19 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val todayCaption=listOfNotNull(copy.today,activeProject?.name).joinToString(" · ")
         panel.addView(label(todayCaption,16f).apply{setTypeface(null,Typeface.BOLD)})
         panel.addView(label(DashboardExpenses.render(totals.today).ifBlank{t(15)}))
-        panel.addView(label(copy.byProject,16f).apply{setTypeface(null,Typeface.BOLD)})
-        if(totals.projects.isEmpty())panel.addView(label(t(15)))
-        for(row in totals.projects){
-            val name=listOf(row.project.name,row.project.street).filter{it.isNotBlank()}.joinToString(" · ")
-            panel.addView(button(name+"\n"+DashboardExpenses.render(row.totals)){
-                if(!busy){
-                    financeProjectId=row.project.id
-                    financeEstimateId=null
-                    financeCurrency=defaultCurrency().takeIf{it in row.totals} ?: row.totals.keys.first()
-                    screen=8;render()
-                }
-            })
+        fun openFinance(chosen:Project){
+            val currencies=financialEntries.asSequence().filter{it.projectId==chosen.id && it.direction=="expense"}.map{it.currency}.toSet()
+            financeProjectId=chosen.id
+            financeEstimateId=null
+            financeCurrency=defaultCurrency().takeIf{it in currencies} ?: currencies.sorted().firstOrNull() ?: defaultCurrency()
+            screen=8;render()
         }
+        if(projects.isNotEmpty())panel.addView(button(t(128)){
+            if(activeProject!=null)openFinance(activeProject)
+            else workDialog().setTitle(t(1)).setItems(projects.map{it.name+" · "+it.street}.toTypedArray()){_,i->
+                projects.getOrNull(i)?.let(::openFinance)
+            }.setNegativeButton(t(14),null).show()
+        }.apply{tag="site-home-open-finance"})
         body.addView(panel,LinearLayout.LayoutParams(-1,-2).apply{setMargins(dp(3),dp(3),dp(3),dp(8))})
     }
     private fun calendarPanel(){
@@ -1672,12 +1689,14 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             }.show()
     }
 
-    private fun noTimerLink(id:String,project:Boolean):Boolean =
-        ShiftTimerStore.read(this)?.let{if(project)it.projectId!=id else it.workerId!=id} ?: true
+    private fun noTimerLink(id:String,project:Boolean):Boolean {
+        fun links(timer:ShiftTimer)=if(project)timer.projectId==id else timer.workerId==id
+        return ShiftTimerStore.read(this)?.let(::links)!=true && CrewTimerStore.read(this).members.none{links(it.timer)}
+    }
 
-    private fun dialog(title: Int, content: LinearLayout, remove:DeleteRecord?=null, save: () -> Boolean) {
+    private fun dialog(title: Int, content: LinearLayout, remove:DeleteRecord?=null, saveCaption:String=t(13), save: () -> Boolean) {
         val scroll=ScrollView(this).apply { addView(content) }
-        val builder=workDialog().setTitle(t(title)).setView(scroll).setNegativeButton(t(14),null).setPositiveButton(t(13),null)
+        val builder=workDialog().setTitle(t(title)).setView(scroll).setNegativeButton(t(14),null).setPositiveButton(saveCaption,null)
         if(remove!=null)builder.setNeutralButton(t(34),null)
         val dlg=builder.create()
         dlg.setOnShowListener {
@@ -1706,8 +1725,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             if(n.isBlank()) invalid() else { refresh { if(old==null) dao.insertClient(Client(name=n,contact=c)) else check(dao.updateClient(old.copy(name=n,contact=c,modifiedAt=Instant.now().toString()))==1) }; true }
         }
     }
-    private fun workerPicker(container:LinearLayout,caption:Int,initial:Set<String>,onChanged:()->Unit={}):()->List<String>{
-        val available=workers.toList()
+    private fun workerPicker(container:LinearLayout,caption:Int,initial:Set<String>,eligible:List<Worker> = workers,
+                             onChanged:()->Unit={}):()->List<String>{
+        val available=eligible.toList()
         var ids=available.filter{it.id in initial}.map{it.id}
         fun summary()=t(caption)+" ("+ids.size+")"+available.filter{it.id in ids}
             .joinToString(", "){it.name}.takeIf{it.isNotBlank()}?.let{" · "+it}.orEmpty()
@@ -2540,20 +2560,50 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         body.addView(label(t(50)+": "+WorkTime.formatDuration(WorkTime.total(shown)),22f).apply { setTypeface(null,Typeface.BOLD) })
         body.addView(pdfAction(enabled=shown.isNotEmpty()) { exportTime(shown,false) })
         if(shown.isEmpty()) body.addView(label(t(15)))
-        else body.addView(button("XLSX") { exportTime(shown,true) })
+        else {
+            body.addView(button("XLSX") { exportTime(shown,true) })
+            body.addView(button(t(62)) { timeSummaryDialog(shown) })
+        }
+        val assignments=shiftTaskTimes.groupBy{it.shiftId}
         shown.forEach { s ->
             val w=workers.find { it.id==s.workerId }?.name.orEmpty()
             val p=projects.find { it.id==s.projectId }?.name.orEmpty()
             val summary=listOf(p,WorkTime.formatTime(s.startMinute)+" – "+WorkTime.formatTime(s.endMinute)+(if(s.overnight) " (+1)" else ""),t(48)+": "+s.breakMinutes,t(50)+": "+WorkTime.formatDuration(requireNotNull(WorkTime.minutes(s)).toLong()),s.notes).filter{it.isNotBlank()}.joinToString("\n")
-            card(s.date+" · "+w,summary,editable=true) { shiftDialog(s) }
+            val portions=assignments[s.id].orEmpty()
+            card(s.date+" · "+w,summary,editable=true) {
+                if(portions.isEmpty())shiftDialog(s) else crewRecordedShiftDialog(s,w,portions)
+            }
         }
     }
+    private fun timeSummaryDialog(records:List<WorkShift>){
+        val report=TimeReport.create(records,workers,projects,language,timeFrom,timeTo,taskTimes=shiftTaskTimes)
+        val f=form()
+        f.addView(label(report.period))
+        for(total in report.summaries)f.addView(label(total.label+": "+WorkTime.formatDuration(total.minutes)))
+        workDialog().setTitle(t(62)).setView(ScrollView(this).apply{addView(f)}).setPositiveButton(t(14),null).show()
+    }
+
+    private fun crewRecordedShiftDialog(shift:WorkShift,name:String,portions:List<ShiftTaskTime>){
+        val f=form()
+        f.addView(label(shift.date+" · "+name))
+        f.addView(label(WorkTime.formatTime(shift.startMinute)+" – "+WorkTime.formatTime(shift.endMinute)+(if(shift.overnight) " (+1)" else "")))
+        for(portion in portions){
+            f.addView(label(portion.taskTitle.ifBlank{t(71)}+": "+WorkTime.formatDuration(portion.minutes.toLong())))
+        }
+        val notes=field(f,20,shift.notes,true)
+        dialog(45,f,remove=DeleteRecord(shift.date+" · "+name){dao.deleteShift(shift.id)}) {
+            val edited=shift.copy(notes=notes.text.toString().trim(),modifiedAt=Instant.now().toString())
+            refresh{dao.saveShift(edited,true)}
+            true
+        }
+    }
+
     private fun exportTime(records: List<WorkShift>, xlsx: Boolean) {
         if(xlsx)chooseSpreadsheetLanguage{chosen->exportTime(records,true,chosen)}
         else withPdfLanguage{chosen->exportTime(records,false,chosen)}
     }
     private fun exportTime(records: List<WorkShift>, xlsx: Boolean,documentLanguage:String) {
-        val snapshot=TimeReport.create(records,workers,projects,documentLanguage,timeFrom,timeTo)
+        val snapshot=TimeReport.create(records,workers,projects,documentLanguage,timeFrom,timeTo,taskTimes=shiftTaskTimes)
         val file=File(cacheDir,"time-"+java.util.UUID.randomUUID()+if(xlsx) ".xlsx" else ".pdf")
         busy=true
         worker.execute {
@@ -2626,9 +2676,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         if(state!=null && shifts.any{it.id==state.id}){
             runCatching{ShiftTimerStore.clear(this,state.id)}.onFailure{body.addView(label(t(18)))}
             if(runCatching{ShiftTimerStore.read(this)}.getOrNull()!=null)return
-            body.addView(button(l(0)+" · "+l(1)){startShiftTimer()});return
+            crewTimerPanel(null,timeProjectId);return
         }
-        if(state==null){body.addView(button(l(0)+" · "+l(1)){startShiftTimer()});return}
+        if(state==null){crewTimerPanel(null,timeProjectId);return}
         val panel=LinearLayout(this).apply{
             orientation=LinearLayout.VERTICAL;background=background(Color.WHITE);setPadding(dp(10),dp(8),dp(10),dp(8))
         }
@@ -2658,23 +2708,166 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         })
         body.addView(panel)
     }
-    private fun startShiftTimer(){
-        if(busy)return
-        if(workers.isEmpty() || projects.isEmpty()){Toast.makeText(this,t(54),Toast.LENGTH_LONG).show();return}
-        val f=form()
-        val w=spinner(f,43,workers.map{it.name+" · "+it.employer},workers.indexOfFirst{it.id==timeWorkerId})
-        val p=spinner(f,1,projects.map{it.name+" · "+it.street},projects.indexOfFirst{it.id==timeProjectId})
-        workDialog().setTitle(TimerLabels.text(language,0)).setView(f).setNegativeButton(t(14),null)
-            .setPositiveButton(TimerLabels.text(language,1)){_,_->
-                if(busy)return@setPositiveButton
-                val result=runCatching{
-                    val state=ShiftTimer.start(workers[w.selectedItemPosition].id,projects[p.selectedItemPosition].id,
-                        ShiftTimerStore.clock(this),java.time.ZoneId.systemDefault())
-                    ShiftTimerStore.save(this,state,null)
-                }
-                if(result.isSuccess)render() else Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
-            }.show()
+    private fun crewTimerPanel(filterProjectId:String?,startProjectId:String?,fromHome:Boolean=false){
+        val copy=CrewTimerLabels.get(language)
+        val state=runCatching{CrewTimerStore.read(this)}.getOrElse{body.addView(label(t(18)));return}
+        if(fromHome && runCatching{ShiftTimerStore.read(this)!=null}.getOrDefault(true)){
+            body.addView(button(TimerLabels.text(language,0)){navigate(4,true)});return
+        }
+        val savedIds=shifts.mapTo(hashSetOf()){it.id}
+        val unsaved=state.members.filterNot{it.timer.id in savedIds}
+        val cleaned=state.members.filter{it.timer.stopped && it.timer.id in savedIds}
+            .fold(state){value,row->value.clearSaved(row.timer.workerId,row.timer.id)}
+        if(cleaned!=state)runCatching{CrewTimerStore.save(this,cleaned,state)}
+        val visible=unsaved.filter{filterProjectId==null || it.timer.projectId==filterProjectId}
+        body.addView(button(copy.title+" · "+TimerLabels.text(language,1)){startCrewTimers(startProjectId,fromHome)}.apply{
+            tag="site-crew-start"
+        })
+        if(visible.isEmpty())return
+        val live=visible.filterNot{it.timer.stopped}
+        if(live.size>1)body.addView(button(copy.stopAll){
+            stopCrewTimers(live.map{it.timer.workerId}.toSet())
+        }.apply{tag="site-crew-stop-all"})
+        val names=workers.associateBy{it.id}
+        val sites=projects.associateBy{it.id}
+        fun timerLabel(k:Int)=TimerLabels.text(language,k)
+        for(member in visible){
+            val timer=member.timer
+            val panel=LinearLayout(this).apply{
+                orientation=LinearLayout.VERTICAL
+                SiteSuiteStyle.tile(this)
+                setPadding(dp(10),dp(8),dp(10),dp(8))
+            }
+            panel.addView(label(listOfNotNull(names[timer.workerId]?.name,sites[timer.projectId]?.name)
+                .joinToString(" · "),18f))
+            panel.addView(label(member.task?.title ?: t(71),14f))
+            panel.addView(label("—",16f).also{crewTimerViews.add(it to timer)})
+            if(!timer.stopped){
+                panel.addView(button(timerLabel(if(timer.paused)3 else 2)){
+                    changeCrewState{current,clock->
+                        if(timer.paused)current.resume(timer.workerId,clock) else current.pause(timer.workerId,clock)
+                    }
+                })
+                panel.addView(button(copy.changeTask){chooseCrewTask(timer)}.apply{tag="site-crew-task-"+timer.workerId})
+                panel.addView(button(timerLabel(4)){stopCrewTimers(setOf(timer.workerId))}.apply{
+                    contentDescription=timerLabel(4)+" · "+names[timer.workerId]?.name.orEmpty()
+                    tag="site-crew-stop-"+timer.workerId
+                })
+            }else{
+                val proposal=member.proposal()
+                if(proposal!=null)panel.addView(button(timerLabel(5)){saveStoppedCrewTimers(setOf(timer.workerId))})
+                else panel.addView(label(timerLabel(6),14f))
+                panel.addView(button(t(34)){
+                    workDialog().setTitle(t(34))
+                        .setMessage(RecordDeleteLabels.get(language).confirm+"\n\n"+names[timer.workerId]?.name.orEmpty())
+                        .setNegativeButton(t(14),null).setPositiveButton(t(34)){_,_->
+                            changeCrewState{current,_->current.clearSaved(timer.workerId,timer.id)}
+                        }.show()
+                })
+            }
+            body.addView(panel,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
+        }
+        timerHandler.removeCallbacks(crewTimerTick)
+        crewTimerTick.run()
     }
+
+    private fun startCrewTimers(projectId:String?,fromHome:Boolean){
+        if(busy || interceptOfflineWork())return
+        if(workers.isEmpty() || projects.isEmpty()){Toast.makeText(this,t(54),Toast.LENGTH_LONG).show();return}
+        val initial=runCatching{
+            check(ShiftTimerStore.read(this)==null)
+            CrewTimerStore.read(this)
+        }.getOrElse{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return}
+        val unavailable=initial.members.mapTo(hashSetOf()){it.timer.workerId}
+        val choices=workers.filterNot{it.id in unavailable}
+        if(choices.isEmpty()){Toast.makeText(this,t(15),Toast.LENGTH_SHORT).show();return}
+        val f=form()
+        f.addView(label(CrewTimerLabels.get(language).title,18f))
+        val selected=workerPicker(f,43,if(fromHome)emptySet() else setOfNotNull(timeWorkerId),eligible=choices)
+        val sites=projects.toList()
+        val p=spinner(f,1,sites.map{it.name+" · "+it.street},sites.indexOfFirst{it.id==projectId})
+        var chosen:SiteTask?=null
+        val taskView=label(t(71),14f)
+        f.addView(button(CrewTimerLabels.get(language).changeTask){
+            val taskList=tasks.filter{it.projectId==sites.getOrNull(p.selectedItemPosition)?.id}
+            workDialog().setTitle(CrewTimerLabels.get(language).changeTask)
+                .setItems((listOf(t(71))+taskList.map{it.title}).toTypedArray()){_,position->
+                    chosen=taskList.getOrNull(position-1);taskView.text=chosen?.title ?: t(71)
+                }.setNegativeButton(t(14),null).show()
+        })
+        f.addView(taskView)
+        p.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
+            override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long){
+                if(chosen?.projectId!=sites.getOrNull(position)?.id){chosen=null;taskView.text=t(71)}
+            }
+            override fun onNothingSelected(parent:android.widget.AdapterView<*>?){chosen=null;taskView.text=t(71)}
+        }
+        dialog(45,f,saveCaption=TimerLabels.text(language,1)) {
+            val people=selected();val project=sites.getOrNull(p.selectedItemPosition)?.id
+            if(project==null || people.isEmpty())invalid()
+            else {
+                val task=chosen?.takeIf{it.projectId==project}?.let{CrewTask(it.id,it.title)}
+                val ok=changeCrewState{current,clock->
+                    check(ShiftTimerStore.read(this)==null)
+                    current.start(people,project,task,clock,java.time.ZoneId.systemDefault())
+                }
+                ok
+            }
+        }
+    }
+
+    private fun chooseCrewTask(timer:ShiftTimer){
+        if(busy || interceptOfflineWork())return
+        val list=tasks.filter{it.projectId==timer.projectId}
+        val title=CrewTimerLabels.get(language).changeTask
+        workDialog().setTitle(title).setItems((listOf(t(71))+list.map{it.title}).toTypedArray()){_,i->
+            val selected=list.getOrNull(i-1)?.let{CrewTask(it.id,it.title)}
+            changeCrewState{current,clock->current.switchTask(timer.workerId,selected,clock)}
+        }.setNegativeButton(t(14),null).show()
+    }
+
+    private fun changeCrewState(renderAfter:Boolean=true,transition:(CrewTimer,ShiftTimer.Clock)->CrewTimer):Boolean {
+        if(busy || interceptOfflineWork())return false
+        val changed=runCatching{
+            val store=CrewTimerStore.read(this)
+            CrewTimerStore.save(this,transition(store,ShiftTimerStore.clock(this)),store)
+        }
+        if(changed.isFailure){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return false}
+        if(renderAfter)render()
+        return true
+    }
+
+    private fun stopCrewTimers(workerIds:Set<String>){
+        val stopped=changeCrewState(renderAfter=false){current,clock->
+            current.members.asSequence().filter{it.timer.workerId in workerIds && !it.timer.stopped}
+                .fold(current){next,member->next.stop(member.timer.workerId,clock)}
+        }
+        if(stopped)saveStoppedCrewTimers(workerIds)
+    }
+
+    private fun saveStoppedCrewTimers(workerIds:Set<String>){
+        if(busy)return
+        // Saving already-stopped work is the second half of Stop, even if Free loses network now.
+        refresh{
+            val state=CrewTimerStore.read(this)
+            val alreadySaved=dao.shifts().mapTo(hashSetOf()){it.id}
+            var writeFailed=false
+            for(member in state.members.filter{it.timer.workerId in workerIds && it.timer.stopped}){
+                val timer=member.timer
+                val result=runCatching{
+                    if(timer.id !in alreadySaved){
+                        val proposal=member.proposal() ?: return@runCatching
+                        dao.saveCrewShift(proposal.shift,crewShiftAllocations(proposal))
+                    }
+                    val current=CrewTimerStore.read(this)
+                    CrewTimerStore.save(this,current.clearSaved(timer.workerId,timer.id),current)
+                }
+                if(result.isFailure)writeFailed=true
+            }
+            check(!writeFailed)
+        }
+    }
+
     private fun shiftDialog(old:WorkShift?,draft:WorkShift?=null,newProjectId:String?=timeProjectId,
                             newDate:LocalDate=LocalDate.now(),initialWorkerIds:Set<String> = setOfNotNull(timeWorkerId)) {
         if(workers.isEmpty() || projects.isEmpty()) { Toast.makeText(this,t(54),Toast.LENGTH_LONG).show(); return }

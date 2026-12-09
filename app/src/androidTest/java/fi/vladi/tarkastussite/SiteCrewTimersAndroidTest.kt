@@ -1,0 +1,146 @@
+package fi.vladi.tarkastussite
+
+import android.content.Context
+import android.content.Intent
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import fi.vladi.tarkastussite.data.Client
+import fi.vladi.tarkastussite.data.Project
+import fi.vladi.tarkastussite.data.SiteDatabase
+import fi.vladi.tarkastussite.data.Worker
+import fi.vladi.tarkastussite.data.SiteTask
+import java.time.LocalDate
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class SiteCrewTimersAndroidTest {
+    private val instrumentation=InstrumentationRegistry.getInstrumentation()
+    private fun await(what:String,ready:()->Boolean) {
+        val deadline=SystemClock.elapsedRealtime()+12_000L
+        while(SystemClock.elapsedRealtime()<deadline){
+            if(ready())return
+            SystemClock.sleep(80)
+        }
+        fail("Missing Site crew state: "+what)
+    }
+    private fun onMain(block:()->Boolean):Boolean {
+        var result=false
+        instrumentation.runOnMainSync{result=block()}
+        return result
+    }
+    private fun click(root:AccessibilityNodeInfo,caption:String):Boolean {
+        val node=root.findAccessibilityNodeInfosByText(caption).firstOrNull{
+            it.text?.toString()?.equals(caption,ignoreCase=true)==true
+        } ?: return false
+        return node.performAction(AccessibilityNodeInfo.ACTION_CLICK) ||
+            node.parent?.takeIf{it.isClickable}?.performAction(AccessibilityNodeInfo.ACTION_CLICK)==true
+    }
+
+    @Test fun startsTwoFromHomeChangesOneTaskAndStopsThatWorkerIndependently(){
+        val context=instrumentation.targetContext
+        val prefs=context.getSharedPreferences("site_settings",Context.MODE_PRIVATE)
+        val guide=context.getSharedPreferences(SiteGuidePreference.PREFS,Context.MODE_PRIVATE)
+        val previous=prefs.all
+        val oldGuide=guide.all[SiteGuidePreference.DONT_SHOW] as? Boolean
+        val db=SiteDatabase.get(context);val dao=db.dao()
+        val client=Client(name="Today test client")
+        val unrelated=Project(clientId=client.id,name="A different project")
+        val project=Project(clientId=client.id,name="Today active project")
+        val first=Worker(name="Today worker A")
+        val second=Worker(name="Today worker B")
+        val ids=setOf(first.id,second.id)
+        val day=LocalDate.now().toString()
+        val task=SiteTask(projectId=project.id,title="Crew task fixture",startDate=day,endDate=day)
+        val original=CrewTimerStore.read(context)
+        dao.insertClient(client);dao.insertProject(unrelated);dao.insertProject(project)
+        dao.insertWorker(first);dao.insertWorker(second);dao.insertTask(task)
+        prefs.edit().putString("ui_language","en").putBoolean("onboarding_complete",true)
+            .putString("home_project",project.id).remove(SiteBiometric.PREFERENCE).commit()
+        guide.edit().putBoolean(SiteGuidePreference.DONT_SHOW,true).commit()
+        val activity=instrumentation.startActivitySync(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        try{
+            fun clickTile(tag:String):Boolean=onMain{
+                val root=activity.window.decorView
+                root.hasWindowFocus() && root.findViewWithTag<View>(tag)?.performClick()==true
+            }
+            fun tap(caption:String)=await(caption){
+                val root=instrumentation.uiAutomation.rootInActiveWindow ?: return@await false
+                click(root,caption)
+            }
+            fun rewind(workerId:String?){
+                val state=CrewTimerStore.read(context)
+                val now=ShiftTimerStore.clock(context)
+                val shifted=state.members.map{member->
+                    val timer=member.timer
+                    if(timer.workerId !in ids || (workerId!=null && timer.workerId!=workerId))member
+                    else member.copy(timer=timer.copy(
+                        startWall=if(workerId==null)timer.startWall-180_000 else timer.startWall,
+                        anchorWall=now.wall-180_000,boot=-1
+                    ))
+                }
+                CrewTimerStore.save(context,CrewTimer(shifted),state)
+            }
+            await("group timer action on the main screen"){clickTile("site-crew-start")}
+            val workers=Labels.text("en",43)
+            val save=Labels.text("en",13)
+            tap(workers+" (0)")
+            tap(first.name)
+            tap(second.name)
+            tap(save)
+            await("start enabled with both people"){
+                val root=instrumentation.uiAutomation.rootInActiveWindow ?: return@await false
+                val caption=root.findAccessibilityNodeInfosByText(workers+" (2)").any{
+                    it.text?.contains(first.name)==true && it.text?.contains(second.name)==true
+                }
+                caption && click(root,TimerLabels.text("en",1))
+            }
+            await("both selected timers started on the active project"){
+                val group=CrewTimerStore.read(context).members.filter{it.timer.workerId in ids}
+                group.size==2 && group.all{it.timer.projectId==project.id && !it.timer.stopped}
+            }
+            // Advance the persisted wall-clock anchors without sleeping through a real shift.
+            rewind(null)
+            await("change one person's task"){clickTile("site-crew-task-"+first.id)}
+            tap(task.title)
+            await("new task selected for the first timer"){
+                CrewTimerStore.read(context).members.any{it.timer.workerId==first.id && it.task?.id==task.id}
+            }
+            rewind(first.id)
+            await("stop only the first worker"){clickTile("site-crew-stop-"+first.id)}
+            await("the first shift is recorded and the second still running"){
+                dao.shifts().any{it.workerId==first.id} &&
+                    CrewTimerStore.read(context).members.any{it.timer.workerId==second.id && !it.timer.stopped}
+            }
+            assertFalse(dao.shifts().any{it.workerId==second.id})
+            val shift=dao.shifts().single{it.workerId==first.id}
+            val portions=dao.shiftTaskTimes().filter{it.shiftId==shift.id}
+            assertEquals(setOf(null,task.id),portions.map{it.taskId}.toSet())
+            assertEquals(WorkTime.minutes(shift),portions.sumOf{it.minutes})
+        }finally{
+            instrumentation.runOnMainSync{activity.finish()}
+            CrewTimerStore.save(context,original,CrewTimerStore.read(context))
+            db.runInTransaction(Runnable{
+                dao.shifts().filter{it.workerId in ids}.forEach{dao.deleteShift(it.id)}
+                dao.deleteTaskRecord(task.id)
+                val sql=db.openHelper.writableDatabase
+                for(id in ids)sql.execSQL("DELETE FROM workers WHERE id=?",arrayOf(id))
+                for(id in listOf(unrelated.id,project.id))sql.execSQL("DELETE FROM projects WHERE id=?",arrayOf(id))
+                sql.execSQL("DELETE FROM clients WHERE id=?",arrayOf(client.id))
+            })
+            prefs.edit().apply{
+                for(k in listOf("ui_language","onboarding_complete","home_project",SiteBiometric.PREFERENCE)){
+                    when(val v=previous[k]){is String->putString(k,v);is Boolean->putBoolean(k,v);else->remove(k)}
+                }
+            }.commit()
+            guide.edit().apply{
+                if(oldGuide==null)remove(SiteGuidePreference.DONT_SHOW) else putBoolean(SiteGuidePreference.DONT_SHOW,oldGuide)
+            }.commit()
+        }
+    }
+}

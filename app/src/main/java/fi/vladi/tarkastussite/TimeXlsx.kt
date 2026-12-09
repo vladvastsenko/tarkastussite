@@ -26,7 +26,7 @@ internal object TimeXlsx {
     private fun number(cell:String,value:Number,style:Int=0)="<c r=\"$cell\" s=\"$style\"><v>$value</v></c>"
     fun write(file:File,report:TimeReport) { file.outputStream().use { output -> write(output,report) } }
     fun write(output:OutputStream,report:TimeReport) {
-        require(report.rows.size<=1_048_571)
+        require(report.rows.size.toLong()+report.summaries.size<=1_048_572L)
         ZipOutputStream(output).use { zip ->
             fun entry(path:String,body:String) { zip.putNextEntry(ZipEntry(path)); zip.write(("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"+body).toByteArray(Charsets.UTF_8)); zip.closeEntry() }
             entry("[Content_Types].xml","""<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>""")
@@ -50,6 +50,10 @@ internal object TimeXlsx {
                 }
                 val n=report.rows.size+4
                 append("<row r=\"$n\">${string("A$n",report.totalLabel)}${number("H$n",report.totalMinutes/1440.0,1)}</row>")
+                report.summaries.forEachIndexed { index,total ->
+                    val row=n+1+index
+                    append("<row r=\"$row\">${string("A$row",total.label)}${number("H$row",total.minutes/1440.0,1)}</row>")
+                }
                 append("</sheetData></worksheet>")
             }
             sheet.flush()
