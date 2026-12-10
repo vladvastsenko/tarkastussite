@@ -627,6 +627,20 @@ interface SiteDao {
     @Query("SELECT EXISTS(SELECT 1 FROM shift_task_time WHERE shiftId=:id)") fun hasShiftTaskTimes(id:String):Boolean
     @Query("SELECT * FROM work_shifts WHERE id=:id") fun shiftById(id:String):WorkShift?
     @Insert(onConflict=OnConflictStrategy.ABORT) fun insertShiftTaskTimes(values:List<ShiftTaskTime>)
+    @Query("SELECT * FROM shift_task_time WHERE shiftId=:id ORDER BY ordinal") fun shiftTaskTimesForShift(id:String):List<ShiftTaskTime>
+    @Query("DELETE FROM shift_task_time WHERE shiftId=:id") fun deleteShiftTaskTimesForCorrection(id:String):Int
+    @Transaction fun correctCrewShift(expected:WorkShift,value:WorkShift,prior:List<ShiftTaskTime>,updated:List<ShiftTaskTime>){
+        require(value.id==expected.id && value.workerId==expected.workerId && value.projectId==expected.projectId && value.createdAt==expected.createdAt)
+        check(shiftById(value.id)==expected && prior.isNotEmpty() && shiftTaskTimesForShift(value.id)==prior)
+        fi.vladi.tarkastussite.ShiftTaskAllocationRules.requireValid(value,updated)
+        require(updated.map{it.copy(minutes=0)}==prior.map{it.copy(minutes=0)})
+        require(shifts().none{it.id!=value.id && it.workerId==value.workerId && fi.vladi.tarkastussite.WorkTime.overlaps(it,value)})
+        check(updateShift(value)==1)
+        if(prior!=updated){
+            check(deleteShiftTaskTimesForCorrection(value.id)==prior.size)
+            insertShiftTaskTimes(updated)
+        }
+    }
     @Transaction fun saveCrewShift(value:WorkShift,allocations:List<ShiftTaskTime>){
         fi.vladi.tarkastussite.ShiftTaskAllocationRules.requireValid(value,allocations)
         // Task refs were captured within the shift's project. Do not query their

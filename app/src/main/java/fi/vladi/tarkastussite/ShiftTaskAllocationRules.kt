@@ -6,6 +6,16 @@ import fi.vladi.tarkastussite.data.WorkShift
 internal object ShiftTaskAllocationRules {
     const val MAX_TASK_TITLE=1000
 
+    /** A single task follows the shift total. Multiple tasks require an explicit, balanced split. */
+    fun corrected(shift:WorkShift,rows:List<ShiftTaskTime>,minutes:List<Int?>):List<ShiftTaskTime>? {
+        val total=WorkTime.minutes(shift) ?: return null
+        if(rows.isEmpty() || (rows.size>1 && minutes.size!=rows.size))return null
+        val updated=rows.mapIndexed{i,row->
+            row.copy(minutes=if(rows.size==1)total else minutes[i] ?: return null)
+        }
+        return runCatching { requireValid(shift,updated); updated }.getOrNull()
+    }
+
     fun requireValid(shift:WorkShift, rows:List<ShiftTaskTime>) {
         val total=requireNotNull(WorkTime.minutes(shift))
         require(rows.size in 1..total)

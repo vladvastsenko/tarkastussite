@@ -2577,7 +2577,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             val summary=listOf(p,WorkTime.formatTime(s.startMinute)+" – "+WorkTime.formatTime(s.endMinute)+(if(s.overnight) " (+1)" else ""),t(48)+": "+s.breakMinutes,t(50)+": "+WorkTime.formatDuration(requireNotNull(WorkTime.minutes(s)).toLong()),s.notes).filter{it.isNotBlank()}.joinToString("\n")
             val portions=assignments[s.id].orEmpty()
             card(s.date+" · "+w,summary,editable=true) {
-                if(portions.isEmpty())shiftDialog(s) else crewRecordedShiftDialog(s,w,portions)
+                shiftDialog(s,crewPortions=portions)
             }
         }
     }
@@ -2587,21 +2587,6 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         f.addView(label(report.period))
         for(total in report.summaries)f.addView(label(total.label+": "+WorkTime.formatDuration(total.minutes)))
         workDialog().setTitle(t(62)).setView(ScrollView(this).apply{addView(f)}).setPositiveButton(t(14),null).show()
-    }
-
-    private fun crewRecordedShiftDialog(shift:WorkShift,name:String,portions:List<ShiftTaskTime>){
-        val f=form()
-        f.addView(label(shift.date+" · "+name))
-        f.addView(label(WorkTime.formatTime(shift.startMinute)+" – "+WorkTime.formatTime(shift.endMinute)+(if(shift.overnight) " (+1)" else "")))
-        for(portion in portions){
-            f.addView(label(portion.taskTitle.ifBlank{t(71)}+": "+WorkTime.formatDuration(portion.minutes.toLong())))
-        }
-        val notes=field(f,20,shift.notes,true)
-        dialog(45,f,remove=DeleteRecord(shift.date+" · "+name){dao.deleteShift(shift.id)}) {
-            val edited=shift.copy(notes=notes.text.toString().trim(),modifiedAt=Instant.now().toString())
-            refresh{dao.saveShift(edited,true)}
-            true
-        }
     }
 
     private fun exportProjectName(ids: List<String>, language: String): String? {
@@ -2908,7 +2893,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
 
     private fun shiftDialog(old:WorkShift?,draft:WorkShift?=null,newProjectId:String?=timeProjectId,
-                            newDate:LocalDate=LocalDate.now(),initialWorkerIds:Set<String> = setOfNotNull(timeWorkerId)) {
+                            newDate:LocalDate=LocalDate.now(),initialWorkerIds:Set<String> = setOfNotNull(timeWorkerId),
+                            crewPortions:List<ShiftTaskTime> = emptyList()) {
         if(workers.isEmpty() || projects.isEmpty()) { Toast.makeText(this,t(54),Toast.LENGTH_LONG).show(); return }
         val f=form()
         val initial=old ?: draft
@@ -2920,6 +2906,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val w=if(manualBatch)null else spinner(f,43,shiftWorkers.map{it.name+" · "+it.employer},
             shiftWorkers.indexOfFirst{it.id==initial?.workerId})
         val p=spinner(f,1,projects.map{it.name+" · "+it.street},projects.indexOfFirst{it.id==(initial?.projectId ?: newProjectId)})
+        val crewEdit=old!=null && crewPortions.isNotEmpty()
+        if(crewEdit){w?.isEnabled=false;p.isEnabled=false}
         val date=dateField(f,12,initial?.date ?: newDate.toString())
         val start=field(f,46,WorkTime.formatTime(initial?.startMinute ?: 420))
         val end=field(f,47,WorkTime.formatTime(initial?.endMinute ?: 930))
@@ -2934,6 +2922,10 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val pause=field(f,48,(initial?.breakMinutes ?: 30).toString()).apply { inputType=android.text.InputType.TYPE_CLASS_NUMBER }
         val notes=field(f,20,initial?.notes.orEmpty(),true)
         val total=label(t(50)+": —",18f); f.addView(total)
+        val splitTotal=if(crewPortions.size>1)label("",16f).also{f.addView(it)} else null
+        val portions=if(crewPortions.size>1)crewPortions.map{portion->
+            field(f,portion.taskTitle.ifBlank{t(71)}+" · "+t(50),WorkTime.formatDuration(portion.minutes.toLong()))
+        } else emptyList()
         fun candidate(workerId:String): WorkShift? {
             val a=WorkTime.parseTime(start.text.toString()) ?: return null
             val b=WorkTime.parseTime(end.text.toString()) ?: return null
@@ -2944,20 +2936,30 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 .copy(workerId=workerId,projectId=project,date=d,startMinute=a,endMinute=b,overnight=overnight.isChecked,breakMinutes=c,notes=notes.text.toString().trim(),modifiedAt=Instant.now().toString())
         }
         fun ids()=selected?.invoke() ?: listOfNotNull(w?.selectedItemPosition?.let{shiftWorkers.getOrNull(it)?.id})
-        fun update() { total.text=t(50)+": "+(ids().firstOrNull()?.let(::candidate)?.let(WorkTime::minutes)?.let{WorkTime.formatDuration(it.toLong())} ?: "—") }
+        fun portionMinutes()=portions.map{WorkTime.parseDuration(it.text.toString().trim())}
+        fun update() {
+            val minutes=ids().firstOrNull()?.let(::candidate)?.let(WorkTime::minutes)
+            fun shown(value:Int?)=value?.let{WorkTime.formatDuration(it.toLong())} ?: "—"
+            total.text=t(50)+": "+shown(minutes)
+            val split=portionMinutes()
+            if(splitTotal!=null)splitTotal.text=t(63)+": "+shown(split.takeIf{it.all{value->value!=null}}?.sumOf{it ?: 0})+" / "+shown(minutes)
+        }
         updateTotal=::update
         val listener=object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?,start: Int,count: Int,after: Int) {}
             override fun onTextChanged(s: CharSequence?,start: Int,before: Int,count: Int) { update() }
             override fun afterTextChanged(s: android.text.Editable?) {}
         }
-        listOf(date,start,end,pause).forEach { it.addTextChangedListener(listener) }
+        (listOf(date,start,end,pause)+portions).forEach { it.addTextChangedListener(listener) }
         overnight.setOnCheckedChangeListener { _,_ -> update() }
         total.post{update()}
         dialog(45,f,remove=old?.let{v->DeleteRecord(v.date+" · "+workers.find{it.id==v.workerId}?.name.orEmpty()){dao.deleteShift(v.id)}}) {
             val chosen=ids()
             val values=chosen.mapNotNull(::candidate)
-            if(chosen.isEmpty() || values.size!=chosen.size || values.any{WorkTime.minutes(it)==null})invalid()
+            val corrected=if(crewEdit)values.singleOrNull()?.let{value->
+                ShiftTaskAllocationRules.corrected(value,crewPortions,portionMinutes())
+            } else null
+            if(chosen.isEmpty() || values.size!=chosen.size || values.any{WorkTime.minutes(it)==null} || (crewEdit && corrected==null))invalid()
             else if(values.any{v->shifts.any{it.id!=v.id && it.workerId==v.workerId && WorkTime.overlaps(it,v)}}) {
                 Toast.makeText(this,t(55),Toast.LENGTH_LONG).show();false
             } else {
@@ -2968,7 +2970,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             check(ShiftTimerStore.read(this)?.let{it.id==draft.id && it.stopped}==true)
                             check(dao.shifts().none{it.id==draft.id})
                         }
-                        dao.saveShift(values.single(),old!=null)
+                        if(crewEdit)dao.correctCrewShift(requireNotNull(old),values.single(),crewPortions,requireNotNull(corrected))
+                        else dao.saveShift(values.single(),old!=null)
                         if(draft!=null)runCatching{ShiftTimerStore.clear(this,draft.id)}.onFailure{android.util.Log.w("ShiftTimer","Saved draft cleanup failed")}
                     }
                 };true
