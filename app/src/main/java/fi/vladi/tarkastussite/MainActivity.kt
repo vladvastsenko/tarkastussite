@@ -1012,7 +1012,12 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val id=project?.id;val today=LocalDate.now()
         val snapshot=SiteSnapshot(clients,projects,diary,photos,workers,shifts,tasks,taskDependencies,estimates,estimateLines,changes,financialEntries,receipts,safetyRounds,safetyCounts,safetyFindings,safetyPhotos,suppliers,purchases,purchaseDeliveries,handovers,handoverDefects,warranties,warrantyEvents,warrantyPhotos,handoverPhotos,checklistTemplates,checklistRuns,stockMoves)
         val summary=DashboardSummary.calculate(snapshot,id,today)
-        val details=DashboardDetails.calculate(snapshot,id,today)
+        // Read live timers without changing saved shifts or duration totals.
+        val timers=buildList {
+            addAll(runCatching{CrewTimerStore.read(this@MainActivity).members.map{it.timer}}.getOrDefault(emptyList()))
+            runCatching{ShiftTimerStore.read(this@MainActivity)}.getOrNull()?.let { add(it) }
+        }
+        val details=DashboardDetails.calculate(snapshot,id,today,timers)
         fun metricText(caption:String,value:String,target:Int,warning:Boolean=false,
                        hint:String?=null,action:(()->Unit)?=null):LinearLayout {
             val view=LinearLayout(this).apply{
@@ -1036,7 +1041,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             repeat(columns-views.size){row.addView(View(this),LinearLayout.LayoutParams(0,1,1f))}
             body.addView(row,LinearLayout.LayoutParams(-1,-2))
         }
-        // Explicitly registered records, not estimates of actual attendance.
+        // Today's workers include both saved shifts and ongoing timers.
         val todayWorkers=metricText(t(25),details.workersToday.toString(),4,hint=t(329)){
             if(!interceptOfflineWork())shiftDialog(null,newProjectId=id,newDate=today,initialWorkerIds=emptySet())
         }.apply{tag="site-home-add-workers"}

@@ -111,6 +111,12 @@ class SiteCrewTimersAndroidTest {
                     root.findViewWithTag<View>("site-crew-stop-"+first.id)==null &&
                     root.findViewWithTag<View>("site-crew-stop-all")==null
             }
+            fun todayCount(expected:Int)=onMain {
+                activity.window.decorView.findViewWithTag<View>("site-home-add-workers")
+                    ?.contentDescription?.toString()?.contains(" · $expected · ")==true
+            }
+            await("Today counts both timers immediately, before any shift is saved"){todayCount(2)}
+            assertFalse(dao.shifts().any{it.workerId in ids})
             await("Home contains only the compact crew summary"){summaryContains("Running: 2")}
             await("open crew list"){clickTile("site-crew-summary")}
             await("stop-all asks before stopping"){clickTile("site-crew-stop-all")}
@@ -120,6 +126,7 @@ class SiteCrewTimersAndroidTest {
             await("pause is persisted"){CrewTimerStore.read(context).members.any{it.timer.workerId==second.id && it.timer.paused}}
             instrumentation.runOnMainSync{(activity as MainActivity).onBackPressedDispatcher.onBackPressed()}
             await("Home shows running and paused counts"){summaryContains("Running: 1 · Paused: 1")}
+            await("Today still counts a worker taking a break"){todayCount(2)}
             await("reopen crew list"){clickTile("site-crew-summary")}
             await("resume second worker"){clickTile("site-crew-pause-"+second.id)}
             await("resume is persisted"){CrewTimerStore.read(context).members.any{it.timer.workerId==second.id && !it.timer.paused}}
@@ -141,6 +148,9 @@ class SiteCrewTimersAndroidTest {
             val portions=dao.shiftTaskTimes().filter{it.shiftId==shift.id}
             assertEquals(setOf(null,task.id),portions.map{it.taskId}.toSet())
             assertEquals(WorkTime.minutes(shift),portions.sumOf{it.minutes})
+            await("return to Home after the shift is saved"){
+                if(todayCount(2)) true else { clickTile("site-crew-home"); false }
+            }
             // The database row can become visible before refresh clears the UI busy flag.
             // A consumed click does not prove that the Home tile navigated.
             await("open work time after registering a shift"){
