@@ -30,5 +30,42 @@ internal object CrewTimerLabels {
         "uk" to Copy("Таймер бригади","Змінити завдання","Зупинити всі","Експорт в Excel"),
         "is" to Copy("Tímamælir vinnuhóps","Skipta um verk","Stöðva alla","Flytja út í Excel")
     )
+    private data class Status(val running:String,val paused:String,val unsaved:String)
+    private val statuses=mapOf(
+        "en" to Status("Running","Paused","Not saved"),
+        "fi" to Status("Käynnissä","Tauolla","Tallentamatta"),
+        "ru" to Status("Работают","На паузе","Не сохранены"),
+        "et" to Status("Töös","Pausil","Salvestamata"),
+        "sv" to Status("Pågår","Pausade","Ej sparade"),
+        "nb" to Status("Pågår","På pause","Ikke lagret"),
+        "da" to Status("I gang","På pause","Ikke gemt"),
+        "de" to Status("Laufen","Pausiert","Nicht gespeichert"),
+        "fr" to Status("En cours","En pause","Non enregistrés"),
+        "es" to Status("En marcha","En pausa","Sin guardar"),
+        "it" to Status("In corso","In pausa","Non salvati"),
+        "pl" to Status("W toku","Wstrzymane","Niezapisane"),
+        "lt" to Status("Vyksta","Pristabdyta","Neišsaugota"),
+        "lv" to Status("Darbojas","Pauzē","Nav saglabāts"),
+        "nl" to Status("Actief","Gepauzeerd","Niet opgeslagen"),
+        "pt" to Status("Em curso","Em pausa","Por guardar"),
+        "cs" to Status("Běží","Pozastaveno","Neuloženo"),
+        "sk" to Status("Bežia","Pozastavené","Neuložené"),
+        "hu" to Status("Fut","Szünetel","Nincs mentve"),
+        "ro" to Status("În curs","În pauză","Nesalvate"),
+        "bg" to Status("Текат","На пауза","Незапазени"),
+        "hr" to Status("Aktivni","Na pauzi","Nespremljeni"),
+        "sl" to Status("V teku","Na premoru","Neshranjeni"),
+        "el" to Status("Σε εξέλιξη","Σε παύση","Μη αποθηκευμένα"),
+        "uk" to Status("Працюють","На паузі","Не збережені"),
+        "is" to Status("Í gangi","Í hléi","Óvistað")
+    )
+    fun status(language:String,members:List<CrewMember>):String {
+        val copy=statuses[language] ?: statuses.getValue("en")
+        val paused=members.count{it.timer.paused}
+        val unsaved=members.count{it.timer.stopped}
+        val running=members.size-paused-unsaved
+        return listOf(copy.running to running,copy.paused to paused,copy.unsaved to unsaved)
+            .filter{it.second>0}.joinToString(" · "){(label,count)->"$label: $count"}
+    }
     fun get(language:String):Copy=copies[language] ?: copies.getValue("en")
 }

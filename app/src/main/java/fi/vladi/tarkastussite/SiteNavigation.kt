@@ -3,6 +3,7 @@ package fi.vladi.tarkastussite
 internal object SiteNavigation {
     const val HOME=14
     const val DEFECTS=17
+    const val CREW_TIMERS=18
     data class Module(val id:Int,val label:Int)
     data class Group(val label:Int,val modules:List<Module>)
     val groups=listOf(
@@ -14,6 +15,6 @@ internal object SiteNavigation {
     )
     val homeGroups=groups.filter{it.label!=278}
     fun showModuleSidebar(widthDp:Int,screen:Int)=wide(widthDp) && screen!=3
-    val screens=groups.flatMap{it.modules}.map{it.id}.toSet()+HOME
+    val screens=groups.flatMap{it.modules}.map{it.id}.toSet()+setOf(HOME,CREW_TIMERS)
     fun wide(widthDp:Int)=widthDp>=840
 }

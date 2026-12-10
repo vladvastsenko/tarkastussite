@@ -286,6 +286,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             if(!timer.stopped)timerHandler.postDelayed(this,1000L)
         }
     }
+    private var crewTimerScroll: ScrollView? = null
     private val crewTimerViews=mutableListOf<Pair<TextView,ShiftTimer>>()
     private val crewTimerTick=object:Runnable{
         override fun run(){
@@ -767,6 +768,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             16->stockProjectId=project
             SiteNavigation.DEFECTS->defectsProjectId=project
         }
+        if(screen!=id)crewTimerScroll=null
         screen=id;render()
     }
     /** Handle the same screens for a button or the modern system Back gesture. */
@@ -801,6 +803,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         return box
     }
     private fun render() {
+        val crewScrollPosition=crewTimerScroll?.scrollY ?: 0
+        crewTimerScroll=null
         timerHandler.removeCallbacks(timerTick);timerText=null;timerState=null
         timerHandler.removeCallbacks(crewTimerTick);crewTimerViews.clear()
         if(adsDelegate.isInitialized())ads.detach()
@@ -821,7 +825,10 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         header.addView(label(SiteSuiteStyle.APP_NAME,24f).apply{
             setTypeface(null,Typeface.BOLD);setTextColor(SiteSuiteStyle.ACCENT)
         },LinearLayout.LayoutParams(0,-2,1f))
-        if(screen!=SiteNavigation.HOME)header.addView(button(t(270)){navigate(SiteNavigation.HOME)}.apply{maxWidth=dp((resources.configuration.screenWidthDp/3).coerceIn(72,160))})
+        if(screen!=SiteNavigation.HOME)header.addView(button(t(270)){navigate(SiteNavigation.HOME)}.apply{
+            maxWidth=dp((resources.configuration.screenWidthDp/3).coerceIn(72,160))
+            if(screen==SiteNavigation.CREW_TIMERS)tag="site-crew-home"
+        })
         header.addView(LinearLayout(this).apply{
             orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER
             minimumWidth=dp(48);minimumHeight=dp(48);isClickable=true;isFocusable=true
@@ -843,6 +850,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             frame.addView(ScrollView(this).apply{addView(side)},LinearLayout.LayoutParams(dp(226),-1))
         }
         val scroll = ScrollView(this).apply { isFillViewport = true }
+        if(screen==SiteNavigation.CREW_TIMERS)crewTimerScroll=scroll
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(4),dp(8),dp(4),dp(8)) }
         val centered=android.widget.FrameLayout(this)
         val available=resources.configuration.screenWidthDp-24-(if(wide)226 else 0)
@@ -885,6 +893,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             15 -> checklistScreen()
             16 -> stockScreen()
             SiteNavigation.DEFECTS -> siteDefectsScreen()
+            SiteNavigation.CREW_TIMERS -> {
+                body.addView(label(CrewTimerLabels.get(language).title,22f))
+                crewTimerPanel(projects.find { it.id==homeProjectId }?.id,startFromHome=true)
+                if(crewScrollPosition>0)scroll.post { scroll.scrollTo(0,crewScrollPosition) }
+            }
         }
     }
     private fun offerSiteGuideIfReady() {
@@ -1034,7 +1047,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             metricText(t(27),details.deliveriesToday.toString(),10)
         )
         daily.chunked(columns).forEach(::rowOf)
-        crewTimerPanel(project?.id,project?.id,fromHome=true)
+        homeCrewTimer(project?.id)
         if (trialEnded() && guestTrial?.dismissed == false) addTrialEndedActions()
         body.addView(button(t(273)+" ›"){chooseProjectCharts(project)})
         metrics.chunked(columns).forEach{group->rowOf(group.map{metric(it.first,it.second,it.third)})}
@@ -2674,9 +2687,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         if(state!=null && shifts.any{it.id==state.id}){
             runCatching{ShiftTimerStore.clear(this,state.id)}.onFailure{body.addView(label(t(18)))}
             if(runCatching{ShiftTimerStore.read(this)}.getOrNull()!=null)return
-            crewTimerPanel(null,timeProjectId);return
+            crewTimerPanel(timeProjectId);return
         }
-        if(state==null){crewTimerPanel(null,timeProjectId);return}
+        if(state==null){crewTimerPanel(timeProjectId);return}
         val panel=LinearLayout(this).apply{
             orientation=LinearLayout.VERTICAL;background=background(Color.WHITE);setPadding(dp(10),dp(8),dp(10),dp(8))
         }
@@ -2706,25 +2719,48 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         })
         body.addView(panel)
     }
-    private fun crewTimerPanel(filterProjectId:String?,startProjectId:String?,fromHome:Boolean=false){
-        val copy=CrewTimerLabels.get(language)
-        val state=runCatching{CrewTimerStore.read(this)}.getOrElse{body.addView(label(t(18)));return}
-        if(fromHome && runCatching{ShiftTimerStore.read(this)!=null}.getOrDefault(true)){
-            body.addView(button(TimerLabels.text(language,0)){navigate(4,true)});return
+    private fun currentCrewTimers():List<CrewMember>? {
+        val state=runCatching{CrewTimerStore.read(this)}.getOrElse{
+            body.addView(label(t(18)));return null
         }
         val savedIds=shifts.mapTo(hashSetOf()){it.id}
         val unsaved=state.members.filterNot{it.timer.id in savedIds}
         val cleaned=state.members.filter{it.timer.stopped && it.timer.id in savedIds}
             .fold(state){value,row->value.clearSaved(row.timer.workerId,row.timer.id)}
         if(cleaned!=state)runCatching{CrewTimerStore.save(this,cleaned,state)}
-        val visible=unsaved.filter{filterProjectId==null || it.timer.projectId==filterProjectId}
-        body.addView(button(copy.title+" · "+TimerLabels.text(language,1)){startCrewTimers(startProjectId,fromHome)}.apply{
+        return unsaved
+    }
+
+    private fun homeCrewTimer(projectId:String?) {
+        if(runCatching{ShiftTimerStore.read(this)!=null}.getOrDefault(true)){
+            body.addView(button(TimerLabels.text(language,0)){navigate(4,true)});return
+        }
+        val members=currentCrewTimers() ?: return
+        val title=CrewTimerLabels.get(language).title
+        if(members.isEmpty()){
+            body.addView(button(title+" · "+TimerLabels.text(language,1)){startCrewTimers(projectId,true)}
+                .apply{tag="site-crew-start"})
+        }else{
+            val summary=CrewTimerLabels.status(language,members)
+            body.addView(button("$title · $summary ›"){navigate(SiteNavigation.CREW_TIMERS)}
+                .apply{tag="site-crew-summary";contentDescription="$title · $summary"})
+        }
+    }
+
+    private fun crewTimerPanel(startProjectId:String?,startFromHome:Boolean=false){
+        val copy=CrewTimerLabels.get(language)
+        val visible=currentCrewTimers() ?: return
+        body.addView(button(copy.title+" · "+TimerLabels.text(language,1)){startCrewTimers(startProjectId,startFromHome)}.apply{
             tag="site-crew-start"
         })
         if(visible.isEmpty())return
         val live=visible.filterNot{it.timer.stopped}
         if(live.size>1)body.addView(button(copy.stopAll){
-            stopCrewTimers(live.map{it.timer.workerId}.toSet())
+            if(busy || interceptOfflineWork())return@button
+            workDialog().setTitle(copy.stopAll+"?")
+                .setMessage(CrewTimerLabels.status(language,live))
+                .setNegativeButton(t(14),null)
+                .setPositiveButton(copy.stopAll){_,_->stopCrewTimers(live.map{it.timer.workerId}.toSet())}.show()
         }.apply{tag="site-crew-stop-all"})
         val names=workers.associateBy{it.id}
         val sites=projects.associateBy{it.id}
@@ -2745,7 +2781,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     changeCrewState{current,clock->
                         if(timer.paused)current.resume(timer.workerId,clock) else current.pause(timer.workerId,clock)
                     }
-                })
+                }.apply{tag="site-crew-pause-"+timer.workerId})
                 panel.addView(button(copy.changeTask){chooseCrewTask(timer)}.apply{tag="site-crew-task-"+timer.workerId})
                 panel.addView(button(timerLabel(4)){stopCrewTimers(setOf(timer.workerId))}.apply{
                     contentDescription=timerLabel(4)+" · "+names[timer.workerId]?.name.orEmpty()

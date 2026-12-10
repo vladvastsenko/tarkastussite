@@ -104,6 +104,25 @@ class SiteCrewTimersAndroidTest {
                 val group=CrewTimerStore.read(context).members.filter{it.timer.workerId in ids}
                 group.size==2 && group.all{it.timer.projectId==project.id && !it.timer.stopped}
             }
+            fun summaryContains(value:String)=onMain {
+                val root=activity.window.decorView
+                val summary=root.findViewWithTag<android.widget.TextView>("site-crew-summary")
+                summary?.text?.contains(value)==true &&
+                    root.findViewWithTag<View>("site-crew-stop-"+first.id)==null &&
+                    root.findViewWithTag<View>("site-crew-stop-all")==null
+            }
+            await("Home contains only the compact crew summary"){summaryContains("Running: 2")}
+            await("open crew list"){clickTile("site-crew-summary")}
+            await("stop-all asks before stopping"){clickTile("site-crew-stop-all")}
+            tap(Labels.text("en",14))
+            assertTrue(CrewTimerStore.read(context).members.filter{it.timer.workerId in ids}.all{!it.timer.stopped})
+            await("pause the second worker"){clickTile("site-crew-pause-"+second.id)}
+            await("pause is persisted"){CrewTimerStore.read(context).members.any{it.timer.workerId==second.id && it.timer.paused}}
+            instrumentation.runOnMainSync{activity.onBackPressedDispatcher.onBackPressed()}
+            await("Home shows running and paused counts"){summaryContains("Running: 1 · Paused: 1")}
+            await("reopen crew list"){clickTile("site-crew-summary")}
+            await("resume second worker"){clickTile("site-crew-pause-"+second.id)}
+            await("resume is persisted"){CrewTimerStore.read(context).members.any{it.timer.workerId==second.id && !it.timer.paused}}
             // Advance the persisted wall-clock anchors without sleeping through a real shift.
             rewind(null)
             await("change one person's task"){clickTile("site-crew-task-"+first.id)}
@@ -129,7 +148,8 @@ class SiteCrewTimersAndroidTest {
                     val root=activity.window.decorView
                     if(root.findViewWithTag<View>("site-time-export-excel")!=null) true
                     else {
-                        if(root.hasWindowFocus())root.findViewWithTag<View>("site-home-work-time")?.performClick()
+                        if(root.hasWindowFocus()) (root.findViewWithTag<View>("site-home-work-time")
+                            ?: root.findViewWithTag<View>("site-crew-home"))?.performClick()
                         false
                     }
                 }
