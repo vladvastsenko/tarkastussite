@@ -784,6 +784,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             if(firstWelcome)return false
             welcomeHandler.removeCallbacks(finishGreeting);welcomeVisible=false;render();return true
         }
+        if(screen==4 && timeWorkerId!=null){timeWorkerId=null;render();return true}
         if(screen==3 && (personalSettingsOpen || pdfLayoutOpen || accountPageOpen)){closeSettingsSubpage();return true}
         if(screen!=SiteNavigation.HOME){navigate(SiteNavigation.HOME);return true}
         return false
@@ -1599,11 +1600,12 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         else if(firstWelcome) content.addView(controlScroll,LinearLayout.LayoutParams(-1,-2))
         root.addView(content,LinearLayout.LayoutParams(-1,0,1f))
     }
-    private fun card(title: String, subtitle: String, editable:Boolean=false, action: () -> Unit) {
+    private fun card(title: String, subtitle: String, editable:Boolean=false, action: () -> Unit):LinearLayout {
         val box = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(12),dp(8),dp(12),dp(8)); minimumHeight=dp(SiteSuiteStyle.TOUCH); SiteSuiteStyle.tile(this); isClickable=true; isFocusable=true; setOnClickListener { if(!busy) action() } }
         box.addView(label(title,18f).apply { setTypeface(null,Typeface.BOLD);if(editable)pencil(this) })
         if(subtitle.isNotBlank()) box.addView(label(subtitle))
         body.addView(box, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(8) })
+        return box
     }
     private fun field(container:LinearLayout,key:Int,value:String="",multiline:Boolean=false):EditText=field(container,t(key),value,multiline)
     private fun field(container: LinearLayout, caption: String, value: String = "", multiline: Boolean = false): EditText {
@@ -2547,28 +2549,47 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     private fun timeScreen() {
         body.addView(label(t(42),22f))
-        shiftTimerPanel()
-        body.addView(addEntryButton(t(327)) { workerDialog(null) })
-        if(workers.isNotEmpty())body.addView(editEntryButton(t(43)) { workerList() })
+        val person=workers.find { it.id==timeWorkerId }
+        if(person==null){
+            timeWorkerId=null
+            shiftTimerPanel()
+            body.addView(addEntryButton(t(327)) { workerDialog(null) })
+            if(workers.isNotEmpty())body.addView(editEntryButton(t(43)) { workerList() })
+        } else {
+            body.addView(button("‹ "+t(43)){timeWorkerId=null;render()}.apply{tag="site-time-worker-list"})
+            body.addView(label(person.name,22f).apply{setTypeface(null,Typeface.BOLD)})
+        }
         body.addView(addEntryButton(t(329)) { shiftDialog(null) })
         body.addView(button(projects.find { it.id==timeProjectId }?.name ?: t(31)) {
             workDialog().setTitle(t(1)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()) { _,i ->
                 timeProjectId=projects.getOrNull(i-1)?.id; render()
             }.show()
         })
-        body.addView(button(workers.find { it.id==timeWorkerId }?.name ?: t(51)) {
-            workDialog().setTitle(t(43)).setItems((listOf(t(51))+workers.map{it.name+" · "+it.employer}).toTypedArray()) { _,i ->
-                timeWorkerId=workers.getOrNull(i-1)?.id; render()
-            }.show()
-        })
         body.addView(button(if(timeFrom==null && timeTo==null) t(52) else "${timeFrom ?: "…"} – ${timeTo ?: "…"}") { timePeriod() })
-        val shown=WorkTime.selected(shifts,timeProjectId,timeWorkerId,timeFrom,timeTo)
-        body.addView(label(t(50)+": "+WorkTime.formatDuration(WorkTime.total(shown)),22f).apply { setTypeface(null,Typeface.BOLD) })
-        body.addView(pdfAction(enabled=shown.isNotEmpty()) { exportTime(shown,false) })
-        if(shown.isEmpty()) body.addView(label(t(15)))
-        else {
-            body.addView(button(CrewTimerLabels.get(language).exportExcel) { exportTime(shown,true) }.apply{tag="site-time-export-excel"})
-            body.addView(button(t(62)) { timeSummaryDialog(shown) })
+        val shown=WorkTime.selected(shifts,timeProjectId,person?.id,timeFrom,timeTo)
+        if(person==null){
+            body.addView(label(t(43),19f).apply{setTypeface(null,Typeface.BOLD)})
+            if(workers.isEmpty())body.addView(label(t(15)))
+            for(worker in workers) {
+                body.addView(button(worker.name){
+                    if(!busy){timeWorkerId=worker.id;render()}
+                }.apply{tag="site-time-worker-"+worker.id})
+            }
+            if(shown.isNotEmpty())timeReportActions(shown)
+            return
+        }
+        body.addView(label(t(50)+": "+WorkTime.formatDuration(WorkTime.total(shown)),20f).apply{
+            setTypeface(null,Typeface.BOLD);tag="site-time-worker-total"
+        })
+        if(shown.isEmpty()){
+            body.addView(label(t(15)));return
+        }
+        timeReportActions(shown)
+        val byDay=shown.groupBy{it.date}
+        body.addView(label(t(62),18f).apply{setTypeface(null,Typeface.BOLD)})
+        for((date,entries) in byDay.toSortedMap(reverseOrder())){
+            body.addView(label(date+" · "+WorkTime.formatDuration(WorkTime.total(entries)),15f)
+                .apply{tag="site-time-worker-day-"+date})
         }
         val assignments=shiftTaskTimes.groupBy{it.shiftId}
         shown.forEach { s ->
@@ -2578,8 +2599,13 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             val portions=assignments[s.id].orEmpty()
             card(s.date+" · "+w,summary,editable=true) {
                 shiftDialog(s,crewPortions=portions)
-            }
+            }.tag="site-time-shift-"+s.id
         }
+    }
+    private fun timeReportActions(shown:List<WorkShift>){
+        body.addView(pdfAction(enabled=true) { exportTime(shown,false) })
+        body.addView(button(CrewTimerLabels.get(language).exportExcel) { exportTime(shown,true) }.apply{tag="site-time-export-excel"})
+        body.addView(button(t(62)) { timeSummaryDialog(shown) })
     }
     private fun timeSummaryDialog(records:List<WorkShift>){
         val report=TimeReport.create(records,workers,projects,language,timeFrom,timeTo,taskTimes=shiftTaskTimes)
