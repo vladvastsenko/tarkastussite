@@ -118,7 +118,7 @@ class SiteCrewTimersAndroidTest {
             assertTrue(CrewTimerStore.read(context).members.filter{it.timer.workerId in ids}.all{!it.timer.stopped})
             await("pause the second worker"){clickTile("site-crew-pause-"+second.id)}
             await("pause is persisted"){CrewTimerStore.read(context).members.any{it.timer.workerId==second.id && it.timer.paused}}
-            instrumentation.runOnMainSync{activity.onBackPressedDispatcher.onBackPressed()}
+            instrumentation.runOnMainSync{(activity as MainActivity).onBackPressedDispatcher.onBackPressed()}
             await("Home shows running and paused counts"){summaryContains("Running: 1 · Paused: 1")}
             await("reopen crew list"){clickTile("site-crew-summary")}
             await("resume second worker"){clickTile("site-crew-pause-"+second.id)}
