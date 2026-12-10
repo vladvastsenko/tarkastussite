@@ -2981,7 +2981,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 val task=chosen?.takeIf{it.projectId==project}?.let{CrewTask(it.id,it.title)}
                 val ok=changeCrewState{current,clock->
                     check(ShiftTimerStore.read(this)==null)
-                    current.start(people,project,task,clock,java.time.ZoneId.systemDefault(),area() ?: chosen?.let{taskAreaIds[it.id]})
+                    current.start(people,project,task,clock,java.time.ZoneId.systemDefault(),area())
                 }
                 ok
             }

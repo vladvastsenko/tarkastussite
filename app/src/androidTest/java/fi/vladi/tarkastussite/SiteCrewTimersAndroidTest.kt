@@ -10,6 +10,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import fi.vladi.tarkastussite.data.Client
 import fi.vladi.tarkastussite.data.Project
+import fi.vladi.tarkastussite.data.ProjectArea
 import fi.vladi.tarkastussite.data.SiteDatabase
 import fi.vladi.tarkastussite.data.Worker
 import fi.vladi.tarkastussite.data.SiteTask
@@ -56,10 +57,12 @@ class SiteCrewTimersAndroidTest {
         val second=Worker(name="Today worker B")
         val ids=setOf(first.id,second.id)
         val day=LocalDate.now().toString()
+        val area=ProjectArea(projectId=project.id,name="Entrance A")
         val task=SiteTask(projectId=project.id,title="Crew task fixture",startDate=day,endDate=day)
         val original=CrewTimerStore.read(context)
         dao.insertClient(client);dao.insertProject(unrelated);dao.insertProject(project)
-        dao.insertWorker(first);dao.insertWorker(second);dao.insertTask(task)
+        dao.insertWorker(first);dao.insertWorker(second);dao.saveProjectArea(area,false)
+        dao.saveTaskInArea(task,false,emptyList(),emptyList(),area.id)
         prefs.edit().putString("ui_language","en").putBoolean("onboarding_complete",true)
             .putString("home_project",project.id).remove(SiteBiometric.PREFERENCE).commit()
         guide.edit().putBoolean(SiteGuidePreference.DONT_SHOW,true).commit()
@@ -93,6 +96,8 @@ class SiteCrewTimersAndroidTest {
             tap(first.name)
             tap(second.name)
             tap(save)
+            tap("Project area: Whole project")
+            tap(area.name)
             await("start enabled with both people"){
                 val root=instrumentation.uiAutomation.rootInActiveWindow ?: return@await false
                 val caption=root.findAccessibilityNodeInfosByText(workers+" (2)").any{
@@ -102,7 +107,7 @@ class SiteCrewTimersAndroidTest {
             }
             await("both selected timers started on the active project"){
                 val group=CrewTimerStore.read(context).members.filter{it.timer.workerId in ids}
-                group.size==2 && group.all{it.timer.projectId==project.id && !it.timer.stopped}
+                group.size==2 && group.all{it.timer.projectId==project.id && it.timer.areaId==area.id && !it.timer.stopped}
             }
             fun summaryContains(value:String)=onMain {
                 val root=activity.window.decorView
@@ -145,6 +150,7 @@ class SiteCrewTimersAndroidTest {
             }
             assertFalse(dao.shifts().any{it.workerId==second.id})
             val shift=dao.shifts().single{it.workerId==first.id}
+            assertEquals(area.id,dao.workShiftAreas().single{it.shiftId==shift.id}.areaId)
             val portions=dao.shiftTaskTimes().filter{it.shiftId==shift.id}
             assertEquals(setOf(null,task.id),portions.map{it.taskId}.toSet())
             assertEquals(WorkTime.minutes(shift),portions.sumOf{it.minutes})
@@ -211,6 +217,7 @@ class SiteCrewTimersAndroidTest {
             db.runInTransaction(Runnable{
                 dao.shifts().filter{it.workerId in ids}.forEach{dao.deleteShift(it.id)}
                 dao.deleteTaskRecord(task.id)
+                dao.deleteProjectArea(area.id)
                 val sql=db.openHelper.writableDatabase
                 for(id in ids)sql.execSQL("DELETE FROM workers WHERE id=?",arrayOf(id))
                 for(id in listOf(unrelated.id,project.id))sql.execSQL("DELETE FROM projects WHERE id=?",arrayOf(id))

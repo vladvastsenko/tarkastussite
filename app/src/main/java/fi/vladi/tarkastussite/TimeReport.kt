@@ -70,7 +70,7 @@ internal data class TimeReport(
                 }
                 Summary((listOf(heading,project)+parts).joinToString(" · "),value.minutes,key.date)
             }
-            return TimeReport(t(42),period,listOf(12,43,53,1).map(::t)+ProjectAreaLabels.get(language).area+t(63)+listOf(46,47,48,50,20).map(::t),rows,t(62),summaries)
+            return TimeReport(t(42),period,listOf(12,43,53,1).map(::t)+ProjectAreaLabels.get(language).area+t(27)+listOf(46,47,48,50,20).map(::t),rows,t(62),summaries)
         }
     }
 }
