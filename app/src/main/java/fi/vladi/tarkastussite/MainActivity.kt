@@ -2922,6 +2922,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val pause=field(f,48,(initial?.breakMinutes ?: 30).toString()).apply { inputType=android.text.InputType.TYPE_CLASS_NUMBER }
         val notes=field(f,20,initial?.notes.orEmpty(),true)
         val total=label(t(50)+": —",18f); f.addView(total)
+        crewPortions.singleOrNull()?.let{f.addView(label(t(63)+": "+it.taskTitle.ifBlank{t(71)}))}
         val splitTotal=if(crewPortions.size>1)label("",16f).also{f.addView(it)} else null
         val portions=if(crewPortions.size>1)crewPortions.map{portion->
             field(f,portion.taskTitle.ifBlank{t(71)}+" · "+t(50),WorkTime.formatDuration(portion.minutes.toLong()))
