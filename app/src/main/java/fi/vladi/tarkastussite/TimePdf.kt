@@ -54,7 +54,7 @@ internal object TimePdf {
             }
             for(row in report.rows) {
                 if(y>profile.bottom(number)-85) start()
-                val values=listOf(row.date,row.worker,row.employer,row.project,row.start,row.end,row.pause.toString(),WorkTime.formatDuration(row.minutes.toLong()),row.notes)
+                val values=row.values()
                 text(report.headings.zip(values).filter { it.second.isNotBlank() }.joinToString("\n") { (k,v)->"$k: $v" })
                 y+=8
             }

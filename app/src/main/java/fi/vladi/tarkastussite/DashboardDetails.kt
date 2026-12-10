@@ -29,7 +29,7 @@ internal data class DashboardDetails(
             val purchaseIds=s.purchases.filter{it.projectId in ids}.map{it.id}.toSet()
             val rounds=s.safetyRounds.filter{it.projectId in ids}.map{it.id}.toSet()
             val deadlines=CalendarLinks.collect(s.tasks,s.purchases,s.purchaseDeliveries,s.safetyRounds,s.safetyFindings,
-                s.handovers,s.handoverDefects,s.warranties,s.warrantyEvents)
+                s.handovers,s.handoverDefects,s.warranties,s.warrantyEvents,s.projectAreas,s.taskAreas.associate{it.taskId to it.areaId})
                 .filter{it.projectId in ids && it.date>today && it.date<=today.plusDays(7)}
             return DashboardDetails(todayWorkers.size,WorkTime.total(daily),WorkTime.total(week),
                 s.diary.count{it.projectId in ids && it.date==today.toString()},

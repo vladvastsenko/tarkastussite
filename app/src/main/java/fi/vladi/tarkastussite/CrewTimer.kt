@@ -63,12 +63,12 @@ internal data class CrewTimer(val members:List<CrewMember> = emptyList()){
         require(members.map{it.timer.id}.toSet().size==members.size)
     }
 
-    fun start(workerIds:List<String>,projectId:String,task:CrewTask?,now:ShiftTimer.Clock,zone:ZoneId):CrewTimer {
+    fun start(workerIds:List<String>,projectId:String,task:CrewTask?,now:ShiftTimer.Clock,zone:ZoneId,areaId:String?=null):CrewTimer {
         val requested=workerIds.toSet()
         require(requested.isNotEmpty() && requested.size==workerIds.size)
         require(workerIds.size<=MAX_WORKERS-members.size)
         require(members.none{it.timer.workerId in requested})
-        return copy(members=members+workerIds.map{CrewMember(ShiftTimer.start(it,projectId,now,zone),task)})
+        return copy(members=members+workerIds.map{CrewMember(ShiftTimer.start(it,projectId,now,zone,areaId),task)})
     }
 
     private fun change(workerId:String,action:(CrewMember)->CrewMember):CrewTimer {

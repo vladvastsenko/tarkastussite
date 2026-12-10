@@ -10,11 +10,12 @@ import java.util.UUID
 internal data class ShiftTimer(
     val id:String,val workerId:String,val projectId:String,val startWall:Long,val zone:String,
     val anchorWall:Long,val anchorElapsed:Long,val boot:Int,val accumulated:Long=0,
-    val breakMs:Long=0,val paused:Boolean=false,val stopped:Boolean=false
+    val breakMs:Long=0,val paused:Boolean=false,val stopped:Boolean=false,val areaId:String?=null
 ){
     fun valid():Boolean=runCatching{
         UUID.fromString(id);ZoneId.of(zone)
         require(workerId.isNotBlank() && projectId.isNotBlank() && workerId.length<=200 && projectId.length<=200)
+        require(areaId==null || (areaId.isNotBlank() && areaId.length<=200))
         require(startWall>0 && anchorWall>0 && anchorElapsed>=0 && accumulated>=0 && breakMs in 0..accumulated)
         true
     }.getOrDefault(false)
@@ -51,8 +52,8 @@ internal data class ShiftTimer(
         require(WorkTime.minutes(v)!=null);v
     }.getOrNull()
     companion object{
-        fun start(workerId:String,projectId:String,now:Clock,zone:ZoneId)=ShiftTimer(
-            UUID.randomUUID().toString(),workerId,projectId,now.wall,zone.id,now.wall,now.elapsed,now.boot)
+        fun start(workerId:String,projectId:String,now:Clock,zone:ZoneId,areaId:String?=null)=ShiftTimer(
+            UUID.randomUUID().toString(),workerId,projectId,now.wall,zone.id,now.wall,now.elapsed,now.boot,areaId=areaId)
             .also{require(it.valid())}
     }
 }

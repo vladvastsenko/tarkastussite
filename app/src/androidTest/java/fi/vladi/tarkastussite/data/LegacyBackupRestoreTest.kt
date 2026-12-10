@@ -29,8 +29,8 @@ class LegacyBackupRestoreTest {
     // well-formed legacy hash; no historic Room schema JSON was committed.
     private fun fixture(room:SiteDatabase,file:File,version:Int,omitLast:Boolean=false,manifestVersion:Int=version){
         val additions=listOf("handover_photos","photo_markup","checklist_templates","checklist_runs",
-            "stock_moves","site_defects","site_defect_photos","site_defect_workers","site_task_workers","project_workers","diary_workers")
-        val prefix=when(version){17->0;18->1;19->2;20->4;21->5;22->7;23->10;24->11;else->error("Unsupported fixture")}
+            "stock_moves","site_defects","site_defect_photos","site_defect_workers","site_task_workers","project_workers","diary_workers","shift_task_time")
+        val prefix=when(version){17->0;18->1;19->2;20->4;21->5;22->7;23->10;24->11;25->12;else->error("Unsupported fixture")}
         val tables=(v17+additions.take(prefix)).let{if(omitLast)it.dropLast(1) else it}
         val db=room.openHelper.writableDatabase
         val buffer=ByteArrayOutputStream()
@@ -75,7 +75,7 @@ class LegacyBackupRestoreTest {
         }
     }
 
-    @Test fun v17ThroughV24RestoreAndRejectIncompleteOrFutureArchive(){
+    @Test fun v17ThroughV25RestoreAndRejectIncompleteOrFutureArchive(){
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val source=Room.inMemoryDatabaseBuilder(context,SiteDatabase::class.java).build()
         val dir=kotlin.io.path.createTempDirectory(context.cacheDir.toPath(),"legacy-archive-").toFile()
@@ -88,14 +88,14 @@ class LegacyBackupRestoreTest {
             source.dao().insertWorker(worker)
             source.dao().setProjectWorkers(project.id,listOf(worker.id))
             source.dao().saveDiaryAndWorkers(diary,true,listOf(worker.id))
-            for(version in 17..24){
+            for(version in 17..25){
                 val target=Room.inMemoryDatabaseBuilder(context,SiteDatabase::class.java).build()
                 try{
                     val file=File(dir,"legacy-"+version+".zip")
                     fixture(source,file,version,omitLast=true)
                     assertTrue(runCatching{file.inputStream().use{SiteBackup.restore(it,target,dir,dir)}}.isFailure)
                     assertTrue(target.dao().clients().isEmpty())
-                    fixture(source,file,version,manifestVersion=26)
+                    fixture(source,file,version,manifestVersion=27)
                     assertTrue(runCatching{file.inputStream().use{SiteBackup.restore(it,target,dir,dir)}}.isFailure)
                     assertTrue(target.dao().clients().isEmpty())
                     fixture(source,file,version)
@@ -105,12 +105,12 @@ class LegacyBackupRestoreTest {
                     assertEquals(client,target.dao().clients().single())
                     assertEquals(project,target.dao().projects().single())
                     assertEquals(diary,target.dao().diary().single())
-                    assertEquals(25,target.openHelper.writableDatabase.version)
+                    assertEquals(26,target.openHelper.writableDatabase.version)
                     assertEquals(if(version>=23)listOf(ProjectWorker(project.id,worker.id)) else emptyList(),
                         target.dao().projectWorkers())
-                    assertEquals(if(version==24)listOf(DiaryWorker(diary.id,worker.id)) else emptyList(),
+                    assertEquals(if(version>=24)listOf(DiaryWorker(diary.id,worker.id)) else emptyList(),
                         target.dao().diaryWorkers())
-                    for(table in listOf("handover_photos","photo_markup","shift_task_time")){
+                    for(table in listOf("handover_photos","photo_markup","shift_task_time","project_areas","site_task_areas","work_shift_areas")){
                         target.openHelper.writableDatabase.query("SELECT COUNT(*) FROM "+table).use{c->assertTrue(c.moveToFirst());assertEquals(0,c.getInt(0))}
                     }
                     val current=File(dir,"current-"+version+".zip")

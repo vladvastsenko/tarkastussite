@@ -25,12 +25,13 @@ internal object CrewTimerCodec {
         put("start",value.startWall);put("zone",value.zone);put("wall",value.anchorWall)
         put("elapsed",value.anchorElapsed);put("boot",value.boot);put("total",value.accumulated)
         put("break",value.breakMs);put("paused",value.paused);put("stopped",value.stopped)
+        value.areaId?.let{put("area",it)}
     }
 
     private fun readTimer(value:JsonObject):ShiftTimer=with(value){
         ShiftTimer(string("id"),string("worker"),string("project"),scalar("start").long,
             string("zone"),scalar("wall").long,scalar("elapsed").long,scalar("boot").int,
-            scalar("total").long,scalar("break").long,scalar("paused").boolean,scalar("stopped").boolean)
+            scalar("total").long,scalar("break").long,scalar("paused").boolean,scalar("stopped").boolean,if("area" in value)string("area") else null)
     }
 
     fun encode(value:CrewTimer,reserve:Boolean=false):String=buildJsonObject{

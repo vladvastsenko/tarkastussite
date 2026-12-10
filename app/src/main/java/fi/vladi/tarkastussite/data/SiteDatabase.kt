@@ -187,6 +187,19 @@ data class ChecklistRun(@PrimaryKey val id:String=newId(),val projectId:String,v
 data class StockMove(@PrimaryKey val id:String=newId(),val projectId:String,val material:String,val unit:String,
     val direction:String,val quantity:String,val date:String,val notes:String="",val createdAt:String=now())
 
+@Entity(tableName="project_areas",foreignKeys=[ForeignKey(entity=Project::class,parentColumns=["id"],childColumns=["projectId"],onDelete=ForeignKey.CASCADE)],indices=[Index("projectId")])
+data class ProjectArea(@PrimaryKey val id:String=newId(),val projectId:String,val name:String,val dueDate:String?=null)
+
+@Entity(tableName="site_task_areas",foreignKeys=[
+    ForeignKey(entity=SiteTask::class,parentColumns=["id"],childColumns=["taskId"],onDelete=ForeignKey.CASCADE),
+    ForeignKey(entity=ProjectArea::class,parentColumns=["id"],childColumns=["areaId"],onDelete=ForeignKey.RESTRICT)],indices=[Index("areaId")])
+data class SiteTaskArea(@PrimaryKey val taskId:String,val areaId:String)
+
+@Entity(tableName="work_shift_areas",foreignKeys=[
+    ForeignKey(entity=WorkShift::class,parentColumns=["id"],childColumns=["shiftId"],onDelete=ForeignKey.CASCADE),
+    ForeignKey(entity=ProjectArea::class,parentColumns=["id"],childColumns=["areaId"],onDelete=ForeignKey.RESTRICT)],indices=[Index("areaId")])
+data class WorkShiftArea(@PrimaryKey val shiftId:String,val areaId:String)
+
 @Dao
 interface SiteDao {
     @Query("SELECT * FROM diary_workers") fun diaryWorkers():List<DiaryWorker>
@@ -599,6 +612,55 @@ interface SiteDao {
         require(existing==(old!=null) && (old==null || old.estimateId==value.estimateId))
         if(existing) check(updateEstimateLine(value)==1) else insertEstimateLine(value)
     }
+    @Query("SELECT * FROM project_areas ORDER BY name COLLATE NOCASE,id") fun projectAreas():List<ProjectArea>
+    @Query("SELECT * FROM project_areas WHERE id=:id") fun projectArea(id:String):ProjectArea?
+    @Query("SELECT * FROM site_task_areas") fun siteTaskAreas():List<SiteTaskArea>
+    @Query("SELECT * FROM work_shift_areas") fun workShiftAreas():List<WorkShiftArea>
+    @Insert(onConflict=OnConflictStrategy.ABORT) fun insertProjectArea(value:ProjectArea)
+    @Update fun updateProjectArea(value:ProjectArea):Int
+    @Query("DELETE FROM project_areas WHERE id=:id AND NOT EXISTS(SELECT 1 FROM site_task_areas WHERE areaId=:id) AND NOT EXISTS(SELECT 1 FROM work_shift_areas WHERE areaId=:id)") fun deleteProjectArea(id:String):Int
+    @Query("DELETE FROM site_task_areas WHERE taskId=:id") fun clearTaskArea(id:String)
+    @Query("DELETE FROM work_shift_areas WHERE shiftId=:id") fun clearShiftArea(id:String)
+    @Insert(onConflict=OnConflictStrategy.ABORT) fun insertTaskArea(value:SiteTaskArea)
+    @Insert(onConflict=OnConflictStrategy.ABORT) fun insertShiftArea(value:WorkShiftArea)
+
+    @Transaction fun saveProjectArea(value:ProjectArea,existing:Boolean){
+        require(fi.vladi.tarkastussite.ProjectAreas.valid(value))
+        require(projectAreas().none{it.id!=value.id && it.projectId==value.projectId && it.name.equals(value.name,ignoreCase=true)})
+        if(existing){
+            require(projectArea(value.id)?.projectId==value.projectId)
+            check(updateProjectArea(value)==1)
+        } else insertProjectArea(value)
+    }
+
+    @Transaction fun saveTaskInArea(value:SiteTask,existing:Boolean,predecessors:List<String>,additionalWorkers:List<String>,areaId:String?){
+        require(areaId==null || projectArea(areaId)?.projectId==value.projectId)
+        if(existing)clearTaskArea(value.id)
+        saveTask(value,existing,predecessors,additionalWorkers)
+        if(areaId!=null)insertTaskArea(SiteTaskArea(value.id,areaId))
+    }
+
+    @Transaction fun saveManualShiftsInArea(values:List<WorkShift>,existing:Boolean,batch:Boolean,areaId:String?){
+        require(values.isNotEmpty())
+        val areaProject=areaId?.let{requireNotNull(projectArea(it)).projectId}
+        require(areaProject==null || values.all{it.projectId==areaProject})
+        if(existing)clearShiftArea(values.single().id)
+        if(batch)saveNewShifts(values) else saveShift(values.single(),existing)
+        if(areaId!=null)values.forEach{insertShiftArea(WorkShiftArea(it.id,areaId))}
+    }
+
+    @Transaction fun correctCrewShiftInArea(expected:WorkShift,value:WorkShift,prior:List<ShiftTaskTime>,updated:List<ShiftTaskTime>,areaId:String?){
+        require(areaId==null || projectArea(areaId)?.projectId==value.projectId)
+        correctCrewShift(expected,value,prior,updated)
+        clearShiftArea(value.id)
+        if(areaId!=null)insertShiftArea(WorkShiftArea(value.id,areaId))
+    }
+
+    @Transaction fun saveCrewShiftInArea(value:WorkShift,allocations:List<ShiftTaskTime>,areaId:String?){
+        require(areaId==null || projectArea(areaId)?.projectId==value.projectId)
+        saveCrewShift(value,allocations)
+        if(areaId!=null)insertShiftArea(WorkShiftArea(value.id,areaId))
+    }
     @Query("SELECT * FROM site_tasks ORDER BY startDate, endDate, id") fun tasks(): List<SiteTask>
     @Insert(onConflict = OnConflictStrategy.ABORT) fun insertTask(value: SiteTask)
     @Update fun updateTask(value: SiteTask): Int
@@ -684,7 +746,7 @@ interface SiteDao {
     @Update fun updateProject(value: Project): Int
     @Update fun updateDiary(value: DiaryEntry): Int
 }
-@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class, Worker::class, WorkShift::class, SiteTask::class, TaskDependency::class, Estimate::class, EstimateLine::class, ChangeOrder::class, FinancialEntry::class, ReceiptImage::class, SafetyRound::class, SafetyCount::class, SafetyFinding::class, SafetyPhoto::class, Supplier::class, PurchaseItem::class, PurchaseDelivery::class, Handover::class, HandoverDefect::class, Warranty::class, WarrantyEvent::class, WarrantyPhoto::class, TepRoot::class, TepRevision::class, WorkspaceDocument::class, WorkspaceLog::class, HandoverPhoto::class, PhotoMarkup::class, ChecklistTemplate::class, ChecklistRun::class, StockMove::class, SiteDefect::class, SiteDefectPhoto::class, DefectWorker::class, TaskWorker::class, ProjectWorker::class, DiaryWorker::class, ShiftTaskTime::class], version = 25, exportSchema = true)
+@Database(entities = [Client::class, Project::class, DiaryEntry::class, DiaryPhoto::class, Worker::class, WorkShift::class, SiteTask::class, TaskDependency::class, Estimate::class, EstimateLine::class, ChangeOrder::class, FinancialEntry::class, ReceiptImage::class, SafetyRound::class, SafetyCount::class, SafetyFinding::class, SafetyPhoto::class, Supplier::class, PurchaseItem::class, PurchaseDelivery::class, Handover::class, HandoverDefect::class, Warranty::class, WarrantyEvent::class, WarrantyPhoto::class, TepRoot::class, TepRevision::class, WorkspaceDocument::class, WorkspaceLog::class, HandoverPhoto::class, PhotoMarkup::class, ChecklistTemplate::class, ChecklistRun::class, StockMove::class, SiteDefect::class, SiteDefectPhoto::class, DefectWorker::class, TaskWorker::class, ProjectWorker::class, DiaryWorker::class, ShiftTaskTime::class, ProjectArea::class, SiteTaskArea::class, WorkShiftArea::class], version = 26, exportSchema = true)
 abstract class SiteDatabase : RoomDatabase() {
     abstract fun dao(): SiteDao
     companion object {
@@ -870,7 +932,17 @@ abstract class SiteDatabase : RoomDatabase() {
                 db.execSQL("CREATE TABLE IF NOT EXISTS `shift_task_time` (`shiftId` TEXT NOT NULL, `ordinal` INTEGER NOT NULL, `taskId` TEXT, `taskTitle` TEXT NOT NULL, `minutes` INTEGER NOT NULL, PRIMARY KEY(`shiftId`, `ordinal`), FOREIGN KEY(`shiftId`) REFERENCES `work_shifts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)")
             }
         }
-        internal val ALL_MIGRATIONS: Array<Migration> get()=arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25)
+        internal val MIGRATION_25_26=object:Migration(25,26){
+            override fun migrate(db:SupportSQLiteDatabase){
+                db.execSQL("CREATE TABLE IF NOT EXISTS `project_areas` (`id` TEXT NOT NULL, `projectId` TEXT NOT NULL, `name` TEXT NOT NULL, `dueDate` TEXT, PRIMARY KEY(`id`), FOREIGN KEY(`projectId`) REFERENCES `projects`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_project_areas_projectId` ON `project_areas` (`projectId`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `site_task_areas` (`taskId` TEXT NOT NULL, `areaId` TEXT NOT NULL, PRIMARY KEY(`taskId`), FOREIGN KEY(`taskId`) REFERENCES `site_tasks`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE, FOREIGN KEY(`areaId`) REFERENCES `project_areas`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_site_task_areas_areaId` ON `site_task_areas` (`areaId`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `work_shift_areas` (`shiftId` TEXT NOT NULL, `areaId` TEXT NOT NULL, PRIMARY KEY(`shiftId`), FOREIGN KEY(`shiftId`) REFERENCES `work_shifts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE, FOREIGN KEY(`areaId`) REFERENCES `project_areas`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_work_shift_areas_areaId` ON `work_shift_areas` (`areaId`)")
+            }
+        }
+        internal val ALL_MIGRATIONS: Array<Migration> get()=arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26)
         @Volatile private var instance: SiteDatabase? = null
         fun get(context: Context): SiteDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, SiteDatabase::class.java, "site.db").addMigrations(*ALL_MIGRATIONS).build().also { instance = it }

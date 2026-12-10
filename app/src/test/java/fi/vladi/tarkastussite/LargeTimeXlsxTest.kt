@@ -11,7 +11,7 @@ import org.junit.Test
 class LargeTimeXlsxTest {
     @Test fun writesEveryRowInLargeReport(){
         val row=TimeReport.Row("2026-12-05","Worker","Company","Site","07:00","15:00",30,450,"Notes & <test>")
-        val report=TimeReport("Hours","December",List(9){"Header"},List(10000){row},"Total")
+        val report=TimeReport("Hours","December",List(11){"Header"},List(10000){row},"Total")
         val out=ByteArrayOutputStream()
         TimeXlsx.write(out,report)
         var rows=0

@@ -337,6 +337,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private var timeFrom: LocalDate? = null
     private var timeTo: LocalDate? = null
     private var tasks = emptyList<SiteTask>()
+    private var projectAreas=emptyList<ProjectArea>()
+    private var taskAreaIds=emptyMap<String,String>()
+    private var shiftAreaIds=emptyMap<String,String>()
+    private var taskAreaFilter:String?=null
+    private var timeAreaFilter:String?=null
     private var checklistTemplates=emptyList<ChecklistTemplate>()
     private var checklistRuns=emptyList<ChecklistRun>()
     private var checklistProjectId:String?=null
@@ -524,6 +529,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         pendingExportName = state?.getString("pendingExportName")
         pendingPrivateBackupUid=state?.getString("pendingPrivateBackupUid")
         pendingSharedPdfSave = SitePdfDestination.Pending.restore(state)
+        taskAreaFilter=state?.getString("taskAreaFilter")
+        timeAreaFilter=state?.getString("timeAreaFilter")
         timeProjectId = state?.getString("timeProjectId")
         timeWorkerId = state?.getString("timeWorkerId")
         timeFrom = state?.getString("timeFrom")?.let(LocalDate::parse)
@@ -584,6 +591,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         outState.putBoolean("guideHandledThisLaunch", guideHandledThisLaunch)
         outState.putBoolean("guideDontShowChecked", guideDontShowChecked)
         outState.putString("pendingExportName", pendingExportName)
+        outState.putString("taskAreaFilter",taskAreaFilter);outState.putString("timeAreaFilter",timeAreaFilter)
         outState.putString("checklistProjectId",checklistProjectId);outState.putString("stockProjectId",stockProjectId);outState.putInt("screen", screen); outState.putBoolean("personalSettingsOpen",personalSettingsOpen);outState.putBoolean("pdfLayoutOpen",pdfLayoutOpen);outState.putBoolean("accountPageOpen",accountPageOpen); outState.putString("calendarDay",calendarDay.toString());outState.putString("calendarStart",calendarStart.toString()); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("firstWelcome",firstWelcome); outState.putLong("welcomeDeadline",welcomeDeadline); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); outState.putString("selectedHandoverId",selectedHandoverId); outState.putString("handoverProjectId",handoverProjectId); outState.putString("selectedWarrantyId",selectedWarrantyId); outState.putString("warrantyProjectId",warrantyProjectId); outState.putString("pendingWarrantyEvent",pendingWarrantyEvent); outState.putString("pendingWarrantyPhase",pendingWarrantyPhase); outState.putString("bundleProjectId",bundleProjectId);outState.putBoolean("bundleInternal",bundleInternal);outState.putStringArrayList("bundleSelection",ArrayList(bundleSelection)); outState.putString("homeProjectId",homeProjectId);outState.putString("estimateProjectId",estimateProjectId); outState.putString("pendingCameraName",pendingCameraName);outState.putInt("pendingCameraTarget",pendingCameraTarget);outState.putString("pendingHandoverDefect",pendingHandoverDefect);outState.putString("pendingHandoverPhase",pendingHandoverPhase);markupView?.let{view->
             val name=markupDraftName ?: PhotoDraft.newName().also{markupDraftName=it}
             if(runCatching{PhotoDraft.write(cacheDir,name,view.values())}.isFailure)Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
@@ -701,6 +709,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     shifts=snapshot.shifts
                     shiftTaskTimes=snapshot.shiftTaskTimes
                     tasks=snapshot.tasks
+                    projectAreas=snapshot.projectAreas
+                    taskAreaIds=snapshot.taskAreas.associate{it.taskId to it.areaId}
+                    shiftAreaIds=snapshot.shiftAreas.associate{it.shiftId to it.areaId}
+                    taskAreaFilter=taskAreaFilter?.takeIf{id->projectAreas.any{it.id==id}}
+                    timeAreaFilter=timeAreaFilter?.takeIf{id->projectAreas.any{it.id==id}}
                     checklistTemplates=snapshot.checklistTemplates;checklistRuns=snapshot.checklistRuns;stockMoves=snapshot.stockMoves
                     taskDependencies=snapshot.taskDependencies
                     estimates=snapshot.estimates
@@ -754,8 +767,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val project=if(projectScope)projects.find{it.id==homeProjectId}?.id else null
         when(id){
             2->diaryProjectId=project
-            4->{timeProjectId=project;timeWorkerId=null;timeFrom=null;timeTo=null}
-            5->{taskProjectId=project;taskStatus=null}
+            4->{timeProjectId=project;timeWorkerId=null;timeFrom=null;timeTo=null;timeAreaFilter=null}
+            5->{taskProjectId=project;taskStatus=null;taskAreaFilter=null}
             6->{estimateProjectId=project;selectedEstimateId=null}
             7->{estimateProjectId=project;changeEstimateId=null}
             8->{financeProjectId=project;financeEstimateId=null;financeCurrency=defaultCurrency()}
@@ -784,6 +797,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             if(firstWelcome)return false
             welcomeHandler.removeCallbacks(finishGreeting);welcomeVisible=false;render();return true
         }
+        if(screen==4 && timeWorkerId!=null){timeWorkerId=null;render();return true}
         if(screen==3 && (personalSettingsOpen || pdfLayoutOpen || accountPageOpen)){closeSettingsSubpage();return true}
         if(screen!=SiteNavigation.HOME){navigate(SiteNavigation.HOME);return true}
         return false
@@ -877,6 +891,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 if(projects.isEmpty()) body.addView(label(t(15))); projects.forEach { p -> card(p.name, listOf(p.street,p.city,p.country,clients.find { it.id==p.clientId }?.name.orEmpty()).filter{it.isNotBlank()}.joinToString(" · ")) {
                     homeProjectId=p.id;prefs.edit().putString("home_project",p.id).apply();screen=SiteNavigation.HOME;render()
                 };body.addView(button(t(273)+" · "+p.name){showProjectCharts(p)});body.addView(editEntryButton(t(5)+" · "+p.name){projectDialog(p)})
+                body.addView(button(ProjectAreaLabels.get(language).areas+" · "+p.name){projectAreaList(p)})
                 body.addView(button(t(43)+" ("+projectWorkerIds[p.id].orEmpty().size+") · "+p.name){projectWorkerDialog(p)}) } }
             2 -> diaryScreen()
             3 -> settings()
@@ -1017,7 +1032,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             addAll(runCatching{CrewTimerStore.read(this@MainActivity).members.map{it.timer}}.getOrDefault(emptyList()))
             runCatching{ShiftTimerStore.read(this@MainActivity)}.getOrNull()?.let { add(it) }
         }
-        val details=DashboardDetails.calculate(snapshot,id,today,timers)
+        val details=DashboardDetails.calculate(snapshot.copy(projectAreas=projectAreas,taskAreas=taskAreaIds.map{SiteTaskArea(it.key,it.value)}),id,today,timers)
         fun metricText(caption:String,value:String,target:Int,warning:Boolean=false,
                        hint:String?=null,action:(()->Unit)?=null):LinearLayout {
             val view=LinearLayout(this).apply{
@@ -1239,6 +1254,14 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             bars(time,chart.hours.map{(date,minutes)->ProjectChartView.Point(date.format(formatter),minutes.toDouble(),WorkTime.formatDuration(minutes),blue)},blue)
         }else time.addView(label(t(15)))
         time.addView(button(t(42)){openModule(4)})
+        val areas=projectAreas.filter{it.projectId==project.id}
+        if(areas.isNotEmpty()){
+            val areaSection=section(f,ProjectAreaLabels.get(language).areas)
+            for(area in areas){
+                areaSection.addView(label(area.name,17f).apply{setTypeface(null,Typeface.BOLD)})
+                areaSection.addView(label(areaStatsText(area),14f))
+            }
+        }
         val safety=section(f,t(153))
         var hasSafety=false
         for(method in SafetyRules.methods){
@@ -1273,7 +1296,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         if(savedEvents.any{it.eligibleReminderMillis(System.currentTimeMillis())!=null})addCalendarReminderSettings(panel)
         val events=savedEvents.filter{it.linkKey==null}
         val linked=CalendarLinks.collect(tasks,purchases,purchaseDeliveries,safetyRounds,safetyFindings,
-            handovers,handoverDefects,warranties,warrantyEvents)
+            handovers,handoverDefects,warranties,warrantyEvents,projectAreas,taskAreaIds)
         val locale=java.util.Locale.forLanguageTag(language)
         val month=calendarStart.coerceIn(java.time.YearMonth.of(1900,1),java.time.YearMonth.of(2100,12))
         calendarStart=month
@@ -1406,7 +1429,14 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         if(busy || projects.none{it.id==v.projectId})return
         personalSettingsOpen=false;pdfLayoutOpen=false;accountPageOpen=false
         when(v.kind.module){
-            5->{taskProjectId=v.projectId;taskStatus=null}
+            1->{
+                projects.firstOrNull{it.id==v.projectId}?.let{project->
+                    projectAreas.firstOrNull{it.id==v.sourceId && it.projectId==project.id}
+                        ?.let{projectAreaDialog(project,it)}
+                }
+                return
+            }
+            5->{taskProjectId=v.projectId;taskStatus=null;taskAreaFilter=null}
             9->{safetyProjectId=v.projectId;selectedSafetyId=v.parentId}
             10->{purchaseProjectId=v.projectId;selectedPurchaseId=v.parentId}
             11->{handoverProjectId=v.projectId;selectedHandoverId=v.parentId}
@@ -1599,11 +1629,12 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         else if(firstWelcome) content.addView(controlScroll,LinearLayout.LayoutParams(-1,-2))
         root.addView(content,LinearLayout.LayoutParams(-1,0,1f))
     }
-    private fun card(title: String, subtitle: String, editable:Boolean=false, action: () -> Unit) {
+    private fun card(title: String, subtitle: String, editable:Boolean=false, action: () -> Unit):LinearLayout {
         val box = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(12),dp(8),dp(12),dp(8)); minimumHeight=dp(SiteSuiteStyle.TOUCH); SiteSuiteStyle.tile(this); isClickable=true; isFocusable=true; setOnClickListener { if(!busy) action() } }
         box.addView(label(title,18f).apply { setTypeface(null,Typeface.BOLD);if(editable)pencil(this) })
         if(subtitle.isNotBlank()) box.addView(label(subtitle))
         body.addView(box, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(8) })
+        return box
     }
     private fun field(container:LinearLayout,key:Int,value:String="",multiline:Boolean=false):EditText=field(container,t(key),value,multiline)
     private fun field(container: LinearLayout, caption: String, value: String = "", multiline: Boolean = false): EditText {
@@ -1751,6 +1782,91 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val selected=workerPicker(f,43,projectWorkerIds[project.id].orEmpty().toSet())
         dialog(43,f){val ids=selected();refresh{dao.setProjectWorkers(project.id,ids)};true}
     }
+    private fun areaStatsText(area:ProjectArea):String {
+        val today=LocalDate.now()
+        val stats=ProjectAreas.stats(area,tasks,shifts,taskAreaIds,shiftAreaIds,today)
+        val due=area.dueDate?.let{date->
+            t(178)+": "+date+if(!stats.complete && ProjectAreas.date(date)?.isBefore(today)==true)" · "+t(74) else ""
+        }
+        return listOfNotNull(due,t(69)+": "+stats.done+"/"+stats.total,t(74)+": "+stats.overdue,
+            t(50)+": "+WorkTime.formatDuration(stats.minutes)).joinToString(" · ")
+    }
+
+    private fun projectAreaList(project:Project){
+        val copy=ProjectAreaLabels.get(language)
+        val f=form()
+        lateinit var dlg:AlertDialog
+        fun open(old:ProjectArea?){
+            dlg.dismiss()
+            projectAreaDialog(project,old)
+        }
+        f.addView(addEntryButton(copy.area){open(null)})
+        for(area in projectAreas.filter{it.projectId==project.id}){
+            f.addView(editEntryButton(area.name){open(area)})
+            f.addView(label(areaStatsText(area),14f))
+        }
+        if(projectAreas.none{it.projectId==project.id})f.addView(label(t(15)))
+        dlg=workDialog().setTitle(project.name+" · "+copy.areas)
+            .setView(ScrollView(this).apply{addView(f)}).setPositiveButton(t(14),null).create()
+        dlg.show()
+    }
+
+    private fun projectAreaDialog(project:Project,old:ProjectArea?){
+        val f=form()
+        f.addView(label(project.name))
+        val name=field(f,ProjectAreaLabels.get(language).area,old?.name.orEmpty())
+        val due=dateField(f,178,old?.dueDate.orEmpty(),optional=true)
+        val remove=old?.let{area->DeleteRecord(area.name){
+            if(CrewTimerStore.read(this).members.any{it.timer.areaId==area.id}) 0 else dao.deleteProjectArea(area.id)
+        }}
+        dialog(1,f,remove=remove) {
+            val value=(old ?: ProjectArea(projectId=project.id,name="")).copy(
+                name=name.text.toString().trim(),dueDate=due.text.toString().trim().ifBlank{null})
+            if(!ProjectAreas.valid(value) || projectAreas.any{it.projectId==project.id && it.id!=value.id && it.name.equals(value.name,true)})invalid()
+            else {refresh{dao.saveProjectArea(value,old!=null)};true}
+        }
+    }
+
+    /** Project selector drives the optional area, clearing a stale cross-project selection. */
+    private fun areaPicker(f:LinearLayout,projectSpinner:Spinner,sites:List<Project>,initial:String?,
+                           projectChanged:()->Unit={},areaChanged:(String?)->Unit={}):()->String? {
+        val copy=ProjectAreaLabels.get(language)
+        var selected=initial
+        fun choices()=projectAreas.filter{it.projectId==sites.getOrNull(projectSpinner.selectedItemPosition)?.id}
+        fun valid()=selected?.takeIf{id->choices().any{it.id==id}}
+        val control=button(""){}
+        fun update(){
+            val list=choices()
+            selected=valid()
+            control.visibility=if(list.isEmpty())View.GONE else View.VISIBLE
+            control.text=copy.area+": "+(list.firstOrNull{it.id==selected}?.name ?: copy.wholeProject)
+        }
+        control.setOnClickListener{
+            val list=choices()
+            workDialog().setTitle(copy.area).setItems((listOf(copy.wholeProject)+list.map{it.name}).toTypedArray()){_,i->
+                selected=list.getOrNull(i-1)?.id;update();areaChanged(selected)
+            }.setNegativeButton(t(14),null).show()
+        }
+        f.addView(control)
+        projectSpinner.onItemSelectedListener=object:AdapterView.OnItemSelectedListener{
+            override fun onItemSelected(parent:AdapterView<*>?,view:View?,position:Int,id:Long){update();projectChanged()}
+            override fun onNothingSelected(parent:AdapterView<*>?){update();projectChanged()}
+        }
+        update()
+        return ::valid
+    }
+
+    private fun areaFilter(projectId:String?,selected:String?,onChoice:(String?)->Unit){
+        val areas=projectAreas.filter{it.projectId==projectId}
+        if(areas.isEmpty())return
+        val copy=ProjectAreaLabels.get(language)
+        body.addView(button(copy.area+": "+(areas.firstOrNull{it.id==selected}?.name ?: t(31))){
+            workDialog().setTitle(copy.area).setItems((listOf(t(31))+areas.map{it.name}).toTypedArray()){_,i->
+                onChoice(areas.getOrNull(i-1)?.id);render()
+            }.setNegativeButton(t(14),null).show()
+        })
+    }
+
     private fun projectDialog(old: Project?) {
         if(clients.isEmpty()) { Toast.makeText(this,t(16),Toast.LENGTH_LONG).show(); return }
         val f=form(); val c=spinner(f,0,clients.map{it.name},clients.indexOfFirst{it.id==old?.clientId}); val name=field(f,7,old?.name.orEmpty()); val street=field(f,9,old?.street.orEmpty()); val city=field(f,10,old?.city.orEmpty()); val country=field(f,11,old?.country ?: "FI")
@@ -2547,42 +2663,73 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     private fun timeScreen() {
         body.addView(label(t(42),22f))
-        shiftTimerPanel()
-        body.addView(addEntryButton(t(327)) { workerDialog(null) })
-        if(workers.isNotEmpty())body.addView(editEntryButton(t(43)) { workerList() })
+        val person=workers.find { it.id==timeWorkerId }
+        if(person==null){
+            timeWorkerId=null
+            shiftTimerPanel()
+            body.addView(addEntryButton(t(327)) { workerDialog(null) })
+            if(workers.isNotEmpty())body.addView(editEntryButton(t(43)) { workerList() })
+        } else {
+            body.addView(button("‹ "+t(43)){timeWorkerId=null;render()}.apply{tag="site-time-worker-list"})
+            body.addView(label(person.name,22f).apply{setTypeface(null,Typeface.BOLD)})
+        }
         body.addView(addEntryButton(t(329)) { shiftDialog(null) })
         body.addView(button(projects.find { it.id==timeProjectId }?.name ?: t(31)) {
             workDialog().setTitle(t(1)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()) { _,i ->
-                timeProjectId=projects.getOrNull(i-1)?.id; render()
-            }.show()
-        })
-        body.addView(button(workers.find { it.id==timeWorkerId }?.name ?: t(51)) {
-            workDialog().setTitle(t(43)).setItems((listOf(t(51))+workers.map{it.name+" · "+it.employer}).toTypedArray()) { _,i ->
-                timeWorkerId=workers.getOrNull(i-1)?.id; render()
+                timeProjectId=projects.getOrNull(i-1)?.id;timeAreaFilter=null;render()
             }.show()
         })
         body.addView(button(if(timeFrom==null && timeTo==null) t(52) else "${timeFrom ?: "…"} – ${timeTo ?: "…"}") { timePeriod() })
-        val shown=WorkTime.selected(shifts,timeProjectId,timeWorkerId,timeFrom,timeTo)
-        body.addView(label(t(50)+": "+WorkTime.formatDuration(WorkTime.total(shown)),22f).apply { setTypeface(null,Typeface.BOLD) })
-        body.addView(pdfAction(enabled=shown.isNotEmpty()) { exportTime(shown,false) })
-        if(shown.isEmpty()) body.addView(label(t(15)))
-        else {
-            body.addView(button(CrewTimerLabels.get(language).exportExcel) { exportTime(shown,true) }.apply{tag="site-time-export-excel"})
-            body.addView(button(t(62)) { timeSummaryDialog(shown) })
+        areaFilter(timeProjectId,timeAreaFilter){timeAreaFilter=it}
+        val shown=WorkTime.selected(shifts,timeProjectId,person?.id,timeFrom,timeTo)
+            .filter{timeAreaFilter==null || shiftAreaIds[it.id]==timeAreaFilter}
+        if(person==null){
+            body.addView(label(t(43),19f).apply{setTypeface(null,Typeface.BOLD)})
+            if(workers.isEmpty())body.addView(label(t(15)))
+            for(worker in workers) {
+                body.addView(button(worker.name){
+                    if(!busy){timeWorkerId=worker.id;render()}
+                }.apply{tag="site-time-worker-"+worker.id})
+            }
+            if(shown.isNotEmpty())timeReportActions(shown)
+            return
+        }
+        body.addView(label(t(50)+": "+WorkTime.formatDuration(WorkTime.total(shown)),20f).apply{
+            setTypeface(null,Typeface.BOLD);tag="site-time-worker-total"
+        })
+        if(shown.isEmpty()){
+            body.addView(label(t(15)));return
+        }
+        timeReportActions(shown)
+        val byDay=shown.groupBy{it.date}
+        body.addView(label(t(62),18f).apply{setTypeface(null,Typeface.BOLD)})
+        for((date,entries) in byDay.toSortedMap(reverseOrder())){
+            body.addView(label(date+" · "+WorkTime.formatDuration(WorkTime.total(entries)),15f)
+                .apply{tag="site-time-worker-day-"+date})
         }
         val assignments=shiftTaskTimes.groupBy{it.shiftId}
         shown.forEach { s ->
             val w=workers.find { it.id==s.workerId }?.name.orEmpty()
             val p=projects.find { it.id==s.projectId }?.name.orEmpty()
-            val summary=listOf(p,WorkTime.formatTime(s.startMinute)+" – "+WorkTime.formatTime(s.endMinute)+(if(s.overnight) " (+1)" else ""),t(48)+": "+s.breakMinutes,t(50)+": "+WorkTime.formatDuration(requireNotNull(WorkTime.minutes(s)).toLong()),s.notes).filter{it.isNotBlank()}.joinToString("\n")
+            val summary=listOf(p,projectAreas.firstOrNull{it.id==shiftAreaIds[s.id]}?.name.orEmpty(),WorkTime.formatTime(s.startMinute)+" – "+WorkTime.formatTime(s.endMinute)+(if(s.overnight) " (+1)" else ""),t(48)+": "+s.breakMinutes,t(50)+": "+WorkTime.formatDuration(requireNotNull(WorkTime.minutes(s)).toLong()),s.notes).filter{it.isNotBlank()}.joinToString("\n")
             val portions=assignments[s.id].orEmpty()
             card(s.date+" · "+w,summary,editable=true) {
                 shiftDialog(s,crewPortions=portions)
-            }
+            }.tag="site-time-shift-"+s.id
         }
     }
+    private fun reportShiftAreas():Map<String,ProjectArea> {
+        val byId=projectAreas.associateBy{it.id}
+        return shiftAreaIds.mapNotNull{(shift,area)->byId[area]?.let{shift to it}}.toMap()
+    }
+
+    private fun timeReportActions(shown:List<WorkShift>){
+        body.addView(pdfAction(enabled=true) { exportTime(shown,false) })
+        body.addView(button(CrewTimerLabels.get(language).exportExcel) { exportTime(shown,true) }.apply{tag="site-time-export-excel"})
+        body.addView(button(t(62)) { timeSummaryDialog(shown) })
+    }
     private fun timeSummaryDialog(records:List<WorkShift>){
-        val report=TimeReport.create(records,workers,projects,language,timeFrom,timeTo,taskTimes=shiftTaskTimes)
+        val report=TimeReport.create(records,workers,projects,language,timeFrom,timeTo,taskTimes=shiftTaskTimes,shiftAreas=reportShiftAreas())
         val f=form()
         f.addView(label(report.period))
         for(total in report.summaries)f.addView(label(total.label+": "+WorkTime.formatDuration(total.minutes)))
@@ -2599,7 +2746,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         else withPdfLanguage{chosen->exportTime(records,false,chosen)}
     }
     private fun exportTime(records: List<WorkShift>, xlsx: Boolean,documentLanguage:String) {
-        val snapshot=TimeReport.create(records,workers,projects,documentLanguage,timeFrom,timeTo,taskTimes=shiftTaskTimes)
+        val snapshot=TimeReport.create(records,workers,projects,documentLanguage,timeFrom,timeTo,taskTimes=shiftTaskTimes,shiftAreas=reportShiftAreas())
         val projectName = exportProjectName(records.map { it.projectId }, documentLanguage)
         val date = SiteExportName.singleDay(records.map { it.date }, LocalDate.now())
         val exportName = SiteExportName.create(projectName, Labels.text(documentLanguage,42), date, if(xlsx) "xlsx" else "pdf")
@@ -2762,7 +2909,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 SiteSuiteStyle.tile(this)
                 setPadding(dp(10),dp(8),dp(10),dp(8))
             }
-            panel.addView(label(listOfNotNull(names[timer.workerId]?.name,sites[timer.projectId]?.name)
+            panel.addView(label(listOfNotNull(names[timer.workerId]?.name,sites[timer.projectId]?.name,projectAreas.firstOrNull{it.id==timer.areaId}?.name)
                 .joinToString(" · "),18f))
             panel.addView(label(member.task?.title ?: t(71),14f))
             panel.addView(label("—",16f).also{crewTimerViews.add(it to timer)})
@@ -2812,20 +2959,21 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val p=spinner(f,1,sites.map{it.name+" · "+it.street},sites.indexOfFirst{it.id==projectId})
         var chosen:SiteTask?=null
         val taskView=label(t(71),14f)
+        val area=areaPicker(f,p,sites,if(fromHome)null else timeAreaFilter,
+            projectChanged={
+                if(chosen?.projectId!=sites.getOrNull(p.selectedItemPosition)?.id){chosen=null;taskView.text=t(71)}
+            },areaChanged={selectedArea->
+                if(chosen?.let{taskAreaIds[it.id]}?.let{it!=selectedArea}==true){chosen=null;taskView.text=t(71)}
+            })
         f.addView(button(CrewTimerLabels.get(language).changeTask){
-            val taskList=tasks.filter{it.projectId==sites.getOrNull(p.selectedItemPosition)?.id}
+            val taskList=tasks.filter{it.projectId==sites.getOrNull(p.selectedItemPosition)?.id &&
+                (area()==null || taskAreaIds[it.id]==null || taskAreaIds[it.id]==area())}
             workDialog().setTitle(CrewTimerLabels.get(language).changeTask)
                 .setItems((listOf(t(71))+taskList.map{it.title}).toTypedArray()){_,position->
                     chosen=taskList.getOrNull(position-1);taskView.text=chosen?.title ?: t(71)
                 }.setNegativeButton(t(14),null).show()
         })
         f.addView(taskView)
-        p.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
-            override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long){
-                if(chosen?.projectId!=sites.getOrNull(position)?.id){chosen=null;taskView.text=t(71)}
-            }
-            override fun onNothingSelected(parent:android.widget.AdapterView<*>?){chosen=null;taskView.text=t(71)}
-        }
         dialog(45,f,saveCaption=TimerLabels.text(language,1)) {
             val people=selected();val project=sites.getOrNull(p.selectedItemPosition)?.id
             if(project==null || people.isEmpty())invalid()
@@ -2833,7 +2981,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 val task=chosen?.takeIf{it.projectId==project}?.let{CrewTask(it.id,it.title)}
                 val ok=changeCrewState{current,clock->
                     check(ShiftTimerStore.read(this)==null)
-                    current.start(people,project,task,clock,java.time.ZoneId.systemDefault())
+                    current.start(people,project,task,clock,java.time.ZoneId.systemDefault(),area() ?: chosen?.let{taskAreaIds[it.id]})
                 }
                 ok
             }
@@ -2842,7 +2990,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
 
     private fun chooseCrewTask(timer:ShiftTimer){
         if(busy || interceptOfflineWork())return
-        val list=tasks.filter{it.projectId==timer.projectId}
+        val list=tasks.filter{it.projectId==timer.projectId && (timer.areaId==null || taskAreaIds[it.id]==null || taskAreaIds[it.id]==timer.areaId)}
         val title=CrewTimerLabels.get(language).changeTask
         workDialog().setTitle(title).setItems((listOf(t(71))+list.map{it.title}).toTypedArray()){_,i->
             val selected=list.getOrNull(i-1)?.let{CrewTask(it.id,it.title)}
@@ -2881,7 +3029,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 val result=runCatching{
                     if(timer.id !in alreadySaved){
                         val proposal=member.proposal() ?: return@runCatching
-                        dao.saveCrewShift(proposal.shift,crewShiftAllocations(proposal))
+                        dao.saveCrewShiftInArea(proposal.shift,crewShiftAllocations(proposal),timer.areaId?.takeIf{dao.projectArea(it)?.projectId==timer.projectId})
                     }
                     val current=CrewTimerStore.read(this)
                     CrewTimerStore.save(this,current.clearSaved(timer.workerId,timer.id),current)
@@ -2908,6 +3056,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val p=spinner(f,1,projects.map{it.name+" · "+it.street},projects.indexOfFirst{it.id==(initial?.projectId ?: newProjectId)})
         val crewEdit=old!=null && crewPortions.isNotEmpty()
         if(crewEdit){w?.isEnabled=false;p.isEnabled=false}
+        val area=areaPicker(f,p,projects.toList(),if(old!=null)shiftAreaIds[old.id] else timeAreaFilter)
         val date=dateField(f,12,initial?.date ?: newDate.toString())
         val start=field(f,46,WorkTime.formatTime(initial?.startMinute ?: 420))
         val end=field(f,47,WorkTime.formatTime(initial?.endMinute ?: 930))
@@ -2964,15 +3113,16 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             else if(values.any{v->shifts.any{it.id!=v.id && it.workerId==v.workerId && WorkTime.overlaps(it,v)}}) {
                 Toast.makeText(this,t(55),Toast.LENGTH_LONG).show();false
             } else {
+                val areaId=area()
                 refresh{
-                    if(manualBatch)dao.saveNewShifts(values)
+                    if(manualBatch)dao.saveManualShiftsInArea(values,false,true,areaId)
                     else {
                         if(draft!=null){
                             check(ShiftTimerStore.read(this)?.let{it.id==draft.id && it.stopped}==true)
                             check(dao.shifts().none{it.id==draft.id})
                         }
-                        if(crewEdit)dao.correctCrewShift(requireNotNull(old),values.single(),crewPortions,requireNotNull(corrected))
-                        else dao.saveShift(values.single(),old!=null)
+                        if(crewEdit)dao.correctCrewShiftInArea(requireNotNull(old),values.single(),crewPortions,requireNotNull(corrected),areaId)
+                        else dao.saveManualShiftsInArea(values,old!=null,false,areaId)
                         if(draft!=null)runCatching{ShiftTimerStore.clear(this,draft.id)}.onFailure{android.util.Log.w("ShiftTimer","Saved draft cleanup failed")}
                     }
                 };true
@@ -3003,7 +3153,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         body.addView(addEntryButton(t(64)) { taskDialog(null) })
         body.addView(button(projects.find { it.id==taskProjectId }?.name ?: t(31)) {
             workDialog().setTitle(t(1)).setItems((listOf(t(31))+projects.map{it.name+" · "+it.street}).toTypedArray()) { _,i ->
-                taskProjectId=projects.getOrNull(i-1)?.id; render()
+                taskProjectId=projects.getOrNull(i-1)?.id;taskAreaFilter=null;render()
             }.show()
         })
         body.addView(button(taskStatus?.let { statusLabel(it) } ?: t(70)) {
@@ -3011,7 +3161,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 taskStatus=TaskRules.statuses.getOrNull(i-1); render()
             }.show()
         })
+        areaFilter(taskProjectId,taskAreaFilter){taskAreaFilter=it}
         val shown=TaskRules.selected(tasks,taskProjectId,taskStatus)
+            .filter{taskAreaFilter==null || taskAreaIds[it.id]==taskAreaFilter}
         val today=LocalDate.now()
         body.addView(pdfAction(enabled=shown.isNotEmpty()) { exportTasks(shown) })
         if(shown.isNotEmpty()) body.addView(button(t(82)) { showGantt(shown) })
@@ -3019,6 +3171,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         if(shown.isEmpty()) body.addView(label(t(15)))
         shown.forEach { value ->
             val summary=listOf(projects.find{it.id==value.projectId}?.name.orEmpty(),
+                projectAreas.firstOrNull{it.id==taskAreaIds[value.id]}?.name.orEmpty(),
                 workers.filter{it.id in assignmentIds(value.workerId,taskWorkerIds[value.id].orEmpty())}
                     .joinToString(", "){it.name}.ifBlank{t(71)},
                 value.startDate+" – "+value.endDate,statusLabel(value.status)+" · "+value.progress+"%",
@@ -3032,6 +3185,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         if(projects.isEmpty()) { Toast.makeText(this,t(16),Toast.LENGTH_LONG).show(); return }
         val f=form()
         val p=spinner(f,1,projects.map{it.name+" · "+it.street},projects.indexOfFirst{it.id==(old?.projectId ?: taskProjectId)})
+        val area=areaPicker(f,p,projects.toList(),if(old==null)taskAreaFilter else taskAreaIds[old.id])
         val title=field(f,7,old?.title.orEmpty())
         val assigned=workerPicker(f,30,assignmentIds(old?.workerId,taskWorkerIds[old?.id].orEmpty()))
         val start=dateField(f,72,old?.startDate ?: LocalDate.now().toString())
@@ -3071,12 +3225,13 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 actualStart=actualStart.text.toString().trim().ifBlank { null },actualEnd=actualEnd.text.toString().trim().ifBlank { null })
             if(!TaskRules.valid(value)) invalid()
             else if(!TaskRules.validDependencies(value,selected.toList(),tasks,taskDependencies)) { Toast.makeText(this,t(85),Toast.LENGTH_LONG).show(); false }
-            else { val ids=selected.toList(); refresh { dao.saveTask(value,old!=null,ids,workerIds.drop(1)) }; true }
+            else { val ids=selected.toList();val areaId=area(); refresh { dao.saveTaskInArea(value,old!=null,ids,workerIds.drop(1),areaId) }; true }
         }
     }
     private fun exportTasks(values:List<SiteTask>) {
         if(values.isEmpty())return
         val rows=values.toList();val projectNames=projects.associate{it.id to it.name}
+        val areaNames=taskAreaIds.mapValues{(_,id)->projectAreas.firstOrNull{it.id==id}?.name.orEmpty()}
         val workerNames=workers.associate{it.id to it.name}
         val assignedWorkers=taskWorkerIds.toMap()
         val titles=tasks.associate{it.id to it.title}
@@ -3091,7 +3246,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     EstimatePdf.write(file,buildList {
                         add(tr(63))
                         for(v in rows){
-                            add(v.title+" · "+projectNames[v.projectId].orEmpty())
+                            add(listOf(v.title,projectNames[v.projectId].orEmpty(),areaNames[v.id].orEmpty()).filter{it.isNotBlank()}.joinToString(" · "))
                             add(v.startDate+" — "+v.endDate+" · "+v.progress+"%")
                             add(tr(65)+": "+tr(66+TaskRules.statuses.indexOf(v.status)))
                             assignmentIds(v.workerId,assignedWorkers[v.id].orEmpty()).mapNotNull{workerNames[it]}

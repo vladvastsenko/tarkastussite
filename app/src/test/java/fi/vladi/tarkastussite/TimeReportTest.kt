@@ -71,7 +71,7 @@ class TimeReportTest {
         assertTrue(sheet.contains("=1+1 &amp; &lt;test&gt;"))
         assertTrue(sheet.contains("x�"))
         assertFalse(sheet.contains("<f>"))
-        assertTrue(sheet.contains("r=\"H6\" s=\"1\""))
+        assertTrue(sheet.contains("r=\"J6\" s=\"1\""))
         assertTrue(parts.getValue("xl/styles.xml").contains("[h]:mm"))
     }
 }

@@ -170,6 +170,41 @@ class SiteCrewTimersAndroidTest {
                     view?.isShown==true && view.text.toString()=="Export to Excel"
                 }
             }
+            await("work time overview shows names without shift details"){
+                onMain{
+                    val root=activity.window.decorView
+                    root.findViewWithTag<android.widget.TextView>("site-time-worker-"+first.id)?.text?.toString()==first.name &&
+                        root.findViewWithTag<android.widget.TextView>("site-time-worker-"+second.id)?.text?.toString()==second.name &&
+                        root.findViewWithTag<View>("site-time-shift-"+shift.id)==null &&
+                        root.findViewWithTag<View>("site-time-worker-total")==null
+                }
+            }
+            await("open only the first worker's statistics"){clickTile("site-time-worker-"+first.id)}
+            await("first worker shows the recorded day, total, and editable shift"){
+                onMain{
+                    val root=activity.window.decorView
+                    val expected=WorkTime.formatDuration(requireNotNull(WorkTime.minutes(shift)).toLong())
+                    root.findViewWithTag<android.widget.TextView>("site-time-worker-total")?.text?.toString()==Labels.text("en",50)+": "+expected &&
+                        root.findViewWithTag<android.widget.TextView>("site-time-worker-day-"+shift.date)?.text?.toString()==shift.date+" · "+expected &&
+                        root.findViewWithTag<View>("site-time-shift-"+shift.id)!=null
+                }
+            }
+            await("recorded shift remains clickable"){clickTile("site-time-shift-"+shift.id)}
+            tap(Labels.text("en",14))
+            instrumentation.runOnMainSync{(activity as MainActivity).onBackPressedDispatcher.onBackPressed()}
+            await("system Back restores the worker list"){onMain{
+                val root=activity.window.decorView
+                root.findViewWithTag<View>("site-time-worker-"+second.id)!=null &&
+                    root.findViewWithTag<View>("site-time-shift-"+shift.id)==null
+            }}
+            await("open the second worker's statistics"){clickTile("site-time-worker-"+second.id)}
+            await("running timer is not included in the second worker's saved shifts"){
+                onMain{
+                    val root=activity.window.decorView
+                    root.findViewWithTag<android.widget.TextView>("site-time-worker-total")?.text?.toString()==Labels.text("en",50)+": 0:00" &&
+                        root.findViewWithTag<View>("site-time-shift-"+shift.id)==null
+                }
+            }
         }finally{
             instrumentation.runOnMainSync{activity.finish()}
             CrewTimerStore.save(context,original,CrewTimerStore.read(context))
