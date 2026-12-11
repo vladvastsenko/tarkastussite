@@ -275,6 +275,26 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private val welcomeHandler=android.os.Handler(android.os.Looper.getMainLooper())
     private val premiumHandler=android.os.Handler(android.os.Looper.getMainLooper())
     private val timerHandler=android.os.Handler(android.os.Looper.getMainLooper())
+    private var shiftDeadlineElapsed:Long?=null
+    private val shiftDeadlineCheck=object:Runnable{
+        override fun run(){
+            if(!premiumForeground || isFinishing || isDestroyed)return
+            if(busy){timerHandler.postDelayed(this,1000L);return}
+            shiftDeadlineElapsed=null
+            refresh()
+        }
+    }
+    private fun planShiftDeadline(){
+        timerHandler.removeCallbacks(shiftDeadlineCheck)
+        if(!premiumForeground)return
+        val now=ShiftTimerStore.clock(this)
+        val remaining=SiteShiftAutoStop.remaining(this,now)
+        val previouslyDue=shiftDeadlineElapsed?.let{it<=now.elapsed}==true
+        shiftDeadlineElapsed=remaining?.let{now.elapsed+it}
+        runCatching{SiteShiftAutoStop.schedule(this,remaining)}
+        if(previouslyDue)timerHandler.post(shiftDeadlineCheck)
+        else if(remaining!=null)timerHandler.postDelayed(shiftDeadlineCheck,remaining)
+    }
     private var timerText:TextView?=null
     private var timerState:ShiftTimer?=null
     private val timerTick=object:Runnable{
@@ -610,6 +630,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     private fun resumeSite(){
         premiumForeground=true
+        planShiftDeadline()
         if(account.enabled){
             internet.start()
             offlineHandler.removeCallbacks(offlineTick)
@@ -636,6 +657,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     override fun onPause(){
         guideForeground = false
+        timerHandler.removeCallbacks(shiftDeadlineCheck)
         timerHandler.removeCallbacks(timerTick)
         timerHandler.removeCallbacks(crewTimerTick)
         offlineHandler.removeCallbacks(offlineTick)
@@ -691,7 +713,10 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         busy = true
         worker.execute {
             val written=runCatching { write?.invoke() }
-            val result=written.mapCatching { SiteSnapshot.read(dao) }
+            val result=written.mapCatching {
+                SiteShiftAutoStop.reconcile(this)
+                SiteSnapshot.read(dao)
+            }
             if(result.isSuccess)runCatching{SiteCalendar.reconcile(this)}.onFailure{android.util.Log.w("SiteCalendar","Linked reminder refresh failed")}
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
@@ -817,6 +842,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         return box
     }
     private fun render() {
+        planShiftDeadline()
         val crewScrollPosition=crewTimerScroll?.scrollY ?: 0
         crewTimerScroll=null
         timerHandler.removeCallbacks(timerTick);timerText=null;timerState=null
@@ -2845,7 +2871,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         timerTick.run()
         fun change(pause:Boolean,stop:Boolean=false){
             if(busy)return
-            if(runCatching{ShiftTimerStore.save(this,state.transition(ShiftTimerStore.clock(this),pause,stop),state)}.isSuccess)render()
+            if(runCatching{ShiftTimerStore.save(this,state.transition(ShiftTimerStore.clock(this),pause,stop),state)}.isSuccess){
+                if(ShiftTimerStore.read(this)?.autoStopped==true)refresh() else render()
+            }
             else Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
         }
         if(!state.stopped){

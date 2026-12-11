@@ -13,14 +13,14 @@ internal object ShiftTimerStore{
         val o=JSONObject(raw)
         ShiftTimer(o.getString("id"),o.getString("worker"),o.getString("project"),o.getLong("start"),
             o.getString("zone"),o.getLong("wall"),o.getLong("elapsed"),o.getInt("boot"),o.getLong("total"),
-            o.getLong("break"),o.getBoolean("paused"),o.getBoolean("stopped")).also{require(it.valid())}
+            o.getLong("break"),o.getBoolean("paused"),o.getBoolean("stopped"),autoStopped=o.optBoolean("autoStopped")).also{require(it.valid())}
     }
     @Synchronized fun save(c:Context,v:ShiftTimer,expected:ShiftTimer?){
         require(v.valid() && read(c)==expected)
         val raw=JSONObject().put("id",v.id).put("worker",v.workerId).put("project",v.projectId)
             .put("start",v.startWall).put("zone",v.zone).put("wall",v.anchorWall).put("elapsed",v.anchorElapsed)
             .put("boot",v.boot).put("total",v.accumulated).put("break",v.breakMs)
-            .put("paused",v.paused).put("stopped",v.stopped).toString()
+            .put("paused",v.paused).put("stopped",v.stopped).put("autoStopped",v.autoStopped).toString()
         check(prefs(c).edit().putString("active",raw).commit())
     }
     @Synchronized fun clear(c:Context,id:String){

@@ -32,6 +32,7 @@ internal data class CrewMember(
         require(!timer.stopped)
         if(task?.id==next?.id)return this
         val anchored=timer.transition(now,pause=timer.paused)
+        if(anchored.autoStopped)return copy(timer=anchored)
         val newWork=anchored.accumulated-anchored.breakMs-allocated
         val closed=if(newWork==0L)portions else portions+CrewWorkPortion(task,newWork)
         return copy(timer=anchored,task=next,portions=closed)
