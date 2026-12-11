@@ -1753,9 +1753,13 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             if(n.isBlank()) invalid() else { refresh { if(old==null) dao.insertClient(Client(name=n,contact=c)) else check(dao.updateClient(old.copy(name=n,contact=c,modifiedAt=Instant.now().toString()))==1) }; true }
         }
     }
+    private class WorkerSelection(private val selected:()->List<String>,val addAndSelect:(Worker)->Unit):()->List<String>{
+        override fun invoke()=selected()
+    }
+
     private fun workerPicker(container:LinearLayout,caption:Int,initial:Set<String>,eligible:List<Worker> = workers,
-                             onChanged:()->Unit={}):()->List<String>{
-        val available=eligible.toList()
+                             onChanged:()->Unit={}):WorkerSelection{
+        val available=eligible.toMutableList()
         var ids=available.filter{it.id in initial}.map{it.id}
         fun summary()=t(caption)+" ("+ids.size+")"+available.filter{it.id in ids}
             .joinToString(", "){it.name}.takeIf{it.isNotBlank()}?.let{" · "+it}.orEmpty()
@@ -1774,7 +1778,12 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             }
         }.apply{tag="worker-selection"}
         container.addView(control)
-        return {ids.toList()}
+        return WorkerSelection({ids.toList()}){person->
+            if(available.none{it.id==person.id})available.add(person)
+            if(person.id !in ids)ids=ids+person.id
+            control.text=summary()
+            onChanged()
+        }
     }
     private fun projectWorkerDialog(project:Project){
         val f=form()
@@ -2944,17 +2953,39 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
 
     private fun startCrewTimers(projectId:String?,fromHome:Boolean){
         if(busy || interceptOfflineWork())return
-        if(workers.isEmpty() || projects.isEmpty()){Toast.makeText(this,t(54),Toast.LENGTH_LONG).show();return}
+        if(projects.isEmpty()){Toast.makeText(this,t(16),Toast.LENGTH_LONG).show();return}
         val initial=runCatching{
             check(ShiftTimerStore.read(this)==null)
             CrewTimerStore.read(this)
         }.getOrElse{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return}
         val unavailable=initial.members.mapTo(hashSetOf()){it.timer.workerId}
         val choices=workers.filterNot{it.id in unavailable}
-        if(choices.isEmpty()){Toast.makeText(this,t(15),Toast.LENGTH_SHORT).show();return}
         val f=form()
         f.addView(label(CrewTimerLabels.get(language).title,18f))
+        val staged=linkedMapOf<String,Worker>()
         val selected=workerPicker(f,43,if(fromHome)emptySet() else setOfNotNull(timeWorkerId),eligible=choices)
+        f.addView(button(t(327)){
+            val entry=form()
+            val name=field(entry,330).apply{
+                filters=arrayOf(android.text.InputFilter.LengthFilter(160))
+                contentDescription=t(330)
+            }
+            val employer=field(entry,53).apply{filters=arrayOf(android.text.InputFilter.LengthFilter(160))}
+            dialog(327,entry){
+                val displayName=CrewWorkerEntry.clean(name.text.toString())
+                val company=CrewWorkerEntry.clean(employer.text.toString())
+                if(displayName.isBlank())invalid()
+                else {
+                    val matches=CrewWorkerEntry.matches(workers+staged.values,displayName,company)
+                    val person=matches.singleOrNull()
+                    if(matches.size>1 || (person!=null && person.id in unavailable))invalid()
+                    else {
+                        selected.addAndSelect(person ?: Worker(name=displayName,employer=company).also{staged[it.id]=it})
+                        true
+                    }
+                }
+            }
+        })
         val sites=projects.toList()
         val p=spinner(f,1,sites.map{it.name+" · "+it.street},sites.indexOfFirst{it.id==projectId})
         var chosen:SiteTask?=null
@@ -2979,11 +3010,35 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             if(project==null || people.isEmpty())invalid()
             else {
                 val task=chosen?.takeIf{it.projectId==project}?.let{CrewTask(it.id,it.title)}
-                val ok=changeCrewState{current,clock->
-                    check(ShiftTimerStore.read(this)==null)
-                    current.start(people,project,task,clock,java.time.ZoneId.systemDefault(),area())
+                val areaId=area()
+                val newWorkers=people.mapNotNull(staged::get)
+                if(newWorkers.isEmpty()){
+                    changeCrewState{current,clock->
+                        check(ShiftTimerStore.read(this)==null)
+                        current.start(people,project,task,clock,java.time.ZoneId.systemDefault(),areaId)
+                    }
+                }else if(interceptOfflineWork()) false else {
+                    refresh {
+                        check(ShiftTimerStore.read(this)==null)
+                        val current=CrewTimerStore.read(this)
+                        val next=current.start(people,project,task,ShiftTimerStore.clock(this),java.time.ZoneId.systemDefault(),areaId)
+                        // Commit the directory entries first so no running timer can reference a missing worker.
+                        SiteDatabase.get(this).runInTransaction(Runnable {
+                            val registered=dao.workers().associateBy{it.id}.toMutableMap()
+                            for(person in newWorkers){
+                                val existing=registered[person.id]
+                                if(existing==null){
+                                    check(CrewWorkerEntry.matches(registered.values,person.name,person.employer).isEmpty())
+                                    dao.insertWorker(person)
+                                    registered[person.id]=person
+                                }else check(existing==person)
+                            }
+                            check(people.all(registered::containsKey))
+                        })
+                        CrewTimerStore.save(this,next,current)
+                    }
+                    true
                 }
-                ok
             }
         }
     }

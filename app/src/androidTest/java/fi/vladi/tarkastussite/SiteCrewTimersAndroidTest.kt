@@ -54,14 +54,15 @@ class SiteCrewTimersAndroidTest {
         val unrelated=Project(clientId=client.id,name="A different project")
         val project=Project(clientId=client.id,name="Today active project")
         val first=Worker(name="Today worker A")
-        val second=Worker(name="Today worker B")
-        val ids=setOf(first.id,second.id)
+        val secondName="Today worker B " + java.util.UUID.randomUUID().toString().take(8)
+        lateinit var second:Worker
+        val ids=mutableSetOf(first.id)
         val day=LocalDate.now().toString()
         val area=ProjectArea(projectId=project.id,name="Entrance A")
         val task=SiteTask(projectId=project.id,title="Crew task fixture",startDate=day,endDate=day)
         val original=CrewTimerStore.read(context)
         dao.insertClient(client);dao.insertProject(unrelated);dao.insertProject(project)
-        dao.insertWorker(first);dao.insertWorker(second);dao.saveProjectArea(area,false)
+        dao.insertWorker(first);dao.saveProjectArea(area,false)
         dao.saveTaskInArea(task,false,emptyList(),emptyList(),area.id)
         prefs.edit().putString("ui_language","en").putBoolean("onboarding_complete",true)
             .putString("home_project",project.id).remove(SiteBiometric.PREFERENCE).commit()
@@ -94,16 +95,36 @@ class SiteCrewTimersAndroidTest {
             val save=Labels.text("en",13)
             tap(workers+" (0)")
             tap(first.name)
-            tap(second.name)
             tap(save)
+            tap(Labels.text("en",327))
+            await("enter a new worker's name directly from the shift dialog"){
+                val root=instrumentation.uiAutomation.rootInActiveWindow ?: return@await false
+                fun nameField(node:AccessibilityNodeInfo):AccessibilityNodeInfo? {
+                    if(node.isEditable && node.contentDescription?.toString()==Labels.text("en",330))return node
+                    for(i in 0 until node.childCount)node.getChild(i)?.let{child->nameField(child)?.let{return it}}
+                    return null
+                }
+                val field=nameField(root) ?: return@await false
+                field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,android.os.Bundle().apply{
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,secondName)
+                })
+            }
+            tap(save)
+            assertFalse(dao.workers().any{it.name==secondName})
             tap("Project area: Whole project")
             tap(area.name)
             await("start enabled with both people"){
                 val root=instrumentation.uiAutomation.rootInActiveWindow ?: return@await false
                 val caption=root.findAccessibilityNodeInfosByText(workers+" (2)").any{
-                    it.text?.contains(first.name)==true && it.text?.contains(second.name)==true
+                    it.text?.contains(first.name)==true && it.text?.contains(secondName)==true
                 }
                 caption && click(root,TimerLabels.text("en",1))
+            }
+            await("the manually entered worker is now in the directory"){
+                val created=dao.workers().singleOrNull{it.name==secondName} ?: return@await false
+                second=created
+                ids.add(created.id)
+                true
             }
             await("both selected timers started on the active project"){
                 val group=CrewTimerStore.read(context).members.filter{it.timer.workerId in ids}
@@ -215,6 +236,7 @@ class SiteCrewTimersAndroidTest {
             instrumentation.runOnMainSync{activity.finish()}
             CrewTimerStore.save(context,original,CrewTimerStore.read(context))
             db.runInTransaction(Runnable{
+                ids.addAll(dao.workers().filter{it.name==secondName}.map{it.id})
                 dao.shifts().filter{it.workerId in ids}.forEach{dao.deleteShift(it.id)}
                 dao.deleteTaskRecord(task.id)
                 dao.deleteProjectArea(area.id)
