@@ -55,6 +55,7 @@ class SiteCrewTimersAndroidTest {
         val project=Project(clientId=client.id,name="Today active project")
         val first=Worker(name="Today worker A")
         val secondName="Today worker B " + java.util.UUID.randomUUID().toString().take(8)
+        val lateName="Today late arrival " + java.util.UUID.randomUUID().toString().take(8)
         lateinit var second:Worker
         val ids=mutableSetOf(first.id)
         val day=LocalDate.now().toString()
@@ -77,6 +78,18 @@ class SiteCrewTimersAndroidTest {
                 val root=instrumentation.uiAutomation.rootInActiveWindow ?: return@await false
                 click(root,caption)
             }
+            fun typeName(value:String)=await("enter worker name: "+value){
+                val root=instrumentation.uiAutomation.rootInActiveWindow ?: return@await false
+                fun nameField(node:AccessibilityNodeInfo):AccessibilityNodeInfo? {
+                    if(node.isEditable && node.contentDescription?.toString()==Labels.text("en",330))return node
+                    for(i in 0 until node.childCount)node.getChild(i)?.let{child->nameField(child)?.let{return it}}
+                    return null
+                }
+                val field=nameField(root) ?: return@await false
+                field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,android.os.Bundle().apply{
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value)
+                })
+            }
             fun rewind(workerId:String?){
                 val state=CrewTimerStore.read(context)
                 val now=ShiftTimerStore.clock(context)
@@ -97,18 +110,7 @@ class SiteCrewTimersAndroidTest {
             tap(first.name)
             tap(save)
             tap(Labels.text("en",327))
-            await("enter a new worker's name directly from the shift dialog"){
-                val root=instrumentation.uiAutomation.rootInActiveWindow ?: return@await false
-                fun nameField(node:AccessibilityNodeInfo):AccessibilityNodeInfo? {
-                    if(node.isEditable && node.contentDescription?.toString()==Labels.text("en",330))return node
-                    for(i in 0 until node.childCount)node.getChild(i)?.let{child->nameField(child)?.let{return it}}
-                    return null
-                }
-                val field=nameField(root) ?: return@await false
-                field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,android.os.Bundle().apply{
-                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,secondName)
-                })
-            }
+            typeName(secondName)
             tap(save)
             assertFalse(dao.workers().any{it.name==secondName})
             tap("Project area: Whole project")
@@ -154,6 +156,33 @@ class SiteCrewTimersAndroidTest {
             await("Home shows running and paused counts"){summaryContains("Running: 1 · Paused: 1")}
             await("Today still counts a worker taking a break"){todayCount(2)}
             await("reopen crew list"){clickTile("site-crew-summary")}
+            val beforeLateArrival=CrewTimerStore.read(context)
+            await("open manual entry directly in the current crew"){clickTile("site-crew-add-worker")}
+            typeName(lateName)
+            tap(save)
+            assertFalse(dao.workers().any{it.name==lateName})
+            tap(Labels.text("en",14))
+            assertEquals(beforeLateArrival,CrewTimerStore.read(context))
+            assertFalse(dao.workers().any{it.name==lateName})
+
+            await("reopen the current crew's manual entry"){clickTile("site-crew-add-worker")}
+            typeName(lateName)
+            tap(save)
+            val lateStart=System.currentTimeMillis()
+            tap(TimerLabels.text("en",1))
+            var lateId=""
+            await("the late arrival is now in the workers directory"){
+                lateId=dao.workers().singleOrNull{it.name==lateName}?.id.orEmpty()
+                lateId.isNotBlank()
+            }
+            ids.add(lateId)
+            await("late arrival starts now in the existing project and area without changing the others"){
+                val state=CrewTimerStore.read(context)
+                val late=state.members.singleOrNull{it.timer.workerId==lateId} ?: return@await false
+                late.timer.projectId==project.id && late.timer.areaId==area.id &&
+                    late.timer.startWall>=lateStart && !late.timer.stopped && !late.timer.paused &&
+                    state.members.filterNot{it.timer.workerId==lateId}==beforeLateArrival.members
+            }
             await("resume second worker"){clickTile("site-crew-pause-"+second.id)}
             await("resume is persisted"){CrewTimerStore.read(context).members.any{it.timer.workerId==second.id && !it.timer.paused}}
             // Advance the persisted wall-clock anchors without sleeping through a real shift.
@@ -176,7 +205,7 @@ class SiteCrewTimersAndroidTest {
             assertEquals(setOf(null,task.id),portions.map{it.taskId}.toSet())
             assertEquals(WorkTime.minutes(shift),portions.sumOf{it.minutes})
             await("return to Home after the shift is saved"){
-                if(todayCount(2)) true else { clickTile("site-crew-home"); false }
+                if(todayCount(3)) true else { clickTile("site-crew-home"); false }
             }
             // The database row can become visible before refresh clears the UI busy flag.
             // A consumed click does not prove that the Home tile navigated.
@@ -236,7 +265,7 @@ class SiteCrewTimersAndroidTest {
             instrumentation.runOnMainSync{activity.finish()}
             CrewTimerStore.save(context,original,CrewTimerStore.read(context))
             db.runInTransaction(Runnable{
-                ids.addAll(dao.workers().filter{it.name==secondName}.map{it.id})
+                ids.addAll(dao.workers().filter{it.name==secondName || it.name==lateName}.map{it.id})
                 dao.shifts().filter{it.workerId in ids}.forEach{dao.deleteShift(it.id)}
                 dao.deleteTaskRecord(task.id)
                 dao.deleteProjectArea(area.id)

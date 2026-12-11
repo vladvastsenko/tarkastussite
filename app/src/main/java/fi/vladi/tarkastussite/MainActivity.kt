@@ -2265,14 +2265,14 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             if(name!=null && name.matches(Regex("(diary|time|tasks|estimate|offer|change|finance|safety|purchase|handover|warranty|shared|checklist)-[a-f0-9-]+[.](pdf|xlsx)|(bundle|tep|backup)-[a-f0-9-]+[.]zip|backup-[a-f0-9-]+[.]tsbackup|drive-preview-[0-9]+[.]pdf"))) {
                 val file=File(cacheDir,name)
                 val privateBackup=SitePrivateBackupAccess.isBackupExport(name)
-                if(privateBackup && !canCreateLocalBackup()){file.delete();return}
+                if(privateBackup && !hasLocalBackupPremium()){file.delete();return}
                 if(resultCode==RESULT_OK && uri!=null) {
                     busy=true
                     worker.execute {
                         val result=runCatching {
                             require(file.isFile)
                             if(file.extension=="pdf")require(SitePdfDestination.isLocalDestination(uri))
-                            if(privateBackup)require(SitePrivateBackupAccess.mayWriteDeviceCopy(canCreateLocalBackup(),uri))
+                            if(privateBackup)require(SitePrivateBackupAccess.mayWriteDeviceCopy(hasLocalBackupPremium(),uri))
                             requireNotNull(contentResolver.openOutputStream(uri,"wt")).use { out -> file.inputStream().use { it.copyTo(out) } }
                             val actual=requireNotNull(contentResolver.openInputStream(uri)).use { DiaryPhotoCodec.digest(it) }
                             check(actual==file.inputStream().use { DiaryPhotoCodec.digest(it) })
@@ -2787,10 +2787,10 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val key=if(zip)233 else if(encrypted)13 else 60
         var keep=false
         val localBackup=SitePrivateBackupAccess.isBackupExport(file.name)
-        if(localBackup && !canCreateLocalBackup()){file.delete();return}
+        if(localBackup && !hasLocalBackupPremium()){file.delete();return}
         val dialog=AlertDialog.Builder(this).setTitle(t(key)).setMessage(if(localBackup)t(265) else exportName ?: file.name)
             .setNegativeButton(t(14),null).setPositiveButton(t(key)) { _,_ ->
-                if(localBackup && !canCreateLocalBackup())return@setPositiveButton
+                if(localBackup && !hasLocalBackupPremium())return@setPositiveButton
                 pendingPdf=file.name;pendingExportName=exportName
                 try {
                     startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
@@ -2901,6 +2901,18 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         })
         if(visible.isEmpty())return
         val live=visible.filterNot{it.timer.stopped}
+        if(live.isNotEmpty()){
+            // Prefer the active crew's project; keep its area/task only when the work context is unambiguous.
+            val cohort=live.filter{it.timer.projectId==startProjectId}.ifEmpty{live}
+            val sharedProject=cohort.map{it.timer.projectId}.distinct().singleOrNull()
+            val sharedArea=cohort.map{it.timer.areaId}.distinct().singleOrNull()
+            val sharedTask=cohort.map{it.task?.id}.distinct().singleOrNull()
+            body.addView(actionButton(t(327),SiteSuiteStyle.Action.PRIMARY){
+                startCrewTimers(sharedProject ?: startProjectId,startFromHome,
+                    enterName=true,crewAreaId=sharedArea,crewTaskId=sharedTask,
+                    crewProjectIds=cohort.mapTo(hashSetOf()){it.timer.projectId})
+            }.apply{tag="site-crew-add-worker"})
+        }
         if(live.size>1)body.addView(button(copy.stopAll){
             if(busy || interceptOfflineWork())return@button
             workDialog().setTitle(copy.stopAll+"?")
@@ -2951,7 +2963,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         crewTimerTick.run()
     }
 
-    private fun startCrewTimers(projectId:String?,fromHome:Boolean){
+    private fun startCrewTimers(projectId:String?,fromHome:Boolean,enterName:Boolean=false,
+                                crewAreaId:String?=null,crewTaskId:String?=null,
+                                crewProjectIds:Set<String> = emptySet()){
         if(busy || interceptOfflineWork())return
         if(projects.isEmpty()){Toast.makeText(this,t(16),Toast.LENGTH_LONG).show();return}
         val initial=runCatching{
@@ -2963,8 +2977,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val f=form()
         f.addView(label(CrewTimerLabels.get(language).title,18f))
         val staged=linkedMapOf<String,Worker>()
-        val selected=workerPicker(f,43,if(fromHome)emptySet() else setOfNotNull(timeWorkerId),eligible=choices)
-        f.addView(button(t(327)){
+        val selected=workerPicker(f,43,if(fromHome || enterName)emptySet() else setOfNotNull(timeWorkerId),eligible=choices)
+        fun enterWorkerName(){
             val entry=form()
             val name=field(entry,330).apply{
                 filters=arrayOf(android.text.InputFilter.LengthFilter(160))
@@ -2985,12 +2999,17 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     }
                 }
             }
-        })
-        val sites=projects.toList()
+        }
+        f.addView(button(t(327),::enterWorkerName))
+        val sites=projects.filter{!enterName || it.id in crewProjectIds}
+        if(sites.isEmpty()){invalid();return}
         val p=spinner(f,1,sites.map{it.name+" · "+it.street},sites.indexOfFirst{it.id==projectId})
-        var chosen:SiteTask?=null
-        val taskView=label(t(71),14f)
-        val area=areaPicker(f,p,sites,if(fromHome)null else timeAreaFilter,
+        var chosen=tasks.firstOrNull{
+            it.id==crewTaskId && it.projectId==projectId &&
+                (taskAreaIds[it.id]==null || taskAreaIds[it.id]==crewAreaId)
+        }
+        val taskView=label(chosen?.title ?: t(71),14f)
+        val area=areaPicker(f,p,sites,if(enterName)crewAreaId else if(fromHome)null else timeAreaFilter,
             projectChanged={
                 if(chosen?.projectId!=sites.getOrNull(p.selectedItemPosition)?.id){chosen=null;taskView.text=t(71)}
             },areaChanged={selectedArea->
@@ -3041,6 +3060,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 }
             }
         }
+        if(enterName)enterWorkerName()
     }
 
     private fun chooseCrewTask(timer:ShiftTimer){
@@ -4888,14 +4908,20 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 !WorkspaceAccess.overlap(it,prefs.getString("tep_tree",null)) &&
                 WorkspaceAccess.persisted(contentResolver,Uri.parse(it))
         }
-    private fun canCreateLocalBackup():Boolean =
+    private fun hasLocalBackupPremium():Boolean =
         hasSiteOfflineEntitlement()
     private fun privateBackupSettings(){
         body.addView(label(SiteBackupLabels.title(language),20f))
-        if(canCreateLocalBackup())body.addView(outlineButton(t(263),R.drawable.ic_suite_backup){createSiteBackup()})
-        // Previously exported archives remain recoverable after Premium ends.
+        if(!hasLocalBackupPremium()){
+            if(account.enabled)body.addView(outlineButton(t(353),R.drawable.ic_suite_backup){
+                accountPageOpen=true;render();refreshPremium()
+            })
+            return
+        }
+        body.addView(outlineButton(t(263),R.drawable.ic_suite_backup){createSiteBackup()})
         body.addView(outlineButton(t(264),R.drawable.ic_suite_backup){
             workDialog().setTitle(t(264)).setMessage(t(266)).setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
+                if(!hasLocalBackupPremium())return@setPositiveButton
                 try{startActivityForResult(SitePrivateBackupAccess.deviceRestoreIntent(),110)}
                 catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
             }.show()
@@ -5081,12 +5107,12 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
 
     private fun createSiteBackup() {
-        if(busy || !canCreateLocalBackup())return
+        if(busy || !hasLocalBackupPremium())return
         val settings=SiteBackup.Settings(language,defaultDocumentLanguage(),prefs.getBoolean("onboarding_complete",false),prefs.getString("tep_workspace",null),defaultCurrency())
         val file=File(cacheDir,"backup-"+java.util.UUID.randomUUID()+".zip")
         busy=true;worker.execute{
             val result=runCatching{
-                check(canCreateLocalBackup())
+                check(hasLocalBackupPremium())
                 SiteBackup.write(file,SiteDatabase.get(this),filesDir,settings.copy(calendar=SiteCalendar.snapshot(this),profile=BackupProfile.snapshot(prefs)))
             }
             runOnUiThread{
@@ -5123,19 +5149,21 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     private fun restoreSiteBackup(uri:Uri) {
         if(busy)return
-        if(!SitePrivateBackupAccess.mayReadDeviceCopy(uri)){
+        if(!SitePrivateBackupAccess.mayReadDeviceCopy(hasLocalBackupPremium(),uri)){
             Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return
         }
         busy=true
         worker.execute{
             // Sniff the stream, not the extension: legacy ZIPs are still accepted.
             val result=runCatching<Pair<Pair<SiteBackup.Settings,Boolean>?,File?>>{
+                check(SitePrivateBackupAccess.mayReadDeviceCopy(hasLocalBackupPremium(),uri))
                 requireNotNull(contentResolver.openInputStream(uri)).buffered().use{input->
                     input.mark(8)
                     val header=ByteArray(8)
                     java.io.DataInputStream(input).readFully(header)
                     input.reset()
                     if(!header.contentEquals("TSITEENC".toByteArray(Charsets.US_ASCII))){
+                        check(hasLocalBackupPremium())
                         return@use Pair(restoreSiteBackupData(input),null as File?)
                     }
                     val file=File.createTempFile("site-encrypted-import-",".tmp",cacheDir)
@@ -5163,13 +5191,18 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
     }
     private fun restoreEncryptedLocal(file:File,password:CharArray){
+        if(!hasLocalBackupPremium()){
+            password.fill(' ');file.delete();Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return
+        }
         busy=true
         worker.execute{
             val result=runCatching{
+                check(hasLocalBackupPremium())
                 val stage=kotlin.io.path.createTempDirectory(cacheDir.toPath(),"site-local-restore-").toFile()
                 try{
                     val zip=File(stage,"data.zip")
                     BackupEncryption.decrypt(file,zip,password)
+                    check(hasLocalBackupPremium())
                     zip.inputStream().use{restoreSiteBackupData(it)}
                 }finally{stage.deleteRecursively()}
             }

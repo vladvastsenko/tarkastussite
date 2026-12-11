@@ -3,7 +3,7 @@ package fi.vladi.tarkastussite
 import android.content.Intent
 import android.net.Uri
 
-/** Device recovery remains available without Premium; cloud copies use the separate signed-in flow. */
+/** Personal backup read/write require Premium; cloud copies use the separate signed-in flow. */
 internal object SitePrivateBackupAccess {
     private val cacheName=Regex("backup-[a-f0-9-]+[.](zip|tsbackup)")
 
@@ -16,6 +16,6 @@ internal object SitePrivateBackupAccess {
         putExtra(Intent.EXTRA_LOCAL_ONLY,true)
     }
 
-    fun mayReadDeviceCopy(uri:Uri)=SitePdfDestination.isLocalDestination(uri)
-    fun mayWriteDeviceCopy(premium:Boolean,uri:Uri)=premium && mayReadDeviceCopy(uri)
+    fun mayReadDeviceCopy(premium:Boolean,uri:Uri)=premium && SitePdfDestination.isLocalDestination(uri)
+    fun mayWriteDeviceCopy(premium:Boolean,uri:Uri)=mayReadDeviceCopy(premium,uri)
 }

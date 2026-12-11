@@ -41,10 +41,15 @@ internal object SiteGuide {
             require(chapter.getString("id") == id)
             val heading = if(id=="drive")CommonDrivePdf.openLabel(locale) else chapter.getString("heading")
             val paragraphs = when (id) {
+                "time" -> listOf(
+                    "${text(56)} → ${CrewTimerLabels.get(locale).title} → ${text(327)} → ${text(330)} → ${text(13)} → ${TimerLabels.text(locale,1)}",
+                    "${text(56)} → ${CrewTimerLabels.get(locale).title} → ${text(43)}",
+                    chapter.getJSONArray("body").getString(1)
+                )
                 "backup" -> listOf(
                     "${text(3)} → ${SiteBackupLabels.title(locale)} → ${text(263)} (Premium)",
                     text(265),
-                    "${text(3)} → ${SiteBackupLabels.title(locale)} → ${text(264)}",
+                    "${text(3)} → ${SiteBackupLabels.title(locale)} → ${text(264)} (Premium)",
                     text(266),
                     "${text(370)}: ${text(371)}"
                 )
