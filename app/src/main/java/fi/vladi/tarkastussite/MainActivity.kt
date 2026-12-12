@@ -2978,15 +2978,22 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 })
             }else{
                 val proposal=member.proposal()
-                if(proposal!=null)panel.addView(button(timerLabel(5)){saveStoppedCrewTimers(setOf(timer.workerId))})
-                else panel.addView(label(timerLabel(6),14f))
-                panel.addView(button(t(34)){
-                    workDialog().setTitle(t(34))
-                        .setMessage(RecordDeleteLabels.get(language).confirm+"\n\n"+names[timer.workerId]?.name.orEmpty())
-                        .setNegativeButton(t(14),null).setPositiveButton(t(34)){_,_->
+                val draftCopy=CrewDraftLabels.get(language)
+                panel.addView(label(draftCopy.pending,14f).apply{tag="site-crew-pending-"+timer.workerId})
+                if(proposal!=null){
+                    if(shifts.any{it.id!=timer.id && it.workerId==timer.workerId && WorkTime.overlaps(it,proposal.shift)})
+                        panel.addView(label(t(55),14f).apply{tag="site-crew-overlap-"+timer.workerId})
+                    panel.addView(actionButton(timerLabel(5),SiteSuiteStyle.Action.PRIMARY){
+                        shiftDialog(null,crewPortions=crewShiftAllocations(proposal),crewDraft=member)
+                    }.apply{tag="site-crew-review-"+timer.workerId})
+                } else panel.addView(label(timerLabel(6),14f))
+                panel.addView(actionButton(draftCopy.discard,SiteSuiteStyle.Action.SECONDARY){
+                    workDialog().setTitle(draftCopy.discard)
+                        .setMessage(draftCopy.pending+"\n\n"+names[timer.workerId]?.name.orEmpty())
+                        .setNegativeButton(t(14),null).setPositiveButton(draftCopy.discard){_,_->
                             changeCrewState{current,_->current.clearSaved(timer.workerId,timer.id)}
                         }.show()
-                })
+                }.apply{tag="site-crew-discard-draft-"+timer.workerId})
             }
             body.addView(panel,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
         }
@@ -3128,31 +3135,40 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         // Saving already-stopped work is the second half of Stop, even if Free loses network now.
         refresh{
             val state=CrewTimerStore.read(this)
-            val alreadySaved=dao.shifts().mapTo(hashSetOf()){it.id}
-            var writeFailed=false
             for(member in state.members.filter{it.timer.workerId in workerIds && it.timer.stopped}){
                 val timer=member.timer
-                val result=runCatching{
-                    if(timer.id !in alreadySaved){
+                runCatching{
+                    if(dao.shiftById(timer.id)==null){
                         val proposal=member.proposal() ?: return@runCatching
                         dao.saveCrewShiftInArea(proposal.shift,crewShiftAllocations(proposal),timer.areaId?.takeIf{dao.projectArea(it)?.projectId==timer.projectId})
                     }
-                    val current=CrewTimerStore.read(this)
-                    CrewTimerStore.save(this,current.clearSaved(timer.workerId,timer.id),current)
+                    clearCommittedCrewDraft(timer)
+                }.onFailure{
+                    // Other workers may already be committed. Always reload the real database
+                    // snapshot and leave this stopped draft available for review.
+                    android.util.Log.w("SiteCrewTimer","Stopped shift pending: "+it.javaClass.simpleName)
                 }
-                if(result.isFailure)writeFailed=true
             }
-            check(!writeFailed)
         }
+    }
+
+    private fun clearCommittedCrewDraft(timer:ShiftTimer){
+        runCatching{
+            val current=CrewTimerStore.read(this)
+            CrewTimerStore.save(this,current.clearSaved(timer.workerId,timer.id),current)
+        }.onFailure{android.util.Log.w("SiteCrewTimer","Saved shift draft cleanup deferred")}
     }
 
     private fun shiftDialog(old:WorkShift?,draft:WorkShift?=null,newProjectId:String?=timeProjectId,
                             newDate:LocalDate=LocalDate.now(),initialWorkerIds:Set<String> = setOfNotNull(timeWorkerId),
-                            crewPortions:List<ShiftTaskTime> = emptyList()) {
+                            crewPortions:List<ShiftTaskTime> = emptyList(),crewDraft:CrewMember?=null) {
         if(workers.isEmpty() || projects.isEmpty()) { Toast.makeText(this,t(54),Toast.LENGTH_LONG).show(); return }
         val f=form()
-        val initial=old ?: draft
-        if(draft!=null && (workers.none{it.id==draft.workerId} || projects.none{it.id==draft.projectId})){invalid();return}
+        val crewDraftShift=crewDraft?.proposal()?.shift
+        if(crewDraft!=null && (crewDraftShift==null || crewPortions.isEmpty())){invalid();return}
+        val unsaved=draft ?: crewDraftShift
+        val initial=old ?: unsaved
+        if(unsaved!=null && (workers.none{it.id==unsaved.workerId} || projects.none{it.id==unsaved.projectId})){invalid();return}
         val manualBatch=initial==null
         val shiftWorkers=workers.toList()
         var updateTotal:()->Unit={}
@@ -3160,12 +3176,24 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val w=if(manualBatch)null else spinner(f,43,shiftWorkers.map{it.name+" · "+it.employer},
             shiftWorkers.indexOfFirst{it.id==initial?.workerId})
         val p=spinner(f,1,projects.map{it.name+" · "+it.street},projects.indexOfFirst{it.id==(initial?.projectId ?: newProjectId)})
-        val crewEdit=old!=null && crewPortions.isNotEmpty()
+        val crewEdit=(old!=null || crewDraft!=null) && crewPortions.isNotEmpty()
         if(crewEdit){w?.isEnabled=false;p.isEnabled=false}
-        val area=areaPicker(f,p,projects.toList(),if(old!=null)shiftAreaIds[old.id] else timeAreaFilter)
+        val area:()->String? = if(crewDraft==null){
+            areaPicker(f,p,projects.toList(),if(old!=null)shiftAreaIds[old.id] else timeAreaFilter)
+        } else {
+            val copy=ProjectAreaLabels.get(language)
+            val capturedArea=crewDraft.timer.areaId
+            f.addView(label(copy.area+": "+(projectAreas.firstOrNull{it.id==capturedArea}?.name ?: copy.wholeProject)))
+            val keptArea:()->String? = {capturedArea}
+            keptArea
+        }
         val date=dateField(f,12,initial?.date ?: newDate.toString())
-        val start=field(f,46,WorkTime.formatTime(initial?.startMinute ?: 420))
-        val end=field(f,47,WorkTime.formatTime(initial?.endMinute ?: 930))
+        val start=field(f,46,WorkTime.formatTime(initial?.startMinute ?: 420)).apply{
+            if(crewDraft!=null)contentDescription=t(46)
+        }
+        val end=field(f,47,WorkTime.formatTime(initial?.endMinute ?: 930)).apply{
+            if(crewDraft!=null)contentDescription=t(47)
+        }
         fun picker(input: EditText) {
             input.setOnClickListener {
                 val m=WorkTime.parseTime(input.text.toString()) ?: 0
@@ -3221,7 +3249,12 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             } else {
                 val areaId=area()
                 refresh{
-                    if(manualBatch)dao.saveManualShiftsInArea(values,false,true,areaId)
+                    if(crewDraft!=null){
+                        check(CrewTimerStore.read(this).members.any{it==crewDraft})
+                        check(dao.shiftById(crewDraft.timer.id)==null)
+                        dao.saveCrewShiftInArea(values.single(),requireNotNull(corrected),areaId)
+                        clearCommittedCrewDraft(crewDraft.timer)
+                    } else if(manualBatch)dao.saveManualShiftsInArea(values,false,true,areaId)
                     else {
                         if(draft!=null){
                             check(ShiftTimerStore.read(this)?.let{it.id==draft.id && it.stopped}==true)
