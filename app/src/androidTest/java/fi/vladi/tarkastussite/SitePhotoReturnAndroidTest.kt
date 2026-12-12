@@ -77,11 +77,11 @@ class SitePhotoReturnAndroidTest {
                     scenario.recreate()
                     scenario.onActivity { activity ->
                         if(defectCamera) {
-                            activity.onActivityResult(PhotoCapture.REQUEST,Activity.RESULT_OK,null)
+                            activity.dispatchFixtureResult(PhotoCapture.REQUEST,Activity.RESULT_OK,null)
                         } else {
                             val result=Intent().setData(PhotoCapture.uri(ctx,file)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             // Gallery and system Files deliver the same request code and result.
-                            activity.onActivityResult(101,Activity.RESULT_OK,result)
+                            activity.dispatchFixtureResult(101,Activity.RESULT_OK,result)
                         }
                     }
                     await("photo attached to the original row") {
@@ -115,6 +115,12 @@ class SitePhotoReturnAndroidTest {
                 if(prior==null)remove(SiteGuidePreference.DONT_SHOW) else putBoolean(SiteGuidePreference.DONT_SHOW,prior)
             }.commit()
         }
+    }
+
+    private fun MainActivity.dispatchFixtureResult(request:Int,result:Int,data:Intent?) {
+        MainActivity::class.java.getDeclaredMethod(
+            "onActivityResult",Int::class.javaPrimitiveType,Int::class.javaPrimitiveType,Intent::class.java
+        ).apply{isAccessible=true}.invoke(this,request,result,data)
     }
 
     private fun MainActivity.setPending(name:String,value:Any) {
