@@ -284,4 +284,126 @@ class SiteCrewTimersAndroidTest {
             }.commit()
         }
     }
+
+    @Test fun stopAllKeepsOverlappingDraftAndReviewSavesOnlyAfterCorrection(){
+        assertTrue(CrewDraftLabels.complete())
+        val context=instrumentation.targetContext
+        val prefs=context.getSharedPreferences("site_settings",Context.MODE_PRIVATE)
+        val guide=context.getSharedPreferences(SiteGuidePreference.PREFS,Context.MODE_PRIVATE)
+        val previous=prefs.all
+        val oldGuide=guide.all[SiteGuidePreference.DONT_SHOW] as? Boolean
+        val db=SiteDatabase.get(context);val dao=db.dao()
+        val client=Client(name="Pending shift test client")
+        val project=Project(clientId=client.id,name="Pending shift test project")
+        val area=ProjectArea(projectId=project.id,name="Pending shift test area")
+        val a=Worker(name="Pending shift test worker A")
+        val b=Worker(name="Pending shift test worker B")
+        val workerIds=setOf(a.id,b.id)
+        val original=CrewTimerStore.read(context)
+        val now=ShiftTimerStore.clock(context)
+        val started=now.wall-124L*60_000L
+        val startAtUtc=java.time.Instant.ofEpochMilli(started).atOffset(java.time.ZoneOffset.UTC)
+        // Keep the synthetic work and edited clock times on the same local date.
+        val zone=java.time.ZoneOffset.ofHours(10-startAtUtc.hour)
+        val taskDay=startAtUtc.withOffsetSameInstant(zone).toLocalDate().toString()
+        val task=SiteTask(projectId=project.id,title="Pending shift task fixture",startDate=taskDay,endDate=taskDay)
+        val timed=original.start(listOf(a.id,b.id),project.id,CrewTask(task.id,task.title),
+            ShiftTimer.Clock(started,0,-1),zone,area.id)
+        val pendingTimer=timed.members.single{it.timer.workerId==a.id}.timer
+        val cleanTimer=timed.members.single{it.timer.workerId==b.id}.timer
+        val initial=requireNotNull(pendingTimer.transition(now,pause=false,stop=true).proposal())
+        val conflict=initial.copy(id=java.util.UUID.randomUUID().toString(),
+            endMinute=initial.startMinute+15,breakMinutes=0,overnight=false,notes="Existing shift must not change")
+        val correctedStart=initial.startMinute+20
+        dao.insertClient(client);dao.insertProject(project);dao.insertWorker(a);dao.insertWorker(b)
+        dao.saveProjectArea(area,false)
+        dao.saveTaskInArea(task,false,emptyList(),emptyList(),area.id)
+        dao.saveShift(conflict,false)
+        CrewTimerStore.save(context,timed,original)
+        prefs.edit().putString("ui_language","en").putBoolean("onboarding_complete",true)
+            .putString("home_project",project.id).remove(SiteBiometric.PREFERENCE).commit()
+        guide.edit().putBoolean(SiteGuidePreference.DONT_SHOW,true).commit()
+        val activity=instrumentation.startActivitySync(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        try{
+            fun clickTile(tag:String):Boolean=onMain{
+                val root=activity.window.decorView
+                root.hasWindowFocus() && root.findViewWithTag<View>(tag)?.performClick()==true
+            }
+            fun tap(caption:String)=await(caption){
+                val root=instrumentation.uiAutomation.rootInActiveWindow ?: return@await false
+                click(root,caption)
+            }
+            await("open two running workers"){clickTile("site-crew-summary")}
+            await("stop both workers"){clickTile("site-crew-stop-all")}
+            tap(CrewTimerLabels.get("en").stopAll)
+            await("only the unblocked shift commits"){
+                dao.shiftById(cleanTimer.id)!=null && dao.shiftById(pendingTimer.id)==null &&
+                    CrewTimerStore.read(context).members.any{it.timer.id==pendingTimer.id && it.timer.stopped}
+            }
+            await("one stopped draft explicitly identifies overlap"){
+                onMain{
+                    val root=activity.window.decorView
+                    root.findViewWithTag<android.widget.TextView>("site-crew-pending-"+a.id)?.text?.toString()==
+                        CrewDraftLabels.get("en").pending &&
+                        root.findViewWithTag<View>("site-crew-overlap-"+a.id)!=null &&
+                        root.findViewWithTag<View>("site-crew-pending-"+b.id)==null
+                }
+            }
+            val pending=CrewTimerStore.read(context).members.single{it.timer.id==pendingTimer.id}
+            await("discard is explicit and can be canceled"){clickTile("site-crew-discard-draft-"+a.id)}
+            tap(Labels.text("en",14))
+            assertTrue(CrewTimerStore.read(context).members.contains(pending))
+            await("open the stopped draft for correction"){clickTile("site-crew-review-"+a.id)}
+            val save=Labels.text("en",13)
+            tap(save)
+            assertNull(dao.shiftById(pendingTimer.id))
+            assertEquals(conflict,dao.shiftById(conflict.id))
+            await("edit the draft start time without editing the saved row"){
+                val root=instrumentation.uiAutomation.rootInActiveWindow ?: return@await false
+                fun byCaption(node:AccessibilityNodeInfo):AccessibilityNodeInfo? {
+                    if(node.isEditable && node.contentDescription?.toString()==Labels.text("en",46))return node
+                    for(i in 0 until node.childCount)node.getChild(i)?.let{child->byCaption(child)?.let{return it}}
+                    return null
+                }
+                (byCaption(root) ?: return@await false).performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,android.os.Bundle().apply{
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,WorkTime.formatTime(correctedStart))
+                })
+            }
+            tap(save)
+            await("corrected draft commits once and timer disappears"){
+                dao.shiftById(pendingTimer.id)?.startMinute==correctedStart &&
+                    CrewTimerStore.read(context).members.none{it.timer.id==pendingTimer.id}
+            }
+            val fixed=requireNotNull(dao.shiftById(pendingTimer.id))
+            assertEquals(a.id,fixed.workerId)
+            assertEquals(project.id,fixed.projectId)
+            assertEquals(area.id,dao.workShiftAreas().single{it.shiftId==fixed.id}.areaId)
+            assertEquals(task.id,dao.shiftTaskTimesForShift(fixed.id).single().taskId)
+            assertEquals(WorkTime.minutes(fixed),dao.shiftTaskTimesForShift(fixed.id).single().minutes)
+            assertEquals(conflict,dao.shiftById(conflict.id))
+            assertEquals(3,dao.shifts().count{it.workerId in workerIds})
+        } finally {
+            instrumentation.runOnMainSync{activity.finish()}
+            instrumentation.waitForIdleSync()
+            val active=CrewTimerStore.read(context)
+            CrewTimerStore.save(context,active.copy(members=active.members.filterNot{it.timer.workerId in workerIds}),active)
+            db.runInTransaction(Runnable{
+                dao.shifts().filter{it.workerId in workerIds}.forEach{dao.deleteShift(it.id)}
+                dao.deleteTaskRecord(task.id)
+                dao.deleteProjectArea(area.id)
+                val sql=db.openHelper.writableDatabase
+                for(id in workerIds)sql.execSQL("DELETE FROM workers WHERE id=?",arrayOf(id))
+                sql.execSQL("DELETE FROM projects WHERE id=?",arrayOf(project.id))
+                sql.execSQL("DELETE FROM clients WHERE id=?",arrayOf(client.id))
+            })
+            prefs.edit().apply{
+                for(k in listOf("ui_language","onboarding_complete","home_project",SiteBiometric.PREFERENCE)){
+                    when(val v=previous[k]){is String->putString(k,v);is Boolean->putBoolean(k,v);else->remove(k)}
+                }
+            }.commit()
+            guide.edit().apply{
+                if(oldGuide==null)remove(SiteGuidePreference.DONT_SHOW) else putBoolean(SiteGuidePreference.DONT_SHOW,oldGuide)
+            }.commit()
+        }
+    }
 }
