@@ -39,21 +39,21 @@ internal object SitePdfDestination {
             DocumentsContract.getTreeDocumentId(selected)==DocumentsContract.getTreeDocumentId(expected)
     }.getOrDefault(false)
 
-    data class Pending(val cacheName:String,val name:String,val tree:String,val uid:String,val sourceName:String?) {
+    data class Pending(val cacheName:String,val name:String,val tree:String,val authorization:String,val sourceName:String?) {
         fun cacheFile(root:File):File? = cacheName.takeIf{SitePdfDestination.cacheName.matches(it)}
             ?.let{File(root,it)}?.takeIf{it.isFile && it.canonicalFile.parentFile==root.canonicalFile}
         fun store(out:Bundle){
             out.putString("pdfShareCache",cacheName)
             out.putString("pdfShareName",name)
             out.putString("pdfShareTree",tree)
-            out.putString("pdfShareUid",uid)
+            out.putString("pdfShareAuthorization",authorization)
             out.putString("pdfShareSource",sourceName)
         }
         companion object {
             fun restore(state:Bundle?):Pending? {
                 state ?: return null
                 return Pending(state.getString("pdfShareCache") ?: return null,state.getString("pdfShareName") ?: return null,
-                    state.getString("pdfShareTree") ?: return null,state.getString("pdfShareUid") ?: return null,state.getString("pdfShareSource"))
+                    state.getString("pdfShareTree") ?: return null,state.getString("pdfShareAuthorization") ?: return null,state.getString("pdfShareSource"))
             }
         }
     }

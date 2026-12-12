@@ -26,7 +26,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private var automaticUnlockOffered = false
     private var credentialSuccess: (() -> Unit)? = null
     private val pendingLockedResults = mutableListOf<Triple<Int, Int, Intent?>>()
-    private var sharedFolderPickerUid: String? = null
+    private var sharedFolderPickerAuthorization: String? = null
 
     private fun locked() = appLock.locked(prefs.getBoolean(SiteBiometric.PREFERENCE, false))
 
@@ -146,8 +146,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
     }
     private fun hasSiteOfflineEntitlement():Boolean =
-        siteOfflineEntitled(account.developerFree(),account.offlinePremium(),GuestTrial.active(guestTrial))
-    private fun workRestricted():Boolean=account.enabled && !internet.online && !hasSiteOfflineEntitlement()
+        siteOfflineEntitled(premium.developerFree(),premium.offlinePremium(),GuestTrial.active(guestTrial))
+    private fun workRestricted():Boolean=premium.enabled && !internet.online && !hasSiteOfflineEntitlement()
     private fun interceptOfflineWork():Boolean {
         if(firstWelcome || locked() || !workRestricted())return false
         showOrHideOfflineGate()
@@ -186,15 +186,15 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         runCatching{startActivity(intent)}.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
     }
     private fun canStartOfflineTrial():Boolean =
-        trialAvailable() && guestTrial==null && !account.status().signedIn
+        trialAvailable() && guestTrial==null && !premium.offlinePremium()
 
     private fun offlinePremiumInfo(copy:SiteOfflineLabels.Copy):AlertDialog {
         val actions=form()
-        actions.addView(label(copy.benefit+"\n\n"+premiumTerms(language).first,16f))
+        actions.addView(label(copy.benefit+"\n\n"+premiumTerms(language),16f))
         actions.addView(button(copy.network){
             safeOfflineIntent(Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS))
         })
-        if(account.checkoutEnabled)actions.addView(button(copy.subscription){
+        if(premium.checkoutEnabled)actions.addView(button(copy.subscription){
             val uri=Uri.parse("https://play.google.com/store/account/subscriptions")
             safeOfflineIntent(Intent(Intent.ACTION_VIEW,uri))
         })
@@ -245,11 +245,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
 
     private val worker = Executors.newSingleThreadExecutor()
-    private val accountDelegate=lazy{SiteAccount(this)}
-    private val account by accountDelegate
+    private val premiumDelegate=lazy{SitePremium(this,{internet.validated()},::onPremiumChanged)}
+    private val premium by premiumDelegate
     private val adsDelegate=lazy{SiteAds(this)}
     private val ads by adsDelegate
-    private var accountPageOpen=false
+    private var premiumPageOpen=false
     private lateinit var dao: SiteDao
     private lateinit var root: LinearLayout
     private lateinit var body: LinearLayout
@@ -343,7 +343,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private var pendingDiaryId: String? = null
     private var pendingPdf: String? = null
     private var pendingExportName: String? = null
-    private var pendingPrivateBackupUid:String?=null
+    private var pendingPrivateBackupAuthorization:String?=null
     private var pendingSharedPdfSave: SitePdfDestination.Pending? = null
     private var workers = emptyList<Worker>()
     private var diaryWorkerIds=emptyMap<String,List<String>>()
@@ -516,14 +516,14 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 finally{isEnabled=true}
             }
         })
-        sharedFolderPickerUid=state?.getString("sharedFolderPickerUid")
+        sharedFolderPickerAuthorization=state?.getString("sharedFolderPickerAuthorization")
         language = prefs.getString("ui_language", "en") ?: "en"
         checklistProjectId=state?.getString("checklistProjectId");stockProjectId=state?.getString("stockProjectId")
         screen = state?.getInt("screen") ?: SiteNavigation.HOME
         if(screen !in SiteNavigation.screens) screen=SiteNavigation.HOME
         personalSettingsOpen=screen==3 && state?.getBoolean("personalSettingsOpen")==true
         pdfLayoutOpen=screen==3 && state?.getBoolean("pdfLayoutOpen")==true
-        accountPageOpen=screen==3 && state?.getBoolean("accountPageOpen")==true
+        premiumPageOpen=screen==3 && state?.getBoolean("premiumPageOpen")==true
         calendarDay=runCatching{LocalDate.parse(state?.getString("calendarDay") ?: LocalDate.now().toString())}.getOrDefault(LocalDate.now())
         calendarStart=runCatching{java.time.YearMonth.parse(state?.getString("calendarStart") ?: java.time.YearMonth.from(calendarDay).toString())}.getOrDefault(java.time.YearMonth.from(calendarDay))
         intent.getStringExtra("calendar_day")?.let{value->
@@ -547,7 +547,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         pendingDiaryId = state?.getString("pendingDiaryId")
         pendingPdf = state?.getString("pendingPdf")
         pendingExportName = state?.getString("pendingExportName")
-        pendingPrivateBackupUid=state?.getString("pendingPrivateBackupUid")
+        pendingPrivateBackupAuthorization=state?.getString("pendingPrivateBackupAuthorization")
         pendingSharedPdfSave = SitePdfDestination.Pending.restore(state)
         taskAreaFilter=state?.getString("taskAreaFilter")
         timeAreaFilter=state?.getString("timeAreaFilter")
@@ -601,9 +601,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         if(locked()) render() else startUnlockedSite()
     }
     override fun onSaveInstanceState(outState: Bundle) {
-        outState.putString("sharedFolderPickerUid",sharedFolderPickerUid)
+        outState.putString("sharedFolderPickerAuthorization",sharedFolderPickerAuthorization)
         pendingSharedPdfSave?.store(outState)
-        outState.putString("pendingPrivateBackupUid",pendingPrivateBackupUid)
+        outState.putString("pendingPrivateBackupAuthorization",pendingPrivateBackupAuthorization)
         outState.putString("pendingSiteDefect",pendingSiteDefect)
         outState.putString("defectsProjectId",defectsProjectId)
         outState.putBoolean("guideVisible", guideVisible)
@@ -612,7 +612,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         outState.putBoolean("guideDontShowChecked", guideDontShowChecked)
         outState.putString("pendingExportName", pendingExportName)
         outState.putString("taskAreaFilter",taskAreaFilter);outState.putString("timeAreaFilter",timeAreaFilter)
-        outState.putString("checklistProjectId",checklistProjectId);outState.putString("stockProjectId",stockProjectId);outState.putInt("screen", screen); outState.putBoolean("personalSettingsOpen",personalSettingsOpen);outState.putBoolean("pdfLayoutOpen",pdfLayoutOpen);outState.putBoolean("accountPageOpen",accountPageOpen); outState.putString("calendarDay",calendarDay.toString());outState.putString("calendarStart",calendarStart.toString()); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("firstWelcome",firstWelcome); outState.putLong("welcomeDeadline",welcomeDeadline); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); outState.putString("selectedHandoverId",selectedHandoverId); outState.putString("handoverProjectId",handoverProjectId); outState.putString("selectedWarrantyId",selectedWarrantyId); outState.putString("warrantyProjectId",warrantyProjectId); outState.putString("pendingWarrantyEvent",pendingWarrantyEvent); outState.putString("pendingWarrantyPhase",pendingWarrantyPhase); outState.putString("bundleProjectId",bundleProjectId);outState.putBoolean("bundleInternal",bundleInternal);outState.putStringArrayList("bundleSelection",ArrayList(bundleSelection)); outState.putString("homeProjectId",homeProjectId);outState.putString("estimateProjectId",estimateProjectId); outState.putString("pendingCameraName",pendingCameraName);outState.putInt("pendingCameraTarget",pendingCameraTarget);outState.putString("pendingHandoverDefect",pendingHandoverDefect);outState.putString("pendingHandoverPhase",pendingHandoverPhase);markupView?.let{view->
+        outState.putString("checklistProjectId",checklistProjectId);outState.putString("stockProjectId",stockProjectId);outState.putInt("screen", screen); outState.putBoolean("personalSettingsOpen",personalSettingsOpen);outState.putBoolean("pdfLayoutOpen",pdfLayoutOpen);outState.putBoolean("premiumPageOpen",premiumPageOpen); outState.putString("calendarDay",calendarDay.toString());outState.putString("calendarStart",calendarStart.toString()); outState.putString("diaryProjectId", diaryProjectId); outState.putString("pendingDiaryId",pendingDiaryId); outState.putString("pendingPdf",pendingPdf); outState.putString("timeProjectId",timeProjectId); outState.putString("timeWorkerId",timeWorkerId); outState.putString("timeFrom",timeFrom?.toString()); outState.putString("timeTo",timeTo?.toString()); outState.putString("taskProjectId",taskProjectId); outState.putString("taskStatus",taskStatus); outState.putString("selectedEstimateId",selectedEstimateId); outState.putString("changeEstimateId",changeEstimateId); outState.putString("financeProjectId",financeProjectId); outState.putString("financeCurrency",financeCurrency); outState.putString("financeEstimateId",financeEstimateId); outState.putString("pendingReceiptId",pendingReceiptId); outState.putString("pendingScanProjectId",pendingScanProjectId); outState.putString("pendingScanCurrency",pendingScanCurrency); outState.putBoolean("welcomeVisible",welcomeVisible); outState.putBoolean("firstWelcome",firstWelcome); outState.putLong("welcomeDeadline",welcomeDeadline); outState.putString("selectedSafetyId",selectedSafetyId); outState.putString("safetyProjectId",safetyProjectId); outState.putString("pendingSafetyFinding",pendingSafetyFinding); outState.putString("pendingSafetyPhase",pendingSafetyPhase); outState.putString("purchaseProjectId",purchaseProjectId); outState.putString("selectedPurchaseId",selectedPurchaseId); outState.putString("selectedHandoverId",selectedHandoverId); outState.putString("handoverProjectId",handoverProjectId); outState.putString("selectedWarrantyId",selectedWarrantyId); outState.putString("warrantyProjectId",warrantyProjectId); outState.putString("pendingWarrantyEvent",pendingWarrantyEvent); outState.putString("pendingWarrantyPhase",pendingWarrantyPhase); outState.putString("bundleProjectId",bundleProjectId);outState.putBoolean("bundleInternal",bundleInternal);outState.putStringArrayList("bundleSelection",ArrayList(bundleSelection)); outState.putString("homeProjectId",homeProjectId);outState.putString("estimateProjectId",estimateProjectId); outState.putString("pendingCameraName",pendingCameraName);outState.putInt("pendingCameraTarget",pendingCameraTarget);outState.putString("pendingHandoverDefect",pendingHandoverDefect);outState.putString("pendingHandoverPhase",pendingHandoverPhase);markupView?.let{view->
             val name=markupDraftName ?: PhotoDraft.newName().also{markupDraftName=it}
             if(runCatching{PhotoDraft.write(cacheDir,name,view.values())}.isFailure)Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
         }
@@ -631,7 +631,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun resumeSite(){
         premiumForeground=true
         planShiftDeadline()
-        if(account.enabled){
+        if(premium.enabled){
             internet.start()
             offlineHandler.removeCallbacks(offlineTick)
             offlineTick.run()
@@ -641,7 +641,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         timerHandler.removeCallbacks(timerTick);if(timerText!=null)timerTick.run()
         timerHandler.removeCallbacks(crewTimerTick);if(crewTimerViews.isNotEmpty())crewTimerTick.run()
         premiumHandler.removeCallbacks(premiumTick)
-        if(account.enabled && (account.checkoutEnabled || account.trialServerEnabled))premiumTick.run()
+        if(premium.enabled && premium.checkoutEnabled)premiumTick.run()
         updateGuestTrial()
         runCatching{
             SiteCalendar.channel(this)
@@ -707,7 +707,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         offlineDialog?.dismiss();offlineDialog=null
         if(internetDelegate.isInitialized())internet.close()
         guideDialog?.dismiss(); guideDialog = null
-        timerHandler.removeCallbacks(timerTick);timerText=null;timerHandler.removeCallbacks(crewTimerTick);crewTimerViews.clear();premiumForeground=false;premiumHandler.removeCallbacks(premiumTick);premiumHandler.removeCallbacks(trialTick);welcomeHandler.removeCallbacks(finishGreeting);if(adsDelegate.isInitialized())ads.close();if(accountDelegate.isInitialized())account.close();worker.shutdown(); super.onDestroy() }
+        timerHandler.removeCallbacks(timerTick);timerText=null;timerHandler.removeCallbacks(crewTimerTick);crewTimerViews.clear();premiumForeground=false;premiumHandler.removeCallbacks(premiumTick);premiumHandler.removeCallbacks(trialTick);welcomeHandler.removeCallbacks(finishGreeting);if(adsDelegate.isInitialized())ads.close();if(premiumDelegate.isInitialized())premium.close();worker.shutdown(); super.onDestroy() }
     private fun refresh(write: (() -> Unit)? = null) {
         if (busy) return
         busy = true
@@ -788,7 +788,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     private fun navigate(id:Int,projectScope:Boolean=false) {
         if(busy || id !in SiteNavigation.screens)return
-        personalSettingsOpen=false;pdfLayoutOpen=false;accountPageOpen=false
+        personalSettingsOpen=false;pdfLayoutOpen=false;premiumPageOpen=false
         val project=if(projectScope)projects.find{it.id==homeProjectId}?.id else null
         when(id){
             2->diaryProjectId=project
@@ -823,7 +823,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             welcomeHandler.removeCallbacks(finishGreeting);welcomeVisible=false;render();return true
         }
         if(screen==4 && timeWorkerId!=null){timeWorkerId=null;render();return true}
-        if(screen==3 && (personalSettingsOpen || pdfLayoutOpen || accountPageOpen)){closeSettingsSubpage();return true}
+        if(screen==3 && (personalSettingsOpen || pdfLayoutOpen || premiumPageOpen)){closeSettingsSubpage();return true}
         if(screen!=SiteNavigation.HOME){navigate(SiteNavigation.HOME);return true}
         return false
     }
@@ -899,7 +899,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         scroll.addView(centered)
         frame.addView(scroll,if(wide)LinearLayout.LayoutParams(0,-1,1f) else LinearLayout.LayoutParams(-1,-1))
         root.addView(frame, LinearLayout.LayoutParams(-1,0,1f))
-        if(account.enabled && screen!=3)ads.attach(root,siteAdsAllowed())
+        if(premium.enabled && screen!=3)ads.attach(root,siteAdsAllowed())
         if (screen != 3 && !ready) {
             val status=LinearLayout(this).apply{gravity=android.view.Gravity.CENTER_VERTICAL}
             if(busy)status.addView(ProgressBar(this).apply{importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO},
@@ -1453,7 +1453,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     private fun openCalendarLink(v:CalendarLinks.Deadline){
         if(busy || projects.none{it.id==v.projectId})return
-        personalSettingsOpen=false;pdfLayoutOpen=false;accountPageOpen=false
+        personalSettingsOpen=false;pdfLayoutOpen=false;premiumPageOpen=false
         when(v.kind.module){
             1->{
                 projects.firstOrNull{it.id==v.projectId}?.let{project->
@@ -2278,9 +2278,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         if(requestCode==WorkspaceAccess.SHARED_FOLDER_REQUEST) finishSharedFolderPicker(resultCode,data)
         if(requestCode==110 && resultCode==RESULT_OK) data?.data?.let{restoreSiteBackup(it)}
         if(requestCode==WorkspaceAccess.PRIVATE_BACKUP_REQUEST){
-            val uid=pendingPrivateBackupUid
-            pendingPrivateBackupUid=null
-            if(resultCode==RESULT_OK && uid!=null)data?.data?.let{connectPrivateBackup(it,data.flags,uid)}
+            val authorization=pendingPrivateBackupAuthorization
+            pendingPrivateBackupAuthorization=null
+            if(resultCode==RESULT_OK && authorization!=null)data?.data?.let{connectPrivateBackup(it,data.flags,authorization)}
             return
         }
         if(requestCode==SitePdfDestination.REQUEST) finishSharedPdfSave(resultCode,data)
@@ -2484,11 +2484,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     return
                 }
                 val tree=workspaceFolder()
-                val uid=account.status().uid
-                if(tree==null || uid==null){
+                val authorization=driveAuthorization()
+                if(tree==null || authorization==null){
                     Toast.makeText(this,copy.notConnected,Toast.LENGTH_LONG).show();return
                 }
-                val save=SitePdfDestination.Pending(file.name,suggestedName,tree,uid,sharedName)
+                val save=SitePdfDestination.Pending(file.name,suggestedName,tree,authorization,sharedName)
                 if(canWriteSharedPdfTree(Uri.parse(tree))){
                     keep=true;dialog.dismiss();writeSharedPdf(save)
                 } else {
@@ -2516,7 +2516,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             Intent.FLAG_GRANT_WRITE_URI_PERMISSION)==android.content.pm.PackageManager.PERMISSION_GRANTED
 
     private fun sharedPdfSaveAccess(save:SitePdfDestination.Pending):Boolean =
-        sharedWorkspaceAllowed() && account.status().uid==save.uid && workspaceFolder()==save.tree
+        sharedWorkspaceAllowed() && driveAuthorization()==save.authorization && workspaceFolder()==save.tree
 
     private fun finishSharedPdfSave(resultCode:Int,data:Intent?){
         val save=pendingSharedPdfSave ?: return
@@ -2550,7 +2550,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         busy=true
         worker.execute{
             val result=runCatching {
-                check(!WorkspaceAccess.providerOverlap(contentResolver,save.tree,prefs.getString("private_backup_tree",null)))
+                check(!WorkspaceAccess.providerOverlap(contentResolver,save.tree,prefs.getString("site_play_private_tree",null)))
                 SafWorkspace(contentResolver,tree).savePdfInSharedRoot(file,save.name,::authorized)
             }
             if(result.isSuccess)file.delete()
@@ -4485,21 +4485,18 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun settings() {
         if(personalSettingsOpen){personalSettingsEditor();return}
         if(pdfLayoutOpen){pdfLayoutEditor();return}
-        if(accountPageOpen){accountPage();return}
+        if(premiumPageOpen){premiumPage();return}
         body.addView(label(t(3),22f))
         body.addView(outlineButton(SiteGuideLabels.reminder(language).open,R.drawable.ic_suite_guide,::openSiteGuide))
         personalSettings()
         body.addView(outlineButton(PdfLayoutLabels.get(language,0),R.drawable.ic_suite_pdf){pdfLayoutOpen=true;render()})
         biometricSettings()
-        val accountStatus=if(account.enabled)account.status() else null
-        if(accountStatus!=null){
-            body.addView(label(t(353),20f))
-            body.addView(button(t(353)){accountPageOpen=true;render();refreshPremium()})
+        if(premium.enabled){
+            body.addView(outlineButton("Premium",R.drawable.ic_suite_backup){premiumPageOpen=true;render();refreshPremium()})
             if(ads.privacyRequired())body.addView(button(t(364)){ads.privacy{render()}})
         }
         privateBackupSettings()
         driveWorkspaceSettings()
-        if(accountStatus?.available==true && accountStatus.signedIn)accountActions()
     }
     private fun pdfPhotoQualitySettings(panel:LinearLayout) {
         val labels=PdfQualityLabels.get(language)
@@ -4539,7 +4536,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun closeSettingsSubpage(){
         personalSettingsOpen=false
         pdfLayoutOpen=false
-        accountPageOpen=false
+        premiumPageOpen=false
         render()
     }
 
@@ -4724,25 +4721,17 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
         d.show()
     }
-    private fun trialAvailable() = !account.developerFree() && GuestTrial.offered(account.enabled,
-        account.checkoutEnabled || account.trialServerEnabled, BuildConfig.SITE_DEVELOPER_TEST)
-    private fun trialEnded() = trialAvailable() && guestTrial?.remaining == 0L && !account.premium() && !account.registrationReady
+    private fun trialAvailable() = !premium.developerFree() && GuestTrial.offered(premium.enabled,
+        premium.checkoutEnabled, BuildConfig.SITE_DEVELOPER_TEST)
+    private fun trialEnded() = trialAvailable() && guestTrial?.remaining == 0L && !premium.offlinePremium()
     private fun startSiteTrial(){
-        if(!trialAvailable() || account.status().signedIn || !guestTrialStore.start()){
+        if(!trialAvailable() || premium.offlinePremium() || !guestTrialStore.start()){
             Toast.makeText(this,t(18),Toast.LENGTH_LONG).show();return
         }
         updateGuestTrial(refreshUi=false);showOrHideOfflineGate();render()
     }
-    private fun startSiteAccountTrial(){
-        if(!internet.online || !account.trialServerEnabled)return
-        val local=guestTrialStore.current()
-        if(local!=null && !GuestTrial.active(local))return
-        val bound=local?.let{System.currentTimeMillis()+it.remaining}
-        busy=true
-        account.startAccountTrial(bound,::completeAccount)
-    }
-    private fun siteAdsAllowed() = BuildConfig.SITE_ADS_ENABLED && account.enabled && internet.online &&
-        GuestTrial.adsAllowed(account.adsAllowed(),guestTrial.takeUnless{account.developerFree()})
+    private fun siteAdsAllowed() = BuildConfig.SITE_ADS_ENABLED && premium.enabled && internet.online &&
+        GuestTrial.adsAllowed(premium.adsAllowed(),guestTrial.takeUnless{premium.developerFree()})
     private fun updateGuestTrial(refreshUi: Boolean = true) {
         premiumHandler.removeCallbacks(trialTick)
         if (!trialAvailable()) return
@@ -4752,7 +4741,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         showOrHideOfflineGate()
         if (premiumForeground && remaining > 0L) premiumHandler.postDelayed(trialTick, remaining.coerceAtMost(60000L))
         if (!refreshUi || wasActive == (remaining > 0L) || !::root.isInitialized || welcomeVisible || isDestroyed || isFinishing) return
-        if (!busy && (screen == SiteNavigation.HOME || (screen == 3 && accountPageOpen))) render()
+        if (!busy && (screen == SiteNavigation.HOME || (screen == 3 && premiumPageOpen))) render()
         else if (screen != 3) ads.attach(root, siteAdsAllowed())
     }
     private fun addTrialOffer() {
@@ -4761,179 +4750,84 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         when {
             current == null -> {
                 body.addView(label(copy.scope,14f))
-                val status=account.status()
-                if(!status.signedIn)body.addView(button(copy.start,::startSiteTrial))
-                if(account.trialServerEnabled && internet.online){
-                    if(!status.signedIn)body.addView(button(copy.connect,::startSiteAccountTrial))
-                    else if(status.verified)body.addView(button(copy.start,::startSiteAccountTrial))
-                }
+                body.addView(button(copy.start,::startSiteTrial))
             }
-            current.remaining > 0L -> {
-                body.addView(label(copy.active,14f))
-                val status=account.status()
-                if((!status.signedIn || status.verified) && internet.online && account.trialServerEnabled && !account.verifiedTrial())
-                    body.addView(button(copy.connect,::startSiteAccountTrial))
-            }
-            !current.dismissed -> addTrialEndedActions(onAccountPage = true)
+            current.remaining > 0L -> body.addView(label(copy.active,14f))
+            !current.dismissed -> addTrialEndedActions(onPremiumPage = true)
         }
     }
-    private fun addTrialEndedActions(onAccountPage: Boolean = false) {
+    private fun addTrialEndedActions(onPremiumPage: Boolean = false) {
         val copy = GuestTrialLabels.get(language)
         body.addView(label(copy.ended,14f))
-        if (account.checkoutEnabled && !onAccountPage) body.addView(button(t(354)){
-            navigate(3); accountPageOpen=true; render(); refreshPremium()
+        if (premium.checkoutEnabled && !onPremiumPage) body.addView(button(t(354)){
+            navigate(3); premiumPageOpen=true; render(); refreshPremium()
         })
         body.addView(button(copy.continueFree){
             if (guestTrialStore.dismiss()) {
                 guestTrial = guestTrialStore.current()
-                if (onAccountPage) navigate(SiteNavigation.HOME) else render()
+                if (onPremiumPage) navigate(SiteNavigation.HOME) else render()
             } else Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
         })
     }
-    private fun sharedWorkspaceAllowed():Boolean = account.enabled && internet.online && account.premium()
+    private fun sharedWorkspaceAllowed():Boolean = premium.enabled && internet.online && premium.premium()
+    // Operation marker only. Android's persisted SAF grant, not any app identity,
+    // determines which folder may be used. Do not silently adopt previously account-bound folders.
+    private fun driveAuthorization():String? = if(sharedWorkspaceAllowed()) "site-saf-v1" else null
     private fun workspaceFolder():String? {
-        val uid=account.status().uid ?: return null
-        return prefs.getString("tep_tree",null)?.takeIf{
-            uid==prefs.getString("tep_tree_uid",null) &&
-                !WorkspaceAccess.overlap(it,prefs.getString("private_backup_tree",null)) &&
+        val authorization=driveAuthorization() ?: return null
+        return prefs.getString("site_play_shared_tree",null)?.takeIf{
+            authorization==prefs.getString("tep_tree_authorization",null) &&
+                !WorkspaceAccess.overlap(it,prefs.getString("site_play_private_tree",null)) &&
                 WorkspaceAccess.persistedForSharedRead(contentResolver,Uri.parse(it))
         }
     }
     private fun refreshPremium(){
-        if(!account.enabled || (!account.checkoutEnabled && !account.trialServerEnabled) || !internet.online)return
-        account.refresh{
-            showOrHideOfflineGate()
-            if(!isDestroyed && !isFinishing && !busy && ::root.isInitialized && !welcomeVisible){
-                if(screen==3 && !personalSettingsOpen && !pdfLayoutOpen)render()
-                else if(screen!=3)ads.attach(root,siteAdsAllowed())
-            }
+        if(premium.enabled && premium.checkoutEnabled && internet.online) premium.refresh()
+    }
+    private fun onPremiumChanged(){
+        showOrHideOfflineGate()
+        if(!isDestroyed && !isFinishing && !busy && ::root.isInitialized && !welcomeVisible){
+            if(screen==3 && !personalSettingsOpen && !pdfLayoutOpen)render()
+            else if(screen!=3)ads.attach(root,siteAdsAllowed())
         }
     }
-    private fun completeAccount(result:AccountResult){
-        busy=false
-        if(isDestroyed || isFinishing)return
-        when(result){
-            AccountResult.SUCCESS,AccountResult.CANCELLED->Unit
-            AccountResult.RECENT_LOGIN_REQUIRED->Toast.makeText(this,t(314),Toast.LENGTH_LONG).show()
-            AccountResult.FAILED->Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
-        }
-        render()
-        refreshPremium()
-    }
-    private fun accountPage(){
-        body.addView(button("‹ "+t(3)){accountPageOpen=false;render()})
-        body.addView(label(t(353),24f).apply{setTypeface(null,Typeface.BOLD)})
-        val status=account.status()
-        if (account.verifiedTrial())body.addView(label(GuestTrialLabels.get(language).active,14f))
-        else if (trialAvailable() && !account.offlinePremium() && !account.registrationReady) addTrialOffer()
-        if(!status.available){body.addView(label(t(18)));return}
+    private fun premiumPage(){
+        body.addView(button("‹ "+t(3)){premiumPageOpen=false;render()})
+        body.addView(label("Premium",24f).apply{setTypeface(null,Typeface.BOLD)})
+        if(trialAvailable() && !premium.offlinePremium())addTrialOffer()
         body.addView(label(if(hasSiteOfflineEntitlement())"Premium" else t(366),18f))
-        body.addView(label(premiumTerms(language).first,14f))
+        body.addView(label(premiumTerms(language),14f))
         body.addView(label(SiteSharedPdfLabels.hint(language),14f))
         body.addView(label(SiteOfflineLabels.get(language).benefit,14f))
         body.addView(label(SiteOfflineLabels.get(language).note,14f))
         body.addView(label(t(365),14f))
-        if(!account.checkoutEnabled)body.addView(label(t(363),14f))
-        account.price?.let{body.addView(label(it,20f))}
-        if(account.pending)body.addView(label(t(367)))
-        if(!account.premium() && !account.registrationReady){
-            body.addView(actionButton(t(354),SiteSuiteStyle.Action.PRIMARY){busy=true;account.buy(::completeAccount)}.apply{isEnabled=account.purchaseReady})
-            body.addView(button(t(355)){refreshPremium()}.apply{isEnabled=account.checkoutEnabled})
-        }
-        if(!status.signedIn){
-            body.addView(label(t(309),16f))
-            if(account.registrationReady){
-                body.addView(label(t(356),18f).apply{setTypeface(null,Typeface.BOLD)})
-                body.addView(button(t(368)){busy=true;account.registerGoogle(::completeAccount)})
-                body.addView(button(t(369)){emailAccountDialog(true)})
-            }else{
-                if(account.checkoutEnabled || BuildConfig.SITE_DEVELOPER_TEST)body.addView(label(t(356),14f))
-                body.addView(button(t(310)){busy=true;account.signIn(::completeAccount)}.apply{
-                    isEnabled=BuildConfig.SITE_DEVELOPER_TEST || account.checkoutEnabled
-                })
-                body.addView(button(t(359)){emailAccountDialog(false)})
-                body.addView(button(t(360)){resetEmailDialog()})
+        if(premium.checkoutEnabled){
+            premium.price?.let{body.addView(label(it,20f))}
+            if(premium.pending)body.addView(label(t(367)))
+            if(!premium.offlinePremium() && !premium.canManage && !premium.pending){
+                body.addView(actionButton(t(354),SiteSuiteStyle.Action.PRIMARY){premium.buy()}.apply{isEnabled=premium.purchaseReady})
             }
-        }else{
-            body.addView(label(t(311)))
-            if(!status.verified){
-                body.addView(label(t(362),14f))
-                body.addView(button(t(361)){busy=true;account.verifyEmail(::completeAccount)})
-                body.addView(button(t(355)){refreshPremium()})
-            }
-            if(DeveloperPremium.eligible(BuildConfig.SITE_DEVELOPER_TEST,status)){
-                val active=!account.developerFree()
-                body.addView(label(t(316)+": "+t(if(active)317 else 318)))
-                body.addView(button(t(if(active)318 else 317)){
-                    if(account.setDeveloperFree(active)){
-                        updateGuestTrial(refreshUi=false)
-                        showOrHideOfflineGate()
-                        render()
-                    } else Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
-                })
-            }
+            body.addView(button(t(355)){refreshPremium()}.apply{isEnabled=internet.online})
+            body.addView(button(SiteOfflineLabels.get(language).subscription){safeOfflineIntent(premium.manage())})
+        }else body.addView(label(t(363),14f))
+        if(BuildConfig.SITE_DEVELOPER_TEST){
+            val active=!premium.developerFree()
+            body.addView(label(t(316)+": "+t(if(active)317 else 318)))
+            body.addView(button(t(if(active)318 else 317)){
+                if(premium.setDeveloperFree(active)){
+                    updateGuestTrial(refreshUi=false)
+                    showOrHideOfflineGate()
+                    render()
+                }else Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
+            })
         }
         if(ads.privacyRequired())body.addView(button(t(364)){ads.privacy{render()}})
         body.addView(button(t(270)){navigate(SiteNavigation.HOME)})
-        if(status.signedIn)accountActions()
-    }
-    private fun emailAccountDialog(register:Boolean){
-        if(register && !account.registrationReady)return
-        val f=form()
-        val email=field(f,357).apply{inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS}
-        val password=field(f,358).apply{
-            inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-            filters=arrayOf(android.text.InputFilter.LengthFilter(128))
-            setSingleLine(true)
-        }
-        val dlg=workDialog().setTitle(t(if(register)369 else 359)).setView(f)
-            .setNegativeButton(t(14),null).setPositiveButton(t(if(register)369 else 359),null).create()
-        dlg.setOnShowListener{
-            dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
-                val address=email.text.toString().trim();val pass=password.text.toString()
-                if(!android.util.Patterns.EMAIL_ADDRESS.matcher(address).matches() || pass.length !in (if(register)8 else 6)..128){invalid();return@setOnClickListener}
-                password.text.clear();dlg.dismiss();busy=true
-                if(register)account.registerEmail(address,pass,::completeAccount)
-                else account.signInEmail(address,pass,::completeAccount)
-            }
-        }
-        dlg.show()
-    }
-    private fun resetEmailDialog(){
-        val f=form();val email=field(f,357).apply{
-            inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
-        }
-        val dlg=workDialog().setTitle(t(360)).setView(f).setNegativeButton(t(14),null).setPositiveButton(t(13),null).create()
-        dlg.setOnShowListener{
-            dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
-                val address=email.text.toString().trim()
-                if(!android.util.Patterns.EMAIL_ADDRESS.matcher(address).matches()){invalid();return@setOnClickListener}
-                dlg.dismiss();busy=true
-                account.resetPassword(address){result->
-                    if(result==AccountResult.SUCCESS)Toast.makeText(this,t(260),Toast.LENGTH_LONG).show()
-                    completeAccount(result)
-                }
-            }
-        }
-        dlg.show()
-    }
-    private fun accountActions(){
-        body.addView(label(t(307),20f).apply{setPadding(dp(4),dp(20),dp(4),dp(4))})
-        body.addView(button(t(312)){busy=true;account.signOut(::completeAccount)})
-        val danger=SiteSuiteStyle.DANGER
-        body.addView(button(t(313)){
-            val confirmation=workDialog().setTitle(t(313)).setMessage(t(315))
-                .setNegativeButton(t(14),null).setPositiveButton(t(313)){_,_->
-                    if(!busy && account.status().signedIn){busy=true;account.delete(::completeAccount)}
-                }.create()
-            confirmation.setOnShowListener{confirmation.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(danger)}
-            confirmation.show()
-        })
     }
     private fun privateBackupFolder():String? =
-        prefs.getString("private_backup_tree",null)?.takeIf{
-            account.enabled && account.status().uid?.let{uid->uid==prefs.getString("private_backup_uid",null)}==true &&
-                !WorkspaceAccess.overlap(it,prefs.getString("tep_tree",null)) &&
+        prefs.getString("site_play_private_tree",null)?.takeIf{
+            premium.enabled && driveAuthorization()?.let{authorization->authorization==prefs.getString("private_backup_authorization",null)}==true &&
+                !WorkspaceAccess.overlap(it,prefs.getString("site_play_shared_tree",null)) &&
                 WorkspaceAccess.persisted(contentResolver,Uri.parse(it))
         }
     private fun hasLocalBackupPremium():Boolean =
@@ -4941,8 +4835,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun privateBackupSettings(){
         body.addView(label(SiteBackupLabels.title(language),20f))
         if(!hasLocalBackupPremium()){
-            if(account.enabled)body.addView(outlineButton(t(353),R.drawable.ic_suite_backup){
-                accountPageOpen=true;render();refreshPremium()
+            if(premium.enabled)body.addView(outlineButton("Premium",R.drawable.ic_suite_backup){
+                premiumPageOpen=true;render();refreshPremium()
             })
             return
         }
@@ -4959,15 +4853,15 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         body.addView(label(t(371),14f))
         val folder=privateBackupFolder()
         body.addView(label(t(if(folder==null)246 else 247)))
-        if(folder==null && prefs.getString("private_backup_tree",null)!=null)body.addView(label(t(18),14f))
+        if(folder==null && prefs.getString("site_play_private_tree",null)!=null)body.addView(label(t(18),14f))
         val drive=DriveWorkspaceLabels.get(language)
         body.addView(button(if(folder==null)drive.chooseFolder else drive.changeFolder){
-            val uid=privateBackupDriveUid() ?: return@button
-            pendingPrivateBackupUid=uid
+            val authorization=privateBackupDriveAuthorization() ?: return@button
+            pendingPrivateBackupAuthorization=authorization
             try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply{
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
             },WorkspaceAccess.PRIVATE_BACKUP_REQUEST)}catch(e:Exception){
-                pendingPrivateBackupUid=null
+                pendingPrivateBackupAuthorization=null
                 Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
             }
         })
@@ -4976,36 +4870,36 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             body.addView(button(t(373)){browsePrivateBackups(folder)})
             body.addView(button(t(251)){
                 workDialog().setTitle(t(251)).setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
-                    if(prefs.edit().remove("private_backup_tree").remove("private_backup_uid").commit()){
-                        if(folder!=prefs.getString("tep_tree",null))runCatching{contentResolver.releasePersistableUriPermission(Uri.parse(folder),Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)}
+                    if(prefs.edit().remove("site_play_private_tree").remove("private_backup_authorization").commit()){
+                        if(folder!=prefs.getString("site_play_shared_tree",null))runCatching{contentResolver.releasePersistableUriPermission(Uri.parse(folder),Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)}
                         render()
                     }
                 }.show()
             })
         }
     }
-    private fun privateBackupDriveUid():String? =
-        if(sharedWorkspaceAllowed())account.status().uid else null
+    private fun privateBackupDriveAuthorization():String? =
+        driveAuthorization()
 
-    private fun connectPrivateBackup(uri:Uri,flags:Int,uid:String){
-        if(privateBackupDriveUid()!=uid || busy){Toast.makeText(this,t(365),Toast.LENGTH_LONG).show();return}
+    private fun connectPrivateBackup(uri:Uri,flags:Int,authorization:String){
+        if(privateBackupDriveAuthorization()!=authorization || busy){Toast.makeText(this,t(365),Toast.LENGTH_LONG).show();return}
         val grant=Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-        val previous=prefs.getString("private_backup_tree",null)
-        val shared=prefs.getString("tep_tree",null)
+        val previous=prefs.getString("site_play_private_tree",null)
+        val shared=prefs.getString("site_play_shared_tree",null)
         if((flags and grant)!=grant || WorkspaceAccess.overlap(shared,uri.toString())){
             showPrivateBackupFolderFailure();return
         }
         busy=true
         worker.execute{
             val result=runCatching{
-                check(privateBackupDriveUid()==uid)
+                check(privateBackupDriveAuthorization()==authorization)
                 contentResolver.takePersistableUriPermission(uri,grant)
                 try{
-                    check(privateBackupDriveUid()==uid && WorkspaceAccess.persisted(contentResolver,uri))
+                    check(privateBackupDriveAuthorization()==authorization && WorkspaceAccess.persisted(contentResolver,uri))
                     check(!WorkspaceAccess.providerOverlap(contentResolver,uri.toString(),shared))
                     PrivateDriveBackup.validateSelection(SafWorkspace(contentResolver,uri))
-                    check(privateBackupDriveUid()==uid)
-                    check(prefs.edit().putString("private_backup_tree",uri.toString()).putString("private_backup_uid",uid).commit())
+                    check(privateBackupDriveAuthorization()==authorization)
+                    check(prefs.edit().putString("site_play_private_tree",uri.toString()).putString("private_backup_authorization",authorization).commit())
                 }catch(e:Throwable){
                     if(previous!=uri.toString())runCatching{contentResolver.releasePersistableUriPermission(uri,grant)}
                     throw e
@@ -5026,18 +4920,18 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             .setPositiveButton(android.R.string.ok,null).show()
     }
     private fun uploadPrivateBackup(folder:String){
-        val uid=privateBackupDriveUid() ?: return
+        val authorization=privateBackupDriveAuthorization() ?: return
         if(folder!=privateBackupFolder() || busy)return
         workDialog().setTitle(t(372)).setMessage(t(265))
             .setNegativeButton(t(14),null).setPositiveButton(t(372)){_,_->
-                if(privateBackupDriveUid()!=uid || folder!=privateBackupFolder() || busy)return@setPositiveButton
+                if(privateBackupDriveAuthorization()!=authorization || folder!=privateBackupFolder() || busy)return@setPositiveButton
                 val settings=SiteBackup.Settings(language,defaultDocumentLanguage(),prefs.getBoolean("onboarding_complete",false),prefs.getString("tep_workspace",null),defaultCurrency())
                 busy=true
                 worker.execute{
-                    val allowed={privateBackupDriveUid()==uid && folder==privateBackupFolder()}
+                    val allowed={privateBackupDriveAuthorization()==authorization && folder==privateBackupFolder()}
                     val result=runCatching{
                         check(allowed())
-                        check(!WorkspaceAccess.providerOverlap(contentResolver,folder,prefs.getString("tep_tree",null)))
+                        check(!WorkspaceAccess.providerOverlap(contentResolver,folder,prefs.getString("site_play_shared_tree",null)))
                         val stage=kotlin.io.path.createTempDirectory(cacheDir.toPath(),"site-drive-backup-").toFile()
                         try{
                             val zip=File(stage,"data.zip")
@@ -5054,9 +4948,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             }.show()
     }
     private fun browsePrivateBackups(folder:String){
-        val uid=privateBackupDriveUid() ?: return
+        val authorization=privateBackupDriveAuthorization() ?: return
         if(busy || folder!=privateBackupFolder())return
-        fun allowed()=privateBackupDriveUid()==uid && folder==privateBackupFolder()
+        fun allowed()=privateBackupDriveAuthorization()==authorization && folder==privateBackupFolder()
         busy=true
         worker.execute{
             val result=runCatching{
@@ -5074,22 +4968,22 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             .setNegativeButton(t(14),null).setPositiveButton(t(13)){_,_->
                                 if(!allowed())return@setPositiveButton
                                 val ref=rows[index]
-                                if(ref.encrypted)legacyBackupPassword{password->restorePrivateBackup(folder,ref,password,uid)}
-                                else restorePrivateBackup(folder,ref,null,uid)
+                                if(ref.encrypted)legacyBackupPassword{password->restorePrivateBackup(folder,ref,password,authorization)}
+                                else restorePrivateBackup(folder,ref,null,authorization)
                             }.show()
                     }.setNegativeButton(t(14),null).show()
                 }.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
             }
         }
     }
-    private fun restorePrivateBackup(folder:String,ref:PrivateDriveBackup.Ref,password:CharArray?,uid:String){
-        if(privateBackupDriveUid()!=uid || folder!=privateBackupFolder() || busy || ref.encrypted!=(password!=null)){
+    private fun restorePrivateBackup(folder:String,ref:PrivateDriveBackup.Ref,password:CharArray?,authorization:String){
+        if(privateBackupDriveAuthorization()!=authorization || folder!=privateBackupFolder() || busy || ref.encrypted!=(password!=null)){
             password?.fill(' ');return
         }
         busy=true
         worker.execute{
             val result=runCatching{
-                val allowed={privateBackupDriveUid()==uid && folder==privateBackupFolder()}
+                val allowed={privateBackupDriveAuthorization()==authorization && folder==privateBackupFolder()}
                 check(allowed())
                 val stage=kotlin.io.path.createTempDirectory(cacheDir.toPath(),"site-drive-restore-").toFile()
                 try{
@@ -5154,15 +5048,15 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             settings.calendar?.let{SiteCalendar.validateRestore(this,it)}
             settings.profile?.let{BackupProfile.validateRestore(prefs,it)}
         }
-        val old=prefs.getString("tep_tree",null)
+        val old=prefs.getString("site_play_shared_tree",null)
         val edit=prefs.edit().putString("ui_language",restored.ui).putString("document_language",restored.document).putString("default_currency",restored.currency).putBoolean("skip_welcome",true).putBoolean("onboarding_complete",true)
-            .remove("tep_tree").remove("tep_tree_uid").remove("tep_tree_scoped").remove("tep_device")
+            .remove("site_play_shared_tree").remove("tep_tree_authorization").remove("tep_tree_scoped").remove("tep_device")
         if(restored.workspace==null)edit.remove("tep_workspace") else edit.putString("tep_workspace",restored.workspace)
         val settingsSaved=runCatching{
             restored.profile?.let{BackupProfile.apply(prefs,edit,it)}
             edit.commit()
         }.getOrDefault(false)
-        if(old!=null && old!=prefs.getString("private_backup_tree",null))runCatching{contentResolver.releasePersistableUriPermission(Uri.parse(old),Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)}
+        if(old!=null && old!=prefs.getString("site_play_private_tree",null))runCatching{contentResolver.releasePersistableUriPermission(Uri.parse(old),Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)}
         val calendarSaved=runCatching{restored.calendar?.let{SiteCalendar.restore(this,it)}}.isSuccess
         return restored to (settingsSaved && calendarSaved)
     }
@@ -5271,7 +5165,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         worker.execute{
             val result=runCatching{
                 check(allowed())
-                check(!WorkspaceAccess.providerOverlap(contentResolver,connected,prefs.getString("private_backup_tree",null)))
+                check(!WorkspaceAccess.providerOverlap(contentResolver,connected,prefs.getString("site_play_private_tree",null)))
                 transport.pdfItems(trail)
             }
             runOnUiThread{
@@ -5332,25 +5226,25 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     private fun pickSharedFolder() {
         if(!sharedWorkspaceAllowed() || busy)return
-        sharedFolderPickerUid=account.status().uid ?: return
+        sharedFolderPickerAuthorization=driveAuthorization() ?: return
         try{
             startActivityForResult(WorkspaceAccess.sharedPickerIntent(),WorkspaceAccess.SHARED_FOLDER_REQUEST)
         }catch(e:Exception){
-            sharedFolderPickerUid=null
+            sharedFolderPickerAuthorization=null
             Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
         }
     }
     private fun finishSharedFolderPicker(resultCode:Int,data:Intent?) {
-        val pickerUid=sharedFolderPickerUid
-        sharedFolderPickerUid=null
-        val currentUid=account.status().uid
-        val previous=prefs.getString("tep_tree",null)
-        val privateTree=prefs.getString("private_backup_tree",null)
+        val pickerAuthorization=sharedFolderPickerAuthorization
+        sharedFolderPickerAuthorization=null
+        val currentAuthorization=driveAuthorization()
+        val previous=prefs.getString("site_play_shared_tree",null)
+        val privateTree=prefs.getString("site_play_private_tree",null)
         val result=runCatching {
-            WorkspaceAccess.acceptSharedPickerResult(resultCode,data,pickerUid,currentUid,previous,privateTree,
+            WorkspaceAccess.acceptSharedPickerResult(resultCode,data,pickerAuthorization,currentAuthorization,previous,privateTree,
                 contentResolver::takePersistableUriPermission,
                 {WorkspaceAccess.persistedForSharedRead(contentResolver,it)},
-                {tree,uid->prefs.edit().putString("tep_tree",tree).putString("tep_tree_uid",uid)
+                {tree,authorization->prefs.edit().putString("site_play_shared_tree",tree).putString("tep_tree_authorization",authorization)
                     .remove("tep_tree_scoped").apply()},
                 {tree,flags->WorkspaceAccess.releaseShared(contentResolver,tree,flags)})
         }

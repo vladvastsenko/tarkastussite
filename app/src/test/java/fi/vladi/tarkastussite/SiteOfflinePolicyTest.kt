@@ -23,17 +23,17 @@ class SiteOfflinePolicyTest {
         assertTrue(link.update(true,4_000))
         assertNull(link.nextCheck(4_000))
     }
-    @Test fun paidPeriodSurvivesProcessRestartAndNormalRebootButNotExpiryOrRollback() {
-        val status=AccountStatus(true,true,"test@example.com","same",true,false)
-        val record=OfflinePremiumProof("same",12_000,10_000,1_000,3)
-        assertEquals(11_500L,record.effectiveTime(status,10_000,2_500,3))
-        assertNull(record.effectiveTime(status,9_000,3_000,3))
-        val persisted=record.copy(highWater=11_500)
-        assertEquals(11_600L,persisted.effectiveTime(status,11_600,50,4))
-        assertNull(persisted.effectiveTime(status,11_000,50,4))
-        assertNull(persisted.effectiveTime(status,12_000,50,4))
-        assertNull(persisted.effectiveTime(status.copy(uid="other"),11_700,50,4))
-        assertNull(persisted.effectiveTime(status.copy(verified=false),11_700,50,4))
+    @Test fun playGraceIsBoundedWithMonotonicAndRebootChecks() {
+        val record=PlayOfflineLease(12_000,10_000,1_000,3)
+        assertTrue(record.valid())
+        assertEquals(11_500L,record.clock(GuestTrial.Time(10_000,2_500,3)))
+        assertEquals(record.until,record.clock(GuestTrial.Time(9_000,3_000,3)))
+        val persisted=record.copy(high=11_500)
+        assertEquals(11_600L,persisted.clock(GuestTrial.Time(11_600,50,4)))
+        assertNull(persisted.clock(GuestTrial.Time(11_000,50,4)))
+        assertNull(persisted.clock(GuestTrial.Time(11_700,50,2)))
+        assertNull(persisted.clock(GuestTrial.Time(11_700,50,-1)))
+        assertFalse(record.copy(until=record.wall+PlayOfflineLease.WINDOW+1).valid())
     }
     @Test fun allCurrentLanguagesHaveOfflineContent() {
         assertEquals(Labels.names.keys.map { if(it=="nb")"no" else it }.toSet(),SiteOfflineLabels.languages())

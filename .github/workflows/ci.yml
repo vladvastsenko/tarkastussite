@@ -35,54 +35,40 @@ jobs:
           test -f "$sdk/platforms/android-36/android.jar"
       - name: Compile and run tests
         run: gradle --no-daemon :tep-core:test :app:testDebugUnitTest :app:compileDebugKotlin :app:compileDebugAndroidTestKotlin
-      - name: Prepare Site Firebase config
-        env:
-          SITE_GOOGLE_SERVICES_JSON: ${{ secrets.SITE_GOOGLE_SERVICES_JSON }}
-        run: python3 scripts/prepare-site-firebase.py
-      - name: Compile Firebase-enabled configuration
-        run: gradle --no-daemon :app:compileDebugKotlin :app:compileDebugAndroidTestKotlin :app:compileDeveloperKotlin :app:testDeveloperUnitTest -PsiteFirebase=true
-      - name: Compile real checkout configuration (no purchase or APK distribution)
-        run: gradle --no-daemon :app:compileDebugKotlin :app:testDebugUnitTest -PsiteFirebase=true -PsitePremiumCheckout=true
-      - name: Compile explicit server trial without Play checkout
-        run: |
-          gradle --no-daemon :app:compileDebugKotlin :app:testDebugUnitTest -PsiteFirebase=true -PsiteTrialServer=true -PsitePremiumCheckout=false
-          config=app/build/generated/source/buildConfig/debug/fi/vladi/tarkastussite/BuildConfig.java
-          grep -F 'SITE_TRIAL_SERVER = true;' "$config"
-          grep -F 'SITE_CHECKOUT = false;' "$config"
-          grep -F 'SITE_DEVELOPER_TEST = false;' "$config"
-      - name: Verify ad-free release and test-only debug configuration
+      - name: Compile private and checkout configurations
         shell: bash
         run: |
           set -euo pipefail
-          gradle --no-daemon :app:compileReleaseKotlin :app:processReleaseMainManifest :app:processDebugMainManifest -PsiteFirebase=true
-          release_config=app/build/generated/source/buildConfig/release/fi/vladi/tarkastussite/BuildConfig.java
-          debug_config=app/build/generated/source/buildConfig/debug/fi/vladi/tarkastussite/BuildConfig.java
-          grep -F 'SITE_ADS_ENABLED = false;' "$release_config"
-          grep -F 'SITE_PRODUCTION_ADS = false;' "$release_config"
-          if grep -F 'SITE_BANNER_ID' "$release_config"; then exit 1; fi
-          grep -F 'SITE_ADS_ENABLED = true;' "$debug_config"
-          grep -F 'SITE_PRODUCTION_ADS = false;' "$debug_config"
-          grep -F 'ca-app-pub-3940256099942544/6300978111' "$debug_config"
-          release_manifest="$(find app/build/intermediates -path '*/release/processReleaseMainManifest/AndroidManifest.xml' -print -quit)"
-          debug_manifest="$(find app/build/intermediates -path '*/debug/processDebugMainManifest/AndroidManifest.xml' -print -quit)"
-          test -f "$release_manifest" && test -f "$debug_manifest"
-          if grep -E 'com.google.android.gms.ads.APPLICATION_ID|com.google.android.gms.permission.AD_ID|MobileAdsInitProvider' "$release_manifest"; then exit 1; fi
-          grep -F 'ca-app-pub-3940256099942544~3347511713' "$debug_manifest"
-          gradle --no-daemon :app:dependencies --configuration releaseRuntimeClasspath -PsiteFirebase=true > "$RUNNER_TEMP/site-release-dependencies.log"
-          if grep -E 'play-services-ads([ :-]|$)|user-messaging-platform' "$RUNNER_TEMP/site-release-dependencies.log"; then exit 1; fi
-          if gradle --no-daemon :app:help -PsiteFirebase=true -PsiteProductionAds=true > "$RUNNER_TEMP/site-missing-ad-ids.log" 2>&1; then
+          gradle --no-daemon :app:compileDeveloperKotlin :app:testDeveloperUnitTest :app:processDeveloperMainManifest
+          config=app/build/generated/source/buildConfig/developer/fi/vladi/tarkastussite/BuildConfig.java
+          grep -F 'SITE_DEVELOPER_TEST = true;' "$config"
+          grep -F 'SITE_CHECKOUT = false;' "$config"
+          grep -F 'SITE_ADS_ENABLED = true;' "$config"
+          grep -F 'ca-app-pub-3940256099942544/6300978111' "$config"
+          if gradle --no-daemon :app:help -PsitePremiumCheckout=true > "$RUNNER_TEMP/site-missing-key.log" 2>&1; then
+            echo "Production checkout without its public key must fail"; exit 1
+          fi
+          grep -F "Site Play checkout requires" "$RUNNER_TEMP/site-missing-key.log"
+          # Disposable public key for compilation only. Never run checkout in CI.
+          key="$(openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 2>/dev/null | openssl pkey -pubout -outform DER | base64 -w0)"
+          gradle --no-daemon :app:compileReleaseKotlin :app:processReleaseMainManifest -PsitePremiumCheckout=true "-PsitePlayLicenseKey=$key"
+          config=app/build/generated/source/buildConfig/release/fi/vladi/tarkastussite/BuildConfig.java
+          grep -F 'SITE_DEVELOPER_TEST = false;' "$config"
+          grep -F 'SITE_CHECKOUT = true;' "$config"
+          grep -F 'SITE_ADS_ENABLED = false;' "$config"
+          gradle --no-daemon :app:dependencies --configuration releaseRuntimeClasspath > "$RUNNER_TEMP/site-release-dependencies.log"
+          grep -F 'com.android.billingclient:billing:' "$RUNNER_TEMP/site-release-dependencies.log"
+          if grep -E 'firebase-(auth|functions|appcheck)|credentials-play-services-auth|play-services-ads([ :-]|$)|user-messaging-platform' "$RUNNER_TEMP/site-release-dependencies.log"; then exit 1; fi
+          if gradle --no-daemon :app:help -PsiteProductionAds=true > "$RUNNER_TEMP/site-missing-ad-ids.log" 2>&1; then
             echo "Production without AdMob IDs should fail"; exit 1
           fi
           grep -F "Production Site ads require the owner's non-test" "$RUNNER_TEMP/site-missing-ad-ids.log"
-          if gradle --no-daemon :app:help -PsiteFirebase=true -PsiteProductionAds=true \
+          if gradle --no-daemon :app:help -PsiteProductionAds=true \
               -PsiteAdMobAppId=ca-app-pub-3940256099942544~3347511713 \
               -PsiteBannerId=ca-app-pub-3940256099942544/6300978111 > "$RUNNER_TEMP/site-sample-ad-ids.log" 2>&1; then
             echo "Production with sample AdMob IDs should fail"; exit 1
           fi
           grep -F "Production Site ads require the owner's non-test" "$RUNNER_TEMP/site-sample-ad-ids.log"
-      - name: Remove Firebase config
-        if: always()
-        run: rm -f app/google-services.json
       - name: Test reports and schema
         if: always()
         uses: actions/upload-artifact@v4

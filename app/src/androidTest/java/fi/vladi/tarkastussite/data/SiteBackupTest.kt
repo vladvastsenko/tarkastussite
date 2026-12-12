@@ -60,10 +60,10 @@ class SiteBackupTest {
                 .putString("pdf_profile_logo_side","left").putString("pdf_profile_header","Header")
                 .putString("profile_phone","+358 40 123 4567").putString("profile_email","contact@example.com")
                 .putBoolean("pdf_profile_show_phone",true).putBoolean("pdf_profile_show_email",false)
-                .putString("tep_tree","private-uri").commit())
+                .putString("site_play_shared_tree","private-uri").commit())
             val raw=BackupProfile.snapshot(src)
             assertFalse(raw.contains("private-uri"))
-            assertTrue(runCatching{BackupProfile.decode("{\"tep_tree\":\"forbidden\"}")}.isFailure)
+            assertTrue(runCatching{BackupProfile.decode("{\"site_play_shared_tree\":\"forbidden\"}")}.isFailure)
             val settings=SiteBackup.Settings("fi","en",true,null,profile=raw)
             val client=Client(name="Profile backup");a.dao().insertClient(client)
             val f=File(dir,"profile.zip");SiteBackup.write(f,a,dir,settings)
@@ -84,7 +84,7 @@ class SiteBackupTest {
             assertEquals("contact@example.com",dst.getString("profile_email",null))
             assertTrue(dst.getBoolean("pdf_profile_show_phone",false))
             assertFalse(dst.getBoolean("pdf_profile_show_email",true))
-            assertFalse(dst.contains("tep_tree"))
+            assertFalse(dst.contains("site_play_shared_tree"))
         }finally{
             a.close();b.close();dir.deleteRecursively();src.edit().clear().commit();dst.edit().clear().commit()
         }

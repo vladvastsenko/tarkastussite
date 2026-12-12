@@ -35,15 +35,15 @@ internal object WorkspaceAccess {
     }
 
     /** Store only the tree selected by Android. Remote checks belong to upload/browse,
-     * not to handling the picker grant. The caller captures the UID when launching. */
+     * not to handling the picker grant. The caller captures the Premium operation marker when launching. */
     fun acceptSharedPickerResult(
-        resultCode:Int, data:Intent?, pickerUid:String?, currentUid:String?, previous:String?, privateTree:String?,
+        resultCode:Int, data:Intent?, pickerAuthorization:String?, currentAuthorization:String?, previous:String?, privateTree:String?,
         acquire:(Uri,Int)->Unit, hasGrant:(Uri)->Boolean, save:(String,String)->Unit, release:(Uri,Int)->Unit,
     ):Boolean {
         if(resultCode!=Activity.RESULT_OK)return false
         val result=data ?: return false
         val tree=result.data ?: return false
-        check(pickerUid!=null && pickerUid==currentUid)
+        check(pickerAuthorization!=null && pickerAuthorization==currentAuthorization)
         val candidate=tree.toString()
         validateSharedTree(tree,privateTree)
         val alreadyGranted=hasGrant(tree)
@@ -53,7 +53,7 @@ internal object WorkspaceAccess {
                 acquire(tree,READ)
                 check(hasGrant(tree))
             }
-            save(candidate,pickerUid)
+            save(candidate,pickerAuthorization)
         }catch(e:Exception){
             if(!alreadyGranted && previous!=candidate && hasGrant(tree))runCatching{release(tree,READ)}
             throw e

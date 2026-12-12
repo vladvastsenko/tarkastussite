@@ -1,11 +1,24 @@
+import java.security.KeyFactory
+import java.security.interfaces.RSAPublicKey
+import java.security.spec.X509EncodedKeySpec
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     kotlin("android")
     kotlin("kapt")
 }
-val siteFirebase = providers.gradleProperty("siteFirebase").orNull == "true"
-val siteCheckout = siteFirebase && providers.gradleProperty("sitePremiumCheckout").orNull == "true"
-val siteTrialServer = siteFirebase && providers.gradleProperty("siteTrialServer").orNull == "true"
+val siteCheckout = providers.gradleProperty("sitePremiumCheckout").orNull == "true"
+val sitePlayLicenseKey = providers.gradleProperty("sitePlayLicenseKey").orNull.orEmpty()
+val siteQaAds = providers.gradleProperty("siteQaAds").orNull == "true"
+if (siteCheckout) {
+    require(runCatching {
+        val key=KeyFactory.getInstance("RSA").generatePublic(
+            X509EncodedKeySpec(Base64.getDecoder().decode(sitePlayLicenseKey)))
+        (key as RSAPublicKey).modulus.bitLength() >= 2048
+    }.getOrDefault(false)) { "Site Play checkout requires the app's public RSA licensing key (sitePlayLicenseKey)" }
+}
+require(!siteQaAds || !siteCheckout) { "Private ad tests cannot enable checkout" }
 val siteProductionAdsValue = providers.gradleProperty("siteProductionAds").orNull
 require(siteProductionAdsValue in listOf(null, "true", "false")) { "siteProductionAds must be true or false" }
 val siteProductionAds = siteProductionAdsValue == "true"
@@ -15,7 +28,6 @@ val siteTestPublisher = "3940256099942544"
 val siteTestAppId = "ca-app-pub-$siteTestPublisher~3347511713"
 val siteTestBannerId = "ca-app-pub-$siteTestPublisher/6300978111"
 if (siteProductionAds) {
-    require(siteFirebase) { "Production Site ads require siteFirebase=true" }
     val appPublisher = Regex("ca-app-pub-([0-9]{16})~[0-9]{10}").matchEntire(siteAdsAppId.orEmpty())?.groupValues?.get(1)
     val bannerPublisher = Regex("ca-app-pub-([0-9]{16})/[0-9]{10}").matchEntire(siteBannerId.orEmpty())?.groupValues?.get(1)
     require(appPublisher != null && appPublisher == bannerPublisher && appPublisher != siteTestPublisher) {
@@ -24,15 +36,7 @@ if (siteProductionAds) {
 } else {
     require(siteAdsAppId == null && siteBannerId == null) { "AdMob production IDs require siteProductionAds=true" }
 }
-if (siteFirebase) {
-    require(file("google-services.json").isFile) { "Firebase configuration required for siteFirebase" }
-    apply(plugin = "com.google.gms.google-services")
-}
 android {
-    sourceSets.getByName("main") {
-        java.srcDir(if (siteFirebase) "src/firebaseEnabled/java" else "src/localOnly/java")
-        if (siteFirebase) manifest.srcFile("src/firebaseEnabled/AndroidManifest.xml")
-    }
     namespace = "fi.vladi.tarkastussite"
     compileSdk = 36
     buildFeatures { buildConfig = true }
@@ -40,13 +44,16 @@ android {
         create("developer") {
             initWith(getByName("release"))
             matchingFallbacks += listOf("release")
-            buildConfigField("boolean","SITE_DEVELOPER_TEST",(siteFirebase && !siteCheckout && !siteTrialServer).toString())
+            buildConfigField("boolean","SITE_DEVELOPER_TEST",(!siteCheckout).toString())
         }
     }
     for (variant in listOf("debug", "developer", "release")) {
         val isLive = variant == "release" && siteProductionAds
-        val isTest = variant != "release" && siteFirebase
+        val isTest = !siteCheckout && (variant == "developer" || variant == "debug" && siteQaAds)
         buildTypes.getByName(variant).apply {
+            buildConfigField("boolean", "SITE_CHECKOUT", (variant == "release" && siteCheckout).toString())
+            buildConfigField("boolean", "SITE_ONLINE_POLICY", (variant != "debug" || siteQaAds).toString())
+            buildConfigField("String", "SITE_PLAY_LICENSE_KEY", "\"${if (variant == "release" && siteCheckout) sitePlayLicenseKey else ""}\"")
             buildConfigField("boolean", "SITE_ADS_ENABLED", (isLive || isTest).toString())
             buildConfigField("boolean", "SITE_PRODUCTION_ADS", isLive.toString())
             if (isLive || isTest) {
@@ -62,8 +69,6 @@ android {
     }
     defaultConfig {
         buildConfigField("boolean","SITE_DEVELOPER_TEST","false")
-        buildConfigField("boolean","SITE_CHECKOUT",siteCheckout.toString())
-        buildConfigField("boolean","SITE_TRIAL_SERVER",siteTrialServer.toString())
         applicationId = "fi.vladi.tarkastussite"
         minSdk = 26
         targetSdk = 36
@@ -79,22 +84,15 @@ android {
 }
 kapt { arguments { arg("room.schemaLocation", "$projectDir/schemas") } }
 dependencies {
-    if (siteFirebase) {
-        implementation(platform("com.google.firebase:firebase-bom:33.15.0"))
-        implementation("com.google.firebase:firebase-auth")
-        implementation("com.google.firebase:firebase-functions")
-        implementation("com.google.firebase:firebase-appcheck-playintegrity")
-        implementation("com.android.billingclient:billing:8.1.0")
-        val adVariants = if (siteProductionAds) listOf("debug", "developer", "release") else listOf("debug", "developer")
-        for (variant in adVariants) {
-            add("${variant}Implementation", "com.google.android.gms:play-services-ads:24.7.0")
-            add("${variant}Implementation", "com.google.android.ump:user-messaging-platform:3.2.0")
-        }
-        implementation("androidx.credentials:credentials:1.3.0")
-        implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
-        implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
-        implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
-        implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
+    implementation("com.android.billingclient:billing:8.1.0")
+    val adVariants = buildList {
+        if (!siteCheckout) add("developer")
+        if (siteQaAds) add("debug")
+        if (siteProductionAds) add("release")
+    }
+    for (variant in adVariants) {
+        add("${variant}Implementation", "com.google.android.gms:play-services-ads:24.7.0")
+        add("${variant}Implementation", "com.google.android.ump:user-messaging-platform:3.2.0")
     }
     implementation(project(":tep-core"))
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")

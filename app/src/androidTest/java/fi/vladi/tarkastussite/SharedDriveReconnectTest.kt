@@ -30,9 +30,9 @@ class SharedDriveReconnectTest {
         var rejectGrant=false
         fun result(
             folder:Uri=tree, flags:Int=WorkspaceAccess.GRANT, resultCode:Int=Activity.RESULT_OK,
-            pickerUid:String?="account-a", currentUid:String?="account-a",
+            pickerAuthorization:String?="site-saf-v1", currentAuthorization:String?="site-saf-v1",
         ):Boolean=WorkspaceAccess.acceptSharedPickerResult(
-            resultCode,Intent().setData(folder).addFlags(flags),pickerUid,currentUid,saved,privateTree.toString(),
+            resultCode,Intent().setData(folder).addFlags(flags),pickerAuthorization,currentAuthorization,saved,privateTree.toString(),
             {uri,grant->
                 assertEquals(Intent.FLAG_GRANT_READ_URI_PERMISSION,grant)
                 acquireCount++
@@ -40,7 +40,7 @@ class SharedDriveReconnectTest {
                 persisted+=uri
             },
             persisted::contains,
-            {uri,uid->assertEquals("account-a",uid);saved=uri},
+            {uri,uid->assertEquals("site-saf-v1",uid);saved=uri},
             {uri,_ -> persisted.remove(uri)},
         )
     }
@@ -70,7 +70,7 @@ class SharedDriveReconnectTest {
             state.result(flags=Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         }
         assertThrows(IllegalArgumentException::class.java){state.result(privateTree)}
-        assertThrows(IllegalStateException::class.java){state.result(currentUid="account-b")}
+        assertThrows(IllegalStateException::class.java){state.result(currentAuthorization="stale-authorization")}
         assertFalse(state.result(resultCode=Activity.RESULT_CANCELED))
         state.rejectGrant=true
         assertThrows(SecurityException::class.java){state.result()}

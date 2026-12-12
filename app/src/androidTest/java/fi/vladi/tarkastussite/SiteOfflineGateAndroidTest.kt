@@ -17,16 +17,15 @@ class SiteOfflineGateAndroidTest {
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val name="site_test_mode_fixture_"+java.util.UUID.randomUUID()
         val prefs=context.getSharedPreferences(name,Context.MODE_PRIVATE)
-        val tester=AccountStatus(true,true,"vlad.vastsenko@gmail.com","tester-fixture",true,true)
         val trial=GuestTrial.start(null,GuestTrial.Time(System.currentTimeMillis(),android.os.SystemClock.elapsedRealtime(),1))
         assertTrue(GuestTrial.active(trial))
         try{
-            assertTrue(DeveloperPremium.selection(prefs).select(true,tester,true))
+            assertTrue(DeveloperPremium.selection(prefs).select(true,true))
             val restored=DeveloperPremium.selection(context.getSharedPreferences(name,Context.MODE_PRIVATE))
-            assertTrue(restored.free(true,tester))
-            assertFalse(siteOfflineEntitled(restored.free(true,tester),restored.premium(true,tester),GuestTrial.active(trial)))
-            assertTrue(restored.select(true,tester,false))
-            assertTrue(siteOfflineEntitled(restored.free(true,tester),restored.premium(true,tester),GuestTrial.active(trial)))
+            assertTrue(restored.free(true))
+            assertFalse(siteOfflineEntitled(restored.free(true),restored.premium(true),GuestTrial.active(trial)))
+            assertTrue(restored.select(true,false))
+            assertTrue(siteOfflineEntitled(restored.free(true),restored.premium(true),GuestTrial.active(trial)))
         }finally{context.deleteSharedPreferences(name)}
     }
 
@@ -49,11 +48,11 @@ class SiteOfflineGateAndroidTest {
         var draftWindow:AlertDialog?=null
         try{
             instrumentation.runOnMainSync{
-                // The no-SDK test flavor has no real Firebase, Play or Android network traffic.
+                // The default debug build does not use real Play checkout.
                 // Inject only Free availability and the validated result; exercise real Activity/dialog code.
-                val account=method("getAccount").invoke(activity) as SiteAccount
+                val account=method("getPremium").invoke(activity) as SitePremium
                 assertFalse("This test runs against the no-SDK CI variant",account.enabled)
-                val enabled=SiteAccount::class.java.getDeclaredField("enabled").apply{isAccessible=true}
+                val enabled=SitePremium::class.java.getDeclaredField("enabled").apply{isAccessible=true}
                 val net=method("getInternet").invoke(activity) as SiteValidatedInternet
                 val online=SiteValidatedInternet::class.java.getDeclaredField("online").apply{isAccessible=true}
                 val update=method("showOrHideOfflineGate")
@@ -88,7 +87,7 @@ class SiteOfflineGateAndroidTest {
                     trialField.set(activity,trial)
                     update.invoke(activity)
                     assertFalse("Active guest trial also unlocks offline work",gate.isShowing)
-                    assertFalse("The guest timer cannot grant the account-bound Drive lease",account.premium())
+                    assertFalse("The guest timer cannot grant the Drive entitlement",account.premium())
                     trialField.set(activity,trial?.copy(remaining=0L))
                     update.invoke(activity)
                     val expiredGate=gateField.get(activity) as AlertDialog
