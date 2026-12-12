@@ -22,7 +22,7 @@ internal object GuestTrial {
 
     // The guest trial is device-local and never starts a Play purchase.
     fun offered(premiumOptionsEnabled: Boolean, checkoutEnabled: Boolean, developerBuild: Boolean) =
-        accountsEnabled && (checkoutEnabled || developerBuild)
+        premiumOptionsEnabled && (checkoutEnabled || developerBuild)
 
     fun active(record: Record?) = (record?.remaining ?: 0L) > 0L
 
