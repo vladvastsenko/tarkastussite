@@ -67,8 +67,7 @@ internal object CommonDrivePdf {
             ?.take(32)?.forEach{it.deleteRecursively()}
         val directory=File(root,UUID.randomUUID().toString())
         check(directory.mkdir())
-        val safeName=DrivePdfPreview.displayName(displayName).replace(Regex("[/\\\\:*?\"<>|]"),"-")
-            .trim(' ','.').take(100).ifBlank{"Report"}.let{if(it.endsWith(".pdf",true))it else "$it.pdf"}
+        val safeName=SiteExportName.pdfCopy(displayName)
         val shared=File(directory,safeName)
         try {
             source.copyTo(shared)

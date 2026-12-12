@@ -17,19 +17,24 @@ internal object SiteBackup {
     private val tables=listOf("clients","projects","diary","diary_photos","workers","work_shifts","site_tasks","task_dependencies",
         "estimates","estimate_lines","change_orders","financial_entries","receipt_images","safety_rounds","safety_counts","safety_findings",
         "safety_photos","suppliers","purchase_items","purchase_deliveries","handovers","handover_defects","warranties","warranty_events",
-        "warranty_photos","tep_roots","tep_revisions","workspace_documents","workspace_log","handover_photos","photo_markup","checklist_templates","checklist_runs","stock_moves","site_defects","site_defect_photos","site_defect_workers","site_task_workers","project_workers","diary_workers")
-    private const val VERSION=24
+        "warranty_photos","tep_roots","tep_revisions","workspace_documents","workspace_log","handover_photos","photo_markup","checklist_templates","checklist_runs","stock_moves","site_defects","site_defect_photos","site_defect_workers","site_task_workers","project_workers","diary_workers","shift_task_time","project_areas","site_task_areas","work_shift_areas")
+    private const val VERSION=26
     // Logical ZIP history is append-only; older versions have shorter table lists.
-    private fun archiveTables(version:Int)=when(version){
-        17->tables.dropLast(11)
-        18->tables.dropLast(10)
-        19->tables.dropLast(9)
-        20->tables.dropLast(7)
-        21->tables.dropLast(6)
-        22->tables.dropLast(4)
-        23->tables.dropLast(1)
+    private fun archiveTables(version:Int):List<String>{
+        val v25=tables.dropLast(3)
+        return when(version){
+        17->v25.dropLast(12)
+        18->v25.dropLast(11)
+        19->v25.dropLast(10)
+        20->v25.dropLast(8)
+        21->v25.dropLast(7)
+        22->v25.dropLast(5)
+        23->v25.dropLast(2)
+        24->v25.dropLast(1)
+        25->v25
         VERSION->tables
         else->error("Unsupported backup schema")
+        }
     }
     private const val TOTAL=512L*1024*1024
     private const val DATA=256L*1024*1024
@@ -243,6 +248,13 @@ internal object SiteBackup {
                     while(c.moveToNext())require(ChecklistRules.validRun(c.getString(0),c.getString(1),c.getString(2),c.getString(3),c.getString(4)))
                 }
                 val stockDao=room.dao()
+                val restoredAreas=stockDao.projectAreas()
+                require(restoredAreas.all(ProjectAreas::valid))
+                require(restoredAreas.groupBy{it.projectId}.values.all{group->
+                    group.map{it.name.lowercase(java.util.Locale.ROOT)}.distinct().size==group.size
+                })
+                db.query("SELECT 1 FROM site_task_areas l JOIN site_tasks t ON t.id=l.taskId JOIN project_areas a ON a.id=l.areaId WHERE t.projectId<>a.projectId LIMIT 1").use{require(!it.moveToFirst())}
+                db.query("SELECT 1 FROM work_shift_areas l JOIN work_shifts s ON s.id=l.shiftId JOIN project_areas a ON a.id=l.areaId WHERE s.projectId<>a.projectId LIMIT 1").use{require(!it.moveToFirst())}
                 require(stockDao.siteDefects().all(fi.vladi.tarkastussite.data.SiteDefectRules::valid))
                 val photoLimits=fi.vladi.tarkastussite.data.SiteDefectRules
                 db.query("SELECT COUNT(*) FROM site_defect_photos WHERE length(jpeg) NOT BETWEEN 1 AND "+photoLimits.MAX_PHOTO_BYTES).use{c->
@@ -255,6 +267,17 @@ internal object SiteBackup {
                 require(stockMoves.all(StockRules::valid))
                 require(StockRules.balances(stockDao.purchases(),stockDao.deliveries(),stockMoves).all{it.quantity.signum()>=0})
                 require(StockRules.validHistory(stockDao.purchases(),stockDao.deliveries(),stockMoves))
+                // The logical ZIP writer stores SQLite integers as Long. Reject ranges
+                // which would otherwise be truncated while Room maps them to Int.
+                db.query("SELECT 1 FROM shift_task_time WHERE ordinal NOT BETWEEN 0 AND 1439 OR minutes NOT BETWEEN 1 AND 1440 LIMIT 1").use{require(!it.moveToFirst())}
+                val taskTimes=stockDao.shiftTaskTimes().groupBy{it.shiftId}
+                if(taskTimes.isNotEmpty()){
+                    val shifts=stockDao.shifts().associateBy{it.id}
+                    for((shiftId,rows) in taskTimes){
+                        val shift=shifts.getValue(shiftId)
+                        ShiftTaskAllocationRules.requireValid(shift,rows)
+                    }
+                }
                 db.query("PRAGMA foreign_key_check").use{require(!it.moveToFirst())}
                 db.query("PRAGMA integrity_check").use{require(it.moveToFirst() && it.getString(0)=="ok" && !it.moveToNext())}
                 if(docs.isNotEmpty()){

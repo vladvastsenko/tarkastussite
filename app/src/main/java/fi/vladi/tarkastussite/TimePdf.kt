@@ -46,9 +46,15 @@ internal object TimePdf {
         try {
             text(report.title,true); text(report.period)
             text(report.totalLabel+": "+WorkTime.formatDuration(report.totalMinutes))
+            if(report.summaries.isNotEmpty()){
+                y+=6
+                for(summary in report.summaries)
+                    text(summary.label+": "+WorkTime.formatDuration(summary.minutes))
+                y+=8
+            }
             for(row in report.rows) {
                 if(y>profile.bottom(number)-85) start()
-                val values=listOf(row.date,row.worker,row.employer,row.project,row.start,row.end,row.pause.toString(),WorkTime.formatDuration(row.minutes.toLong()),row.notes)
+                val values=row.values()
                 text(report.headings.zip(values).filter { it.second.isNotBlank() }.joinToString("\n") { (k,v)->"$k: $v" })
                 y+=8
             }

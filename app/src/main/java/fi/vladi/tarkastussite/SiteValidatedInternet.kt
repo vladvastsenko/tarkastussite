@@ -31,7 +31,7 @@ internal class SiteValidatedInternet(context: Context, private val changed: (Boo
     private val state = ValidatedLinkState()
     private var registered = false
     private var closed = false
-    var online = false
+    @Volatile var online = false
         private set
     private val sample = Runnable { check() }
     private val callback = object : ConnectivityManager.NetworkCallback() {
@@ -45,14 +45,15 @@ internal class SiteValidatedInternet(context: Context, private val changed: (Boo
         if (!registered) registered = runCatching { manager.registerDefaultNetworkCallback(callback) }.isSuccess
         check()
     }
-    fun check() {
-        if (closed) return
-        val validated = runCatching {
+    fun validated():Boolean = runCatching {
             val network = manager.activeNetwork ?: return@runCatching false
             val caps = manager.getNetworkCapabilities(network)
             caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
                 caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
         }.getOrDefault(false)
+    fun check() {
+        if (closed) return
+        val validated = validated()
         val now = SystemClock.elapsedRealtime()
         val wasOnline = online
         online = state.update(validated, now)

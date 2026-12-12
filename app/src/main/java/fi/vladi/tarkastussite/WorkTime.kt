@@ -10,6 +10,11 @@ internal object WorkTime {
         val (h,m)=value.split(":").map(String::toInt)
         return if(h in 0..23 && m in 0..59) h*60+m else null
     }
+    fun parseDuration(value:String):Int? {
+        val parts=Regex("([0-9]{1,2}):([0-5][0-9])").matchEntire(value) ?: return null
+        val minutes=parts.groupValues[1].toInt()*60+parts.groupValues[2].toInt()
+        return minutes.takeIf{it in 1..1440}
+    }
     fun formatTime(minute: Int): String = String.format(Locale.ROOT,"%02d:%02d",minute/60,minute%60)
     fun formatDuration(minutes: Long): String = String.format(Locale.ROOT,"%d:%02d",minutes/60,minutes%60)
     fun minutes(value: WorkShift): Int? {

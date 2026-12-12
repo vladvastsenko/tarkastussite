@@ -3,13 +3,13 @@
 | Build | Advertising |
 | --- | --- |
 | Local-only builds | No Google Mobile Ads or UMP SDKs (no account backend). |
-| Firebase debug/developer | Official Google fixed-size test banner only. Never distribute these to app users. |
-| Firebase release (default) | Ad SDKs, UMP, advertising ID from Ads, and AdMob manifest metadata omitted. |
-| Firebase release, explicitly configured | Owner's banner only, behind online Free/Premium/active-trial eligibility and UMP. |
+| Private developer or explicitly configured QA debug | Official Google fixed-size test banner only. Never distribute these to app users. |
+| Release (default) | Ad SDKs, UMP, advertising ID from Ads, and AdMob manifest metadata omitted. |
+| Release, explicitly configured | Owner's banner only, behind online Free/Premium/active-trial eligibility and UMP. |
 
 Once the owner approves enabling production ads, use the AdMob dashboard to register the Android app for `fi.vladi.tarkastussite` in the same publisher account as its fixed-size **Banner** ad unit. Use that app's AdMob **App ID** (the value with `~`) for `siteAdMobAppId`, and the **Banner ad unit ID** (the value with `/`) for `siteBannerId`. Do not reuse Cloud/Pro's app or banner IDs. Gradle only accepts one publisher for both values and refuses Google's sample IDs. Prefix verification alone does not establish app ownership, so compare both values against the Site entry in AdMob.
 
-The intended release bundle must explicitly set `siteFirebase=true`, `siteProductionAds=true`, and both of the above Gradle properties. Do not copy test IDs into this configuration. This switch does not enable Billing, server trial, or any Firebase deployment. Neither the existing signed developer APK workflow nor CI uses any live ad IDs.
+The intended release bundle must explicitly set `siteProductionAds=true` and both of the above Gradle properties. Do not copy test IDs into this configuration. This switch does not enable Play checkout or any backend deployment. Neither the existing signed developer APK workflow nor CI uses any live ad IDs.
 
 Before serving real ads:
 

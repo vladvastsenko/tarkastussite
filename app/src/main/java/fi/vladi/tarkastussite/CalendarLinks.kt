@@ -8,7 +8,7 @@ internal object CalendarLinks {
     enum class Kind(val module:Int,val label:Int){
         TASK_START(5,72),TASK_END(5,73),DELIVERY(10,202),SAFETY_DUE(9,178),
         HANDOVER(11,207),HANDOVER_DUE(11,178),WARRANTY_START(12,72),WARRANTY_END(12,73),
-        WARRANTY_CLAIM(12,220),WARRANTY_INSPECTION(12,221),WARRANTY_DUE(12,178)
+        WARRANTY_CLAIM(12,220),WARRANTY_INSPECTION(12,221),WARRANTY_DUE(12,178),AREA_DUE(1,178)
     }
     data class Deadline(val kind:Kind,val sourceId:String,val parentId:String,val projectId:String,
                         val date:LocalDate,val title:String){
@@ -16,7 +16,8 @@ internal object CalendarLinks {
     }
     fun collect(tasks:List<SiteTask>,purchases:List<PurchaseItem>,deliveries:List<PurchaseDelivery>,
                 rounds:List<SafetyRound>,findings:List<SafetyFinding>,handovers:List<Handover>,
-                defects:List<HandoverDefect>,warranties:List<Warranty>,events:List<WarrantyEvent>):List<Deadline>{
+                defects:List<HandoverDefect>,warranties:List<Warranty>,events:List<WarrantyEvent>,
+                areas:List<ProjectArea> = emptyList(),taskAreas:Map<String,String> = emptyMap()):List<Deadline>{
         val byPurchase=deliveries.groupBy{it.purchaseId}
         val byRound=rounds.associateBy{it.id}
         val byHandover=handovers.associateBy{it.id}
@@ -25,6 +26,11 @@ internal object CalendarLinks {
             fun addDate(kind:Kind,id:String,parent:String,project:String,raw:String?,title:String){
                 val date=raw?.let{runCatching{LocalDate.parse(it)}.getOrNull()} ?: return
                 if(date.year in 1900..2100)add(Deadline(kind,id,parent,project,date,title))
+            }
+            val tasksByArea=tasks.mapNotNull{task->taskAreas[task.id]?.let{it to task}}.groupBy({it.first},{it.second})
+            for(area in areas){
+                val own=tasksByArea[area.id].orEmpty().filter{it.projectId==area.projectId}
+                if(own.isEmpty() || own.any{it.status!="done"})addDate(Kind.AREA_DUE,area.id,area.id,area.projectId,area.dueDate,area.name)
             }
             for(t in tasks.filter{it.status!="done"}){
                 if(t.actualStart==null && t.status=="planned")addDate(Kind.TASK_START,t.id,t.id,t.projectId,t.startDate,t.title)

@@ -1,6 +1,6 @@
 package fi.vladi.tarkastussite
 
-/** Device-local offline and ad-free trial. Drive always needs its own server-verified trial lease. */
+/** Device-local offline and ad-free trial. Drive is not enabled by a guest trial. */
 internal object GuestTrial {
     const val DURATION = 7L * 24 * 60 * 60 * 1000
 
@@ -20,9 +20,9 @@ internal object GuestTrial {
         }
     }
 
-    // A Firebase test build already exposes guest test ads. This does not grant developer Premium.
-    fun offered(accountsEnabled: Boolean, checkoutEnabled: Boolean, developerBuild: Boolean) =
-        accountsEnabled && (checkoutEnabled || developerBuild)
+    // The guest trial is device-local and never starts a Play purchase.
+    fun offered(premiumOptionsEnabled: Boolean, checkoutEnabled: Boolean, developerBuild: Boolean) =
+        premiumOptionsEnabled && (checkoutEnabled || developerBuild)
 
     fun active(record: Record?) = (record?.remaining ?: 0L) > 0L
 

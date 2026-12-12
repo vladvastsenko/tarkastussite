@@ -49,7 +49,8 @@ class DriveWorkspaceSettingsTest {
                 val technical=listOf("Advanced","Workspace UUID","Revision history","Exchange log","Export TEP project","Import TEP","Local PDF documents")
                 assertTrue(texts().any{it.startsWith("Shared folder:")})
                 assertTrue(SiteBackupLabels.title("en") in texts())
-                assertTrue(Labels.text("en",264) in texts())
+                assertFalse("Free must not create personal ZIP backups",Labels.text("en",263) in texts())
+                assertFalse("Free must not restore personal ZIP backups",Labels.text("en",264) in texts())
                 assertFalse("No direct publication or arbitrary file picker in the shared-folder settings",texts().any{
                     it==CommonDrivePdf.publishLabel("en") || it==DrivePdfLabels.get("en").open
                 })

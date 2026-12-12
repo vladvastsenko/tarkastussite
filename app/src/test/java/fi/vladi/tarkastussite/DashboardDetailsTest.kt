@@ -2,6 +2,7 @@ package fi.vladi.tarkastussite
 
 import fi.vladi.tarkastussite.data.*
 import java.time.LocalDate
+import java.time.ZoneId
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -25,5 +26,18 @@ class DashboardDetailsTest{
         assertEquals(0,DashboardDetails.calculate(s,"unknown",today).taskTotal)
         assertEquals(1,DashboardDetails.calculate(s,null,today).tasksBlocked)
         assertTrue(DashboardLabels.complete())
+        val zone=ZoneId.of("Europe/Helsinki")
+        fun timer(worker:String,site:String="p",date:LocalDate=today):ShiftTimer {
+            val start=date.atTime(7,0).atZone(zone).toInstant().toEpochMilli()
+            return ShiftTimer.start(worker,site,ShiftTimer.Clock(start,1_000L,1),zone)
+        }
+        val live=listOf(timer("w"),timer("a"),timer("b"),timer("c").copy(paused=true),timer("d"),
+            timer("other","q"),timer("yesterday",date=today.minusDays(1)),timer("stopped").copy(stopped=true))
+        val combined=DashboardDetails.calculate(s,"p",today,live)
+        assertEquals(5,combined.workersToday)
+        assertEquals(6,DashboardDetails.calculate(s,null,today,live).workersToday)
+        assertEquals(0,DashboardDetails.calculate(s,"unknown",today,live).workersToday)
+        assertEquals(result.minutesToday,combined.minutesToday)
+        assertEquals(result.minutesWeek,combined.minutesWeek)
     }
 }

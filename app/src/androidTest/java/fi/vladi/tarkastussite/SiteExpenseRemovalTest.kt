@@ -58,14 +58,22 @@ class SiteExpenseRemovalTest {
         dao.insertClient(client);dao.insertProject(project);dao.insertFinancial(expense);dao.insertFinancial(other)
         dao.insertReceipt(receipt);dao.insertReceipt(keptReceipt)
         prefs.edit().putString("ui_language","en").putBoolean("onboarding_complete",true)
-            .remove("home_project").remove(SiteBiometric.PREFERENCE).commit()
+            .putString("home_project",project.id).remove(SiteBiometric.PREFERENCE).commit()
         guide.edit().putBoolean(SiteGuidePreference.DONT_SHOW,true).commit()
         val activity=instrumentation.startActivitySync(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         try{
-            await("project link in dashboard expenses"){
-                onMain{activity.window.decorView.all().filterIsInstance<TextView>().firstOrNull{
-                    it.isShown && it.isClickable && it.text.toString().startsWith(project.name+"\n")
-                }?.performClick()==true}
+            await("open the regular Site finances module without an expense card in Today"){
+                onMain{
+                    val root=activity.window.decorView
+                    val finance=Labels.text("en",128)
+                    val module=root.all().firstOrNull{it.isShown && it.isClickable && it.contentDescription==finance}
+                        ?: return@onMain false
+                    val copy=DashboardExpenseLabels.get("en")
+                    assertFalse(root.all().filterIsInstance<TextView>().any{
+                        it.text.toString().startsWith(Labels.text("en",130)+" · ") || it.text.toString().startsWith(copy.today)
+                    })
+                    module.performClick()
+                }
             }
             val delete=Labels.text("en",34)
             val cancel=Labels.text("en",14)

@@ -69,10 +69,6 @@ jobs:
           manager="$(find "$sdk/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
           test -n "$manager"
           "$manager" --sdk_root="$sdk" "platforms;android-36" "build-tools;35.0.0"
-      - name: Prepare Site Firebase config
-        env:
-          SITE_GOOGLE_SERVICES_JSON: ${{ secrets.SITE_GOOGLE_SERVICES_JSON }}
-        run: python3 scripts/prepare-site-firebase.py
       - name: Tests and unsigned ARM64 build
         env:
           SITE_VERSION_NAME: ${{ github.event_name == 'push' && '0.1.4' || inputs.version_name }}
@@ -82,7 +78,7 @@ jobs:
           set -euo pipefail
           task=assembleRelease
           if [[ "$SITE_DEVELOPER" == true ]]; then task=assembleDeveloper; fi
-          args=(--no-daemon --max-workers=1 --stacktrace -PsiteFirebase=true -PsiteArm64=true -PsiteVersionName="$SITE_VERSION_NAME" -PsiteVersionCode="$SITE_VERSION_CODE")
+          args=(--no-daemon --max-workers=1 --stacktrace -PsiteArm64=true -PsiteVersionName="$SITE_VERSION_NAME" -PsiteVersionCode="$SITE_VERSION_CODE")
           # Room exports schemas to a shared directory; do not run variant KAPT tasks concurrently.
           gradle "${args[@]}" :tep-core:test :app:testDebugUnitTest
           if [[ "$SITE_DEVELOPER" == true ]]; then gradle "${args[@]}" :app:testDeveloperUnitTest; fi
@@ -139,6 +135,3 @@ jobs:
           path: dist/
           if-no-files-found: error
           retention-days: 30
-      - name: Remove Firebase config
-        if: always()
-        run: rm -f app/google-services.json

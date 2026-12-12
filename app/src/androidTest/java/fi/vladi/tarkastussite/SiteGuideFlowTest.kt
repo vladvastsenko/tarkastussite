@@ -32,7 +32,10 @@ class SiteGuideFlowTest {
             val backup = manual.chapters.single { it.id == "backup" }.paragraphs
             val backupPath = "${Labels.text(locale, 3)} → ${SiteBackupLabels.title(locale)}"
             assertEquals("$backupPath → ${Labels.text(locale, 263)} (Premium)", backup[0])
-            assertEquals("$backupPath → ${Labels.text(locale, 264)}", backup[2])
+            assertEquals("$backupPath → ${Labels.text(locale, 264)} (Premium)", backup[2])
+            val time = manual.chapters.single { it.id == "time" }.paragraphs
+            assertTrue("$locale: direct manual entry missing", time.first().contains(Labels.text(locale, 327)))
+            assertTrue("$locale: crew timer path missing", time.first().contains(CrewTimerLabels.get(locale).title))
         }
         assertEquals(Labels.names.keys, SiteBackupLabels.languages)
         assertEquals(Labels.names.keys, SiteSharedPdfLabels.languages)

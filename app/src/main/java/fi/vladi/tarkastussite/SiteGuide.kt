@@ -39,12 +39,21 @@ internal object SiteGuide {
         val parsed = chapterIds.mapIndexed { index, id ->
             val chapter = chapters.getJSONObject(index)
             require(chapter.getString("id") == id)
-            val heading = if(id=="drive")CommonDrivePdf.openLabel(locale) else chapter.getString("heading")
+            val heading = when(id){
+                "drive"->CommonDrivePdf.openLabel(locale)
+                "account"->"Premium"
+                else->chapter.getString("heading")
+            }
             val paragraphs = when (id) {
+                "time" -> listOf(
+                    "${text(56)} → ${CrewTimerLabels.get(locale).title} → ${text(327)} → ${text(330)} → ${text(13)} → ${TimerLabels.text(locale,1)}",
+                    "${text(56)} → ${CrewTimerLabels.get(locale).title} → ${text(43)}",
+                    chapter.getJSONArray("body").getString(1)
+                )
                 "backup" -> listOf(
                     "${text(3)} → ${SiteBackupLabels.title(locale)} → ${text(263)} (Premium)",
                     text(265),
-                    "${text(3)} → ${SiteBackupLabels.title(locale)} → ${text(264)}",
+                    "${text(3)} → ${SiteBackupLabels.title(locale)} → ${text(264)} (Premium)",
                     text(266),
                     "${text(370)}: ${text(371)}"
                 )
@@ -55,6 +64,7 @@ internal object SiteGuide {
                     SiteSharedPdfLabels.hint(locale),
                     text(365)
                 )
+                "account" -> listOf(premiumTerms(locale), "${text(3)} → Premium → ${text(355)}", text(365))
                 else -> chapter.getJSONArray("body").let { array -> List(array.length()) { array.getString(it) } }
             }
             require(heading.isNotBlank() && paragraphs.isNotEmpty() && paragraphs.none(String::isBlank))

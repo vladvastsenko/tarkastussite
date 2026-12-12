@@ -16,7 +16,8 @@ class SiteNavigationTest {
     @Test fun allModulesReachable(){
         val ids=SiteNavigation.groups.flatMap{it.modules}.map{it.id}
         assertEquals(17,ids.size);assertEquals((0..13).toSet()+setOf(15,16,SiteNavigation.DEFECTS),ids.toSet())
-        assertEquals((0..17).toSet(),SiteNavigation.screens)
+        assertEquals((0..17).toSet()+SiteNavigation.CREW_TIMERS,SiteNavigation.screens)
+        assertFalse(SiteNavigation.CREW_TIMERS in ids)
         assertFalse(SiteNavigation.wide(839));assertTrue(SiteNavigation.wide(840))
         for(lang in Labels.names.keys)for(group in SiteNavigation.groups){
             assertTrue(Labels.text(lang,group.label).isNotBlank())

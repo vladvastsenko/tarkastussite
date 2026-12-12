@@ -3,6 +3,8 @@ package fi.vladi.tarkastussite
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.pdf.PdfDocument
+import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
@@ -85,7 +87,55 @@ class DrivePdfPreviewTest {
         } finally {dir.deleteRecursively()}
     }
 
-    private fun largePdf(file:java.io.File) {
+    @Test fun over64MiBUsesOnlyTheExactReadOnlyDocumentForKnownAndUnknownSizes() {
+        val cache=InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+        val dir=kotlin.io.path.createTempDirectory(cache.toPath(),"drive-over-preview-limit-").toFile()
+        try {
+            val file=java.io.File(dir,"large-document.pdf")
+            largePdf(file,payload=65*1024*1024)
+            assertTrue(file.length()>DrivePdfPreview.LIMIT.toLong())
+            val page=PdfPreviewPage.read(file,0)
+            try { assertEquals(1,page.count) } finally { page.bitmap.recycle() }
+
+            val tree=DocumentsContract.buildTreeDocumentUri("test.site.shared","folder")
+            val document=DocumentsContract.buildDocumentUriUsingTree(tree,"exact PDF id")
+            for(size in listOf(file.length(),null)) {
+                val prepared=file.inputStream().use{DrivePdfPreview.prepare(dir,document,it,size){true}}
+                assertEquals(DrivePdfPreview.Prepared.External(document),prepared)
+                assertEquals(setOf("large-document.pdf"),dir.listFiles().orEmpty().map{it.name}.toSet())
+                val firstOnly=DrivePdfPreview.viewerIntent((prepared as DrivePdfPreview.Prepared.External).uri)
+                assertEquals(Intent.ACTION_VIEW,firstOnly.action)
+                assertEquals("application/pdf",firstOnly.type)
+                assertEquals(Intent.FLAG_GRANT_READ_URI_PERMISSION,firstOnly.flags)
+                assertEquals(document,firstOnly.data)
+                assertEquals(1,firstOnly.clipData!!.itemCount)
+                assertEquals(document,firstOnly.clipData!!.getItemAt(0).uri)
+                assertNotEquals(tree,firstOnly.data)
+            }
+        }finally{dir.deleteRecursively()}
+    }
+
+    @Test fun malformedOrCancelledInputDoesNotOpenElsewhereOrLeavePartialCache() {
+        val cache=InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+        val dir=kotlin.io.path.createTempDirectory(cache.toPath(),"drive-cancel-test-").toFile()
+        val document=Uri.parse("content://test.site.shared/document/pdf")
+        try {
+            assertTrue(runCatching {
+                "not a pdf".byteInputStream().use {
+                    DrivePdfPreview.prepare(dir,document,it,65L*1024*1024){true}
+                }
+            }.isFailure)
+            var checks=0
+            assertTrue(runCatching {
+                fixture().inputStream().use { DrivePdfPreview.prepare(dir,document,it,null){++checks<7} }
+            }.isFailure)
+            assertTrue(checks>=7)
+            assertTrue(dir.listFiles().orEmpty().isEmpty())
+            assertEquals(16*1024*1024,WorkspaceDocuments.LIMIT)
+        }finally{dir.deleteRecursively()}
+    }
+
+    private fun largePdf(file:java.io.File,payload:Int=51*1024*1024) {
         java.io.RandomAccessFile(file,"rw").use { out ->
             fun append(value:String) {out.write(value.toByteArray(Charsets.US_ASCII))}
             val offsets=mutableListOf<Long>()
@@ -99,7 +149,6 @@ class DrivePdfPreviewTest {
             obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 500] /Contents 4 0 R >>")
             obj("<< /Length 0 >>\nstream\nendstream")
             // Unreferenced, bounded stream makes the file large without burdening page rendering.
-            val payload=51*1024*1024
             offsets.add(out.filePointer)
             append("5 0 obj\n<< /Length $payload >>\nstream\n")
             out.seek(out.filePointer+payload)

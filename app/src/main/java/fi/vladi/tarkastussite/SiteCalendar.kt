@@ -121,7 +121,8 @@ internal object SiteCalendar {
         val (deadlines,projects)=room.runInTransaction(java.util.concurrent.Callable{
             val dao=room.dao()
             CalendarLinks.collect(dao.tasks(),dao.purchases(),dao.deliveries(),dao.safetyRounds(),dao.safetyFindings(),
-                dao.handovers(),dao.handoverDefects(),dao.warranties(),dao.warrantyEvents()) to dao.projects().associate{it.id to it.name}
+                dao.handovers(),dao.handoverDefects(),dao.warranties(),dao.warrantyEvents(),
+                dao.projectAreas(),dao.siteTaskAreas().associate{it.taskId to it.areaId}) to dao.projects().associate{it.id to it.name}
         })
         val next=LinkedReminder.reconcile(old,deadlines,projects,language(c))
         if(next==old)return

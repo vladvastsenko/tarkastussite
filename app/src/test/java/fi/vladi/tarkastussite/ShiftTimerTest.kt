@@ -25,7 +25,32 @@ class ShiftTimerTest{
         val night=ShiftTimer.start("w","p",ShiftTimer.Clock(Instant.parse("2026-12-06T22:00:00Z").toEpochMilli(),0,1),ZoneId.of("UTC"))
         val stopped=night.transition(ShiftTimer.Clock(night.startWall+4*3600000,4*3600000,1),false,true)
         assertTrue(requireNotNull(stopped.proposal()).overnight)
-        assertNull(timer.transition(c(1441),false,true).proposal())
+        assertEquals(720,WorkTime.minutes(requireNotNull(timer.transition(c(1441),false,true).proposal())))
         assertTrue(runCatching{timer.duration(c(-1,2))}.isFailure)
+    }
+    @Test fun delayedAlarmClampsElapsedAndBreakToEachDeadline(){
+        val timer=ShiftTimer.start("w","p",c(0),ZoneId.of("UTC"))
+        val paused=timer.transition(c(700),true)
+        assertNull(paused.stopIfDue(c(719)))
+        assertEquals(60000L,paused.remainingUntilAutoStop(c(719)))
+        val stopped=requireNotNull(paused.stopIfDue(c(1000,2)))
+        assertTrue(stopped.autoStopped)
+        assertFalse(stopped.paused)
+        assertEquals(start+ShiftTimer.AUTO_STOP_MS,stopped.anchorWall)
+        assertEquals(20*60000L,stopped.duration(c(1100,2)).breaks)
+        assertEquals(700,WorkTime.minutes(requireNotNull(stopped.proposal())))
+        assertNull(stopped.stopIfDue(c(1100,2)))
+    }
+    @Test fun staggeredCrewAndSwitchAtDeadlineDoNotExtendOrMovePriorWork(){
+        val group=CrewTimer().start(listOf("a"),"p",CrewTask("one","One"),c(0),ZoneId.of("UTC"))
+            .start(listOf("b"),"p",null,c(60),ZoneId.of("UTC"))
+        val deadline=c(720).copy(wall=start+99)
+        val new=group.switchTask("a",CrewTask("two","Two"),deadline)
+        val a=new.members[0]
+        assertEquals("one",a.task?.id)
+        assertEquals("one",a.proposal()?.portions?.single()?.task?.id)
+        assertTrue(a.timer.autoStopped)
+        assertNull(new.members[1].timer.stopIfDue(deadline))
+        assertEquals(60*60000L,new.members[1].timer.remainingUntilAutoStop(deadline))
     }
 }
