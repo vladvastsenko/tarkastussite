@@ -704,6 +704,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
     }
     override fun onDestroy() {
+        drivePreviewCancelled?.set(true)
         offlineHandler.removeCallbacksAndMessages(null)
         offlineDialog?.dismiss();offlineDialog=null
         if(internetDelegate.isInitialized())internet.close()
@@ -818,6 +819,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             if(guideChapterId!=null){guideChapterId=null;render()}else closeSiteGuide()
             return true
         }
+        drivePreviewCancelled?.let{it.set(true);return true}
         if(busy)return true
         if(welcomeVisible){
             if(firstWelcome)return false
@@ -2272,7 +2274,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
         if(requestCode==DrivePdfPreview.REQUEST) {
             if(resultCode==RESULT_OK)data?.data?.takeIf{it.scheme=="content"}?.let{uri->
-                openDrivePdf { requireNotNull(contentResolver.openInputStream(uri)) }
+                openDrivePdf { uri }
             }
             return
         }
@@ -5137,24 +5139,51 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         try{ startActivityForResult(DrivePdfPreview.pickerIntent(),DrivePdfPreview.REQUEST) }
         catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
     }
+    private var drivePreviewCancelled:java.util.concurrent.atomic.AtomicBoolean?=null
     private fun openDrivePdf(
         allowed: () -> Boolean = {true}, name:String?=null, commonActions:Boolean=false,
-        source: () -> java.io.InputStream
+        document: () -> Uri
     ) {
         if(busy)return
         busy=true
+        val cancelled=java.util.concurrent.atomic.AtomicBoolean()
+        drivePreviewCancelled=cancelled
+        fun authorized()=!cancelled.get() && allowed()
         worker.execute{
+            var local:File?=null
             val result=runCatching {
-                check(allowed())
-                val file=source().use{DrivePdfPreview.copy(cacheDir,it)}
-                if(!allowed()){file.delete();error("Drive access changed")}
-                file
-            }
+                check(authorized())
+                val uri=document()
+                require(uri.scheme=="content" && !uri.authority.isNullOrBlank())
+                check(authorized())
+                val sizeColumn=android.provider.OpenableColumns.SIZE
+                val size=runCatching{
+                    contentResolver.query(uri,arrayOf(sizeColumn),null,null,null)?.use{cursor->
+                        if(cursor.moveToFirst() && !cursor.isNull(0))cursor.getLong(0).takeIf{it>=0} else null
+                    }
+                }.getOrNull()
+                check(authorized())
+                requireNotNull(contentResolver.openInputStream(uri)).use {
+                    DrivePdfPreview.prepare(cacheDir,uri,it,size,::authorized).also{prepared->
+                        local=(prepared as? DrivePdfPreview.Prepared.InApp)?.file
+                    }
+                }
+            }.onFailure{local?.delete()}
             runOnUiThread{
+                drivePreviewCancelled=null
                 busy=false
-                if(isDestroyed || isFinishing || !allowed()){result.getOrNull()?.delete();return@runOnUiThread}
-                result.onSuccess{previewPdf(it,allowSave=commonActions,sharedName=name,allowed=allowed)}
-                    .onFailure{Toast.makeText(this,DrivePdfLabels.get(language).failure,Toast.LENGTH_LONG).show()}
+                if(isDestroyed || isFinishing || !authorized()){
+                    (result.getOrNull() as? DrivePdfPreview.Prepared.InApp)?.file?.delete()
+                    return@runOnUiThread
+                }
+                result.mapCatching{prepared->
+                    when(prepared){
+                        is DrivePdfPreview.Prepared.InApp ->
+                            previewPdf(prepared.file,allowSave=commonActions,sharedName=name,allowed=allowed)
+                        is DrivePdfPreview.Prepared.External ->
+                            startActivity(DrivePdfPreview.viewerIntent(prepared.uri))
+                    }
+                }.onFailure{local?.delete();Toast.makeText(this,DrivePdfLabels.get(language).failure,Toast.LENGTH_LONG).show()}
             }
         }
     }
@@ -5185,7 +5214,10 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     select={ i ->
                         val item=items[i]
                         if(item.folder)browseDrivePdfFolder(connected,trail+item)
-                        else openDrivePdf(::allowed,item.name,commonActions=true){transport.openPdf(trail,item)}
+                        else openDrivePdf(::allowed,item.name,commonActions=true){
+                            check(!WorkspaceAccess.providerOverlap(contentResolver,connected,prefs.getString("site_play_private_tree",null)))
+                            transport.pdfDocumentUri(trail,item)
+                        }
                     },
                     refresh={browseDrivePdfFolder(connected,trail)},
                     back={if(trail.isNotEmpty())browseDrivePdfFolder(connected,trail.dropLast(1))},

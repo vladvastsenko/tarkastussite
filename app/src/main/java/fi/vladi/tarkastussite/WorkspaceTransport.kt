@@ -93,11 +93,13 @@ internal class SafWorkspace(private val resolver:ContentResolver,private val tre
         .filter{if(it.folder)visiblePdfFolder(trail,it.name) else trail.lastOrNull()?.name!=CommonDrivePdf.LEGACY_SITE_FOLDER}
         .filter { it.id!=root && trail.none{parent->parent.id==it.id} }
         .sortedWith(compareBy<PdfItem>{!it.folder}.thenBy{it.name.lowercase(java.util.Locale.ROOT)}.thenBy{it.id})
-    fun openPdf(trail:List<PdfItem>,item:PdfItem):InputStream {
+    fun pdfDocumentUri(trail:List<PdfItem>,item:PdfItem):Uri {
         require(!item.folder)
         val selected=pdfItems(trail).single{it.id==item.id && !it.folder}
-        return requireNotNull(resolver.openInputStream(uri(selected.id)))
+        return uri(selected.id)
     }
+    fun openPdf(trail:List<PdfItem>,item:PdfItem):InputStream =
+        requireNotNull(resolver.openInputStream(pdfDocumentUri(trail,item)))
     // Drive can contain unrelated duplicate names; only documents addressed by
     // this operation must be unique. Never pick an arbitrary duplicate.
     // A provider can return the created document before its parent listing catches up.
