@@ -526,7 +526,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         premiumPageOpen=screen==3 && state?.getBoolean("premiumPageOpen")==true
         calendarDay=runCatching{LocalDate.parse(state?.getString("calendarDay") ?: LocalDate.now().toString())}.getOrDefault(LocalDate.now())
         calendarStart=runCatching{java.time.YearMonth.parse(state?.getString("calendarStart") ?: java.time.YearMonth.from(calendarDay).toString())}.getOrDefault(java.time.YearMonth.from(calendarDay))
-        intent.getStringExtra("calendar_day")?.let{value->
+        // An old notification intent is not a new navigation request after recreation.
+        if(state==null)intent.getStringExtra("calendar_day")?.let{value->
             runCatching{LocalDate.parse(value)}.getOrNull()?.let{calendarDay=it;calendarStart=java.time.YearMonth.from(it);screen=SiteNavigation.HOME;personalSettingsOpen=false}
         }
         homeProjectId=state?.getString("homeProjectId") ?: prefs.getString("home_project",null)
