@@ -18,7 +18,6 @@ internal object CrewDraftLabels {
         "pl" to Copy("Zmiana nie została zapisana","Odrzuć szkic"),
         "lt" to Copy("Pamaina neišsaugota","Atmesti juodraštį"),
         "lv" to Copy("Maiņa nav saglabāta","Atmest melnrakstu"),
-        "nl" to Copy("Dienst niet opgeslagen","Concept verwijderen"),
         "pt" to Copy("Turno não guardado","Descartar rascunho"),
         "cs" to Copy("Směna nebyla uložena","Zahodit koncept"),
         "sk" to Copy("Zmena nebola uložená","Zahodiť koncept"),
