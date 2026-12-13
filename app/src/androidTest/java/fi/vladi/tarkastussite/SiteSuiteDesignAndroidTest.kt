@@ -4,7 +4,6 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
-import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.ParcelFileDescriptor
@@ -12,6 +11,7 @@ import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
@@ -44,19 +44,23 @@ class SiteSuiteDesignAndroidTest {
     }
 
     private fun assertBrandBar(activity:MainActivity) {
-        val name = activity.window.decorView.all().filterIsInstance<TextView>().single { it.isShown && it.text == "T" }
-        val bar = name.parent as View
-        assertFalse(bar.all().filterIsInstance<TextView>().any { it.isShown && it.text == "Tarkastus Site" })
+        val mark = activity.window.decorView.all().filterIsInstance<ImageView>().single {
+            it.isShown && it.contentDescription == "Tarkastus Site"
+        }
+        val bar = mark.parent as View
+        assertFalse(bar.all().filterIsInstance<TextView>().any {
+            it.isShown && (it.text == "Tarkastus Site" || it.text == "T")
+        })
         assertEquals("Tarkastus Site", activity.applicationInfo.loadLabel(activity.packageManager).toString())
         val background = (bar.background as GradientDrawable).color!!.defaultColor
         val canvas = ((bar.parent as View).background as ColorDrawable).color
         assertEquals(0xffe0f0e5.toInt(), background)
         assertEquals(0xfff0f7f1.toInt(), canvas)
-        assertEquals(SiteSuiteStyle.ACCENT, name.currentTextColor)
-        val textLuminance = Color.luminance(name.currentTextColor)
-        val backgroundLuminance = Color.luminance(background)
-        assertTrue("Brand mark must retain at least 4.5:1 contrast", (backgroundLuminance + 0.05f) / (textLuminance + 0.05f) >= 4.5f)
-        assertTrue("Brand mark cannot be truncated at large font scale", name.layout.getLineEnd(name.lineCount - 1) == name.length())
+        val size=(32*activity.resources.displayMetrics.density+0.5f).toInt()
+        assertEquals(size,mark.width)
+        assertEquals(size,mark.height)
+        assertEquals(ImageView.ScaleType.FIT_CENTER,mark.scaleType)
+        assertNotNull(mark.drawable)
     }
 
     private fun capture(name:String) {
@@ -115,9 +119,10 @@ class SiteSuiteDesignAndroidTest {
             assertTrue("Calendar editor not opened",opened)
             if(configuration.screenWidthDp<=360 || configuration.fontScale>=1.3f){
                 val titleArea=instrumentation.uiAutomation.rootInActiveWindow
-                val matching=titleArea?.findAccessibilityNodeInfosByText("T").orEmpty()
-                assertTrue("The calendar title area retains the compact T mark",
-                    matching.any{it.isVisibleToUser && it.text=="T"})
+                fun hasIcon(node:android.view.accessibility.AccessibilityNodeInfo?):Boolean =
+                    node!=null && ((node.isVisibleToUser && node.contentDescription?.toString()=="Tarkastus Site") ||
+                        (0 until node.childCount).any{hasIcon(node.getChild(it))})
+                assertTrue("The calendar title area retains the accessible Site icon",hasIcon(titleArea))
             }
             capture("calendar-editor")
             val cancel=instrumentation.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(t(14)).orEmpty()

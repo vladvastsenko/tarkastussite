@@ -865,9 +865,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER_VERTICAL
             SiteSuiteStyle.brandBar(this)
         }
-        header.addView(label(SiteSuiteStyle.BRAND_MARK,24f).apply{
-            setTypeface(null,Typeface.BOLD);setTextColor(SiteSuiteStyle.ACCENT)
-        },LinearLayout.LayoutParams(0,-2,1f))
+        val brandSize=dp(SiteSuiteStyle.HEADER_ICON_DP)
+        header.addView(headerBrandIcon(),LinearLayout.LayoutParams(brandSize,brandSize))
+        header.addView(View(this),LinearLayout.LayoutParams(0,0,1f))
         if(screen!=SiteNavigation.HOME)header.addView(button(t(270)){navigate(SiteNavigation.HOME)}.apply{
             maxWidth=dp((resources.configuration.screenWidthDp/3).coerceIn(72,160))
             if(screen==SiteNavigation.CREW_TIMERS)tag="site-crew-home"
@@ -1531,10 +1531,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             builder.setCustomTitle(LinearLayout(this).apply{
                 orientation=LinearLayout.VERTICAL
                 setPaddingRelative(dp(24),dp(10),dp(24),dp(4))
-                addView(label(SiteSuiteStyle.BRAND_MARK,14f).apply{
-                    setTextColor(SiteSuiteStyle.ACCENT);setTypeface(null,Typeface.BOLD)
-                    setPaddingRelative(0,0,0,0)
-                })
+                val brandSize=dp(SiteSuiteStyle.HEADER_ICON_DP)
+                addView(headerBrandIcon(),LinearLayout.LayoutParams(brandSize,brandSize))
                 addView(label(titleText,20f).apply{
                     setPaddingRelative(0,dp(2),0,0)
                     androidx.core.view.ViewCompat.setAccessibilityHeading(this,true)
@@ -1577,6 +1575,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             repeat(columns-modules.size){row.addView(View(this),LinearLayout.LayoutParams(0,1,1f))}
             body.addView(row,LinearLayout.LayoutParams(-1,-2))
         }
+    }
+    private fun headerBrandIcon()=ImageView(this).apply{
+        setImageResource(R.drawable.site_launcher_art)
+        scaleType=ImageView.ScaleType.FIT_CENTER
+        contentDescription=applicationInfo.loadLabel(packageManager)
     }
     private fun renderWelcome() {
         // Keep greeting contrast independent of the artwork.
