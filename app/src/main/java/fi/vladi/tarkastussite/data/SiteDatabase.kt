@@ -649,6 +649,20 @@ interface SiteDao {
         if(areaId!=null)values.forEach{insertShiftArea(WorkShiftArea(it.id,areaId))}
     }
 
+    @Transaction fun saveNewShiftsWithWorkers(values:List<WorkShift>,newWorkers:List<Worker>,areaId:String?){
+        if(newWorkers.isNotEmpty()){
+            val registered=workers().toMutableList()
+            val selectedIds=values.mapTo(hashSetOf()){it.workerId}
+            for(person in newWorkers){
+                require(person.id in selectedIds && person.name.isNotBlank())
+                require(fi.vladi.tarkastussite.CrewWorkerEntry.matches(registered,person.name,person.employer).isEmpty())
+                insertWorker(person)
+                registered.add(person)
+            }
+        }
+        saveManualShiftsInArea(values,false,true,areaId)
+    }
+
     @Transaction fun correctCrewShiftInArea(expected:WorkShift,value:WorkShift,prior:List<ShiftTaskTime>,updated:List<ShiftTaskTime>,areaId:String?){
         require(areaId==null || projectArea(areaId)?.projectId==value.projectId)
         correctCrewShift(expected,value,prior,updated)

@@ -3138,7 +3138,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun shiftDialog(old:WorkShift?,draft:WorkShift?=null,newProjectId:String?=timeProjectId,
                             newDate:LocalDate=LocalDate.now(),initialWorkerIds:Set<String> = setOfNotNull(timeWorkerId),
                             crewPortions:List<ShiftTaskTime> = emptyList(),crewDraft:CrewMember?=null) {
-        if(workers.isEmpty() || projects.isEmpty()) { Toast.makeText(this,t(54),Toast.LENGTH_LONG).show(); return }
+        if(projects.isEmpty()) { Toast.makeText(this,t(16),Toast.LENGTH_LONG).show(); return }
         val f=form()
         val crewDraftShift=crewDraft?.proposal()?.shift
         if(crewDraft!=null && (crewDraftShift==null || crewPortions.isEmpty())){invalid();return}
@@ -3149,6 +3149,26 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val shiftWorkers=workers.toList()
         var updateTotal:()->Unit={}
         val selected=if(manualBatch)workerPicker(f,43,initialWorkerIds){updateTotal()} else null
+        val stagedWorkers=linkedMapOf<String,Worker>()
+        if(selected!=null)f.addView(addEntryButton(t(327)){
+            val entry=form()
+            val name=field(entry,330).apply{
+                filters=arrayOf(android.text.InputFilter.LengthFilter(160))
+                contentDescription=t(330)
+            }
+            val employer=field(entry,53).apply{filters=arrayOf(android.text.InputFilter.LengthFilter(160))}
+            dialog(327,entry){
+                val displayName=CrewWorkerEntry.clean(name.text.toString())
+                val company=CrewWorkerEntry.clean(employer.text.toString())
+                val matches=CrewWorkerEntry.matches(shiftWorkers+stagedWorkers.values,displayName,company)
+                if(displayName.isBlank() || matches.size>1)invalid()
+                else{
+                    selected.addAndSelect(matches.singleOrNull()
+                        ?: Worker(name=displayName,employer=company).also{stagedWorkers[it.id]=it})
+                    true
+                }
+            }
+        })
         val w=if(manualBatch)null else spinner(f,43,shiftWorkers.map{it.name+" · "+it.employer},
             shiftWorkers.indexOfFirst{it.id==initial?.workerId})
         val p=spinner(f,1,projects.map{it.name+" · "+it.street},projects.indexOfFirst{it.id==(initial?.projectId ?: newProjectId)})
@@ -3230,7 +3250,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                         check(dao.shiftById(crewDraft.timer.id)==null)
                         dao.saveCrewShiftInArea(values.single(),requireNotNull(corrected),areaId)
                         clearCommittedCrewDraft(crewDraft.timer)
-                    } else if(manualBatch)dao.saveManualShiftsInArea(values,false,true,areaId)
+                    } else if(manualBatch)dao.saveNewShiftsWithWorkers(values,chosen.mapNotNull(stagedWorkers::get),areaId)
                     else {
                         if(draft!=null){
                             check(ShiftTimerStore.read(this)?.let{it.id==draft.id && it.stopped}==true)
