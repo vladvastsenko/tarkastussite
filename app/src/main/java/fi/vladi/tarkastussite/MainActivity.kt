@@ -1579,7 +1579,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
     }
     private fun renderWelcome() {
-        // Keep the existing artwork's caption metrics and contrast independent of Suite restyling.
+        // Keep greeting contrast independent of the artwork.
         fun welcomeLabel(value:String,size:Float)=TextView(this).apply{
             text=value;textSize=size;setTextColor(Color.rgb(28,48,44));setPadding(dp(4),dp(6),dp(4),dp(6))
         }
@@ -1603,37 +1603,10 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val greetingView=welcomeLabel(greeting,23f).apply {
             gravity=android.view.Gravity.CENTER; setTypeface(null,Typeface.BOLD)
         }
-        if(landscape){
-            content.addView(picture,LinearLayout.LayoutParams(0,-1,1f))
-            controls.addView(greetingView)
-        }else{
-            // The slogan ends at ~78% of the actual welcome artwork, not of the screen.
-            // Anchor the greeting to the blank area below it even when FIT_CENTER letterboxes.
-            val artwork=FrameLayout(this)
-            artwork.addView(picture,FrameLayout.LayoutParams(-1,-1))
-            artwork.addView(greetingView,FrameLayout.LayoutParams(-1,-2,android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL))
-            greetingView.visibility=View.INVISIBLE
-            artwork.addOnLayoutChangeListener{_,_,_,_,_,_,_,_,_->
-                val w=artwork.width
-                val h=artwork.height
-                val drawable=picture.drawable
-                if(w>0 && h>0 && drawable!=null && drawable.intrinsicWidth>0 && drawable.intrinsicHeight>0){
-                    val scale=minOf(w.toFloat()/drawable.intrinsicWidth,h.toFloat()/drawable.intrinsicHeight)
-                    val imageHeight=drawable.intrinsicHeight*scale
-                    val imageWidth=drawable.intrinsicWidth*scale
-                    val imageTop=(h-imageHeight)/2f
-                    val width=(imageWidth-dp(16)).toInt().coerceIn(1,w)
-                    greetingView.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED))
-                    val top=(imageTop+imageHeight*.81f+greetingView.lineHeight).toInt().coerceIn(0,(h-greetingView.measuredHeight).coerceAtLeast(0))
-                    val lp=greetingView.layoutParams as FrameLayout.LayoutParams
-                    if(lp.width!=width || lp.topMargin!=top){
-                        lp.width=width;lp.topMargin=top;greetingView.layoutParams=lp
-                    }
-                    greetingView.visibility=View.VISIBLE
-                }
-            }
-            content.addView(artwork,LinearLayout.LayoutParams(-1,0,1f))
-        }
+        // The illustration fills the new artwork. Keep localized, scalable text outside it.
+        if(landscape) content.addView(picture,LinearLayout.LayoutParams(0,-1,1f))
+        else content.addView(picture,LinearLayout.LayoutParams(-1,0,1f))
+        controls.addView(greetingView)
         if(firstWelcome){
             controls.addView(welcomeLabel(t(21),14f))
             controls.addView(Button(this).apply {
@@ -1655,7 +1628,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
         val controlScroll=ScrollView(this).apply { addView(controls); isFillViewport=landscape }
         if(landscape) content.addView(controlScroll,LinearLayout.LayoutParams(0,-1,1f))
-        else if(firstWelcome) content.addView(controlScroll,LinearLayout.LayoutParams(-1,-2))
+        else content.addView(controlScroll,LinearLayout.LayoutParams(-1,-2))
         root.addView(content,LinearLayout.LayoutParams(-1,0,1f))
     }
     private fun card(title: String, subtitle: String, editable:Boolean=false, action: () -> Unit):LinearLayout {

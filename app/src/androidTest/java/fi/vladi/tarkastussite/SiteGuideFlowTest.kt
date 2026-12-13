@@ -2,6 +2,11 @@ package fi.vladi.tarkastussite
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Rect
+import android.graphics.drawable.AdaptiveIconDrawable
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageView
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -56,7 +61,24 @@ class SiteGuideFlowTest {
         var activity: MainActivity? = null
         try {
             activity = launch()
-            awaitNode("Continue")
+            val continueButton = awaitNode("Continue")
+            val artNode = awaitNode("Tarkastus Site", byDescription = true)
+            val artBounds = Rect().also(artNode::getBoundsInScreen)
+            val buttonBounds = Rect().also(continueButton::getBoundsInScreen)
+            assertFalse("Welcome controls must not cover the artwork", Rect.intersects(artBounds, buttonBounds))
+            val welcome = checkNotNull(activity)
+            instrumentation.runOnMainSync {
+                fun findArt(view: View): ImageView? {
+                    if (view is ImageView && view.contentDescription == "Tarkastus Site") return view
+                    if (view is ViewGroup) for (index in 0 until view.childCount) findArt(view.getChildAt(index))?.let { return it }
+                    return null
+                }
+                val art = checkNotNull(findArt(welcome.window.decorView)).drawable
+                assertEquals(941, art.intrinsicWidth)
+                assertEquals(1672, art.intrinsicHeight)
+            }
+            assertTrue(context.packageManager.getApplicationIcon(context.packageName) is AdaptiveIconDrawable)
+            assertTrue(context.getDrawable(R.mipmap.site_launcher_round) is AdaptiveIconDrawable)
             assertNull(findNode("Don't show again"))
             click("Continue")
             awaitNode("Please read the user guide")
