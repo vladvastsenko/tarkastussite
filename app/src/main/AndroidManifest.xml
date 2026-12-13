@@ -5,7 +5,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
-    <application android:name=".SiteApplication" android:label="Tarkastus Site" android:allowBackup="false" android:theme="@style/AppTheme" android:supportsRtl="true" android:icon="@drawable/siteicon" android:roundIcon="@drawable/siteicon">
+    <application android:name=".SiteApplication" android:label="Tarkastus Site" android:allowBackup="false" android:theme="@style/AppTheme" android:supportsRtl="true" android:icon="@mipmap/site_launcher" android:roundIcon="@mipmap/site_launcher_round">
         <provider android:name=".SiteCameraProvider" android:authorities="${applicationId}.camera" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/camera_paths"/>
         </provider>

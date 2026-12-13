@@ -865,9 +865,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER_VERTICAL
             SiteSuiteStyle.brandBar(this)
         }
-        header.addView(label(SiteSuiteStyle.APP_NAME,24f).apply{
-            setTypeface(null,Typeface.BOLD);setTextColor(SiteSuiteStyle.ACCENT)
-        },LinearLayout.LayoutParams(0,-2,1f))
+        val brandSize=dp(SiteSuiteStyle.HEADER_ICON_DP)
+        header.addView(headerBrandIcon(),LinearLayout.LayoutParams(brandSize,brandSize))
+        header.addView(View(this),LinearLayout.LayoutParams(0,0,1f))
         if(screen!=SiteNavigation.HOME)header.addView(button(t(270)){navigate(SiteNavigation.HOME)}.apply{
             maxWidth=dp((resources.configuration.screenWidthDp/3).coerceIn(72,160))
             if(screen==SiteNavigation.CREW_TIMERS)tag="site-crew-home"
@@ -1527,14 +1527,12 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val config=resources.configuration
         if(config.screenWidthDp<=360 || config.fontScale>=1.3f){
             // A tall modal can hide the host bar on narrow screens. Keep the report
-            // title intact and show the app name in the existing title area.
+            // title intact and show the compact brand mark in the title area.
             builder.setCustomTitle(LinearLayout(this).apply{
                 orientation=LinearLayout.VERTICAL
                 setPaddingRelative(dp(24),dp(10),dp(24),dp(4))
-                addView(label(SiteSuiteStyle.APP_NAME,14f).apply{
-                    setTextColor(SiteSuiteStyle.ACCENT);setTypeface(null,Typeface.BOLD)
-                    setPaddingRelative(0,0,0,0)
-                })
+                val brandSize=dp(SiteSuiteStyle.HEADER_ICON_DP)
+                addView(headerBrandIcon(),LinearLayout.LayoutParams(brandSize,brandSize))
                 addView(label(titleText,20f).apply{
                     setPaddingRelative(0,dp(2),0,0)
                     androidx.core.view.ViewCompat.setAccessibilityHeading(this,true)
@@ -1578,8 +1576,13 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             body.addView(row,LinearLayout.LayoutParams(-1,-2))
         }
     }
+    private fun headerBrandIcon()=ImageView(this).apply{
+        setImageResource(R.drawable.site_launcher_art)
+        scaleType=ImageView.ScaleType.FIT_CENTER
+        contentDescription=applicationInfo.loadLabel(packageManager)
+    }
     private fun renderWelcome() {
-        // Keep the existing artwork's caption metrics and contrast independent of Suite restyling.
+        // Keep greeting contrast independent of the artwork.
         fun welcomeLabel(value:String,size:Float)=TextView(this).apply{
             text=value;textSize=size;setTextColor(Color.rgb(28,48,44));setPadding(dp(4),dp(6),dp(4),dp(6))
         }
@@ -1603,37 +1606,10 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val greetingView=welcomeLabel(greeting,23f).apply {
             gravity=android.view.Gravity.CENTER; setTypeface(null,Typeface.BOLD)
         }
-        if(landscape){
-            content.addView(picture,LinearLayout.LayoutParams(0,-1,1f))
-            controls.addView(greetingView)
-        }else{
-            // The slogan ends at ~78% of the actual welcome artwork, not of the screen.
-            // Anchor the greeting to the blank area below it even when FIT_CENTER letterboxes.
-            val artwork=FrameLayout(this)
-            artwork.addView(picture,FrameLayout.LayoutParams(-1,-1))
-            artwork.addView(greetingView,FrameLayout.LayoutParams(-1,-2,android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL))
-            greetingView.visibility=View.INVISIBLE
-            artwork.addOnLayoutChangeListener{_,_,_,_,_,_,_,_,_->
-                val w=artwork.width
-                val h=artwork.height
-                val drawable=picture.drawable
-                if(w>0 && h>0 && drawable!=null && drawable.intrinsicWidth>0 && drawable.intrinsicHeight>0){
-                    val scale=minOf(w.toFloat()/drawable.intrinsicWidth,h.toFloat()/drawable.intrinsicHeight)
-                    val imageHeight=drawable.intrinsicHeight*scale
-                    val imageWidth=drawable.intrinsicWidth*scale
-                    val imageTop=(h-imageHeight)/2f
-                    val width=(imageWidth-dp(16)).toInt().coerceIn(1,w)
-                    greetingView.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED))
-                    val top=(imageTop+imageHeight*.81f+greetingView.lineHeight).toInt().coerceIn(0,(h-greetingView.measuredHeight).coerceAtLeast(0))
-                    val lp=greetingView.layoutParams as FrameLayout.LayoutParams
-                    if(lp.width!=width || lp.topMargin!=top){
-                        lp.width=width;lp.topMargin=top;greetingView.layoutParams=lp
-                    }
-                    greetingView.visibility=View.VISIBLE
-                }
-            }
-            content.addView(artwork,LinearLayout.LayoutParams(-1,0,1f))
-        }
+        // The illustration fills the new artwork. Keep localized, scalable text outside it.
+        if(landscape) content.addView(picture,LinearLayout.LayoutParams(0,-1,1f))
+        else content.addView(picture,LinearLayout.LayoutParams(-1,0,1f))
+        controls.addView(greetingView)
         if(firstWelcome){
             controls.addView(welcomeLabel(t(21),14f))
             controls.addView(Button(this).apply {
@@ -1655,7 +1631,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
         val controlScroll=ScrollView(this).apply { addView(controls); isFillViewport=landscape }
         if(landscape) content.addView(controlScroll,LinearLayout.LayoutParams(0,-1,1f))
-        else if(firstWelcome) content.addView(controlScroll,LinearLayout.LayoutParams(-1,-2))
+        else content.addView(controlScroll,LinearLayout.LayoutParams(-1,-2))
         root.addView(content,LinearLayout.LayoutParams(-1,0,1f))
     }
     private fun card(title: String, subtitle: String, editable:Boolean=false, action: () -> Unit):LinearLayout {
@@ -3162,7 +3138,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun shiftDialog(old:WorkShift?,draft:WorkShift?=null,newProjectId:String?=timeProjectId,
                             newDate:LocalDate=LocalDate.now(),initialWorkerIds:Set<String> = setOfNotNull(timeWorkerId),
                             crewPortions:List<ShiftTaskTime> = emptyList(),crewDraft:CrewMember?=null) {
-        if(workers.isEmpty() || projects.isEmpty()) { Toast.makeText(this,t(54),Toast.LENGTH_LONG).show(); return }
+        if(projects.isEmpty()) { Toast.makeText(this,t(16),Toast.LENGTH_LONG).show(); return }
         val f=form()
         val crewDraftShift=crewDraft?.proposal()?.shift
         if(crewDraft!=null && (crewDraftShift==null || crewPortions.isEmpty())){invalid();return}
@@ -3173,6 +3149,26 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val shiftWorkers=workers.toList()
         var updateTotal:()->Unit={}
         val selected=if(manualBatch)workerPicker(f,43,initialWorkerIds){updateTotal()} else null
+        val stagedWorkers=linkedMapOf<String,Worker>()
+        if(selected!=null)f.addView(addEntryButton(t(327)){
+            val entry=form()
+            val name=field(entry,330).apply{
+                filters=arrayOf(android.text.InputFilter.LengthFilter(160))
+                contentDescription=t(330)
+            }
+            val employer=field(entry,53).apply{filters=arrayOf(android.text.InputFilter.LengthFilter(160))}
+            dialog(327,entry){
+                val displayName=CrewWorkerEntry.clean(name.text.toString())
+                val company=CrewWorkerEntry.clean(employer.text.toString())
+                val matches=CrewWorkerEntry.matches(shiftWorkers+stagedWorkers.values,displayName,company)
+                if(displayName.isBlank() || matches.size>1)invalid()
+                else{
+                    selected.addAndSelect(matches.singleOrNull()
+                        ?: Worker(name=displayName,employer=company).also{stagedWorkers[it.id]=it})
+                    true
+                }
+            }
+        })
         val w=if(manualBatch)null else spinner(f,43,shiftWorkers.map{it.name+" · "+it.employer},
             shiftWorkers.indexOfFirst{it.id==initial?.workerId})
         val p=spinner(f,1,projects.map{it.name+" · "+it.street},projects.indexOfFirst{it.id==(initial?.projectId ?: newProjectId)})
@@ -3254,7 +3250,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                         check(dao.shiftById(crewDraft.timer.id)==null)
                         dao.saveCrewShiftInArea(values.single(),requireNotNull(corrected),areaId)
                         clearCommittedCrewDraft(crewDraft.timer)
-                    } else if(manualBatch)dao.saveManualShiftsInArea(values,false,true,areaId)
+                    } else if(manualBatch)dao.saveNewShiftsWithWorkers(values,chosen.mapNotNull(stagedWorkers::get),areaId)
                     else {
                         if(draft!=null){
                             check(ShiftTimerStore.read(this)?.let{it.id==draft.id && it.stopped}==true)
