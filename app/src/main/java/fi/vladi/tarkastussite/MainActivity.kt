@@ -865,7 +865,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER_VERTICAL
             SiteSuiteStyle.brandBar(this)
         }
-        header.addView(label(SiteSuiteStyle.APP_NAME,24f).apply{
+        header.addView(label(SiteSuiteStyle.BRAND_MARK,24f).apply{
             setTypeface(null,Typeface.BOLD);setTextColor(SiteSuiteStyle.ACCENT)
         },LinearLayout.LayoutParams(0,-2,1f))
         if(screen!=SiteNavigation.HOME)header.addView(button(t(270)){navigate(SiteNavigation.HOME)}.apply{
@@ -1527,11 +1527,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val config=resources.configuration
         if(config.screenWidthDp<=360 || config.fontScale>=1.3f){
             // A tall modal can hide the host bar on narrow screens. Keep the report
-            // title intact and show the app name in the existing title area.
+            // title intact and show the compact brand mark in the title area.
             builder.setCustomTitle(LinearLayout(this).apply{
                 orientation=LinearLayout.VERTICAL
                 setPaddingRelative(dp(24),dp(10),dp(24),dp(4))
-                addView(label(SiteSuiteStyle.APP_NAME,14f).apply{
+                addView(label(SiteSuiteStyle.BRAND_MARK,14f).apply{
                     setTextColor(SiteSuiteStyle.ACCENT);setTypeface(null,Typeface.BOLD)
                     setPaddingRelative(0,0,0,0)
                 })

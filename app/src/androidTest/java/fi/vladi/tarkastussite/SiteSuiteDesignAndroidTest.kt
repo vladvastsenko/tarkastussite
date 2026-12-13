@@ -44,8 +44,10 @@ class SiteSuiteDesignAndroidTest {
     }
 
     private fun assertBrandBar(activity:MainActivity) {
-        val name = activity.window.decorView.all().filterIsInstance<TextView>().single { it.isShown && it.text == SiteSuiteStyle.APP_NAME }
+        val name = activity.window.decorView.all().filterIsInstance<TextView>().single { it.isShown && it.text == "T" }
         val bar = name.parent as View
+        assertFalse(bar.all().filterIsInstance<TextView>().any { it.isShown && it.text == "Tarkastus Site" })
+        assertEquals("Tarkastus Site", activity.applicationInfo.loadLabel(activity.packageManager).toString())
         val background = (bar.background as GradientDrawable).color!!.defaultColor
         val canvas = ((bar.parent as View).background as ColorDrawable).color
         assertEquals(0xffe0f0e5.toInt(), background)
@@ -53,8 +55,8 @@ class SiteSuiteDesignAndroidTest {
         assertEquals(SiteSuiteStyle.ACCENT, name.currentTextColor)
         val textLuminance = Color.luminance(name.currentTextColor)
         val backgroundLuminance = Color.luminance(background)
-        assertTrue("Brand name must retain at least 4.5:1 contrast", (backgroundLuminance + 0.05f) / (textLuminance + 0.05f) >= 4.5f)
-        assertTrue("Brand name cannot be truncated at large font scale", name.layout.getLineEnd(name.lineCount - 1) == name.length())
+        assertTrue("Brand mark must retain at least 4.5:1 contrast", (backgroundLuminance + 0.05f) / (textLuminance + 0.05f) >= 4.5f)
+        assertTrue("Brand mark cannot be truncated at large font scale", name.layout.getLineEnd(name.lineCount - 1) == name.length())
     }
 
     private fun capture(name:String) {
@@ -113,9 +115,9 @@ class SiteSuiteDesignAndroidTest {
             assertTrue("Calendar editor not opened",opened)
             if(configuration.screenWidthDp<=360 || configuration.fontScale>=1.3f){
                 val titleArea=instrumentation.uiAutomation.rootInActiveWindow
-                val matching=titleArea?.findAccessibilityNodeInfosByText(SiteSuiteStyle.APP_NAME).orEmpty()
-                assertTrue("An expansive calendar dialog needs its own app name",
-                    matching.any{it.isVisibleToUser && it.text==SiteSuiteStyle.APP_NAME})
+                val matching=titleArea?.findAccessibilityNodeInfosByText("T").orEmpty()
+                assertTrue("The calendar title area retains the compact T mark",
+                    matching.any{it.isVisibleToUser && it.text=="T"})
             }
             capture("calendar-editor")
             val cancel=instrumentation.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(t(14)).orEmpty()

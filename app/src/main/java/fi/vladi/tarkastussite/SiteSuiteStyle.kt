@@ -17,7 +17,7 @@ internal object SiteSuiteStyle {
     const val CANVAS = 0xfff0f7f1.toInt()
     const val BRAND_BAR = 0xffe0f0e5.toInt()
     const val ENTRY_CANVAS = 0xfff1f5f3.toInt()
-    const val APP_NAME = "Tarkastus Site"
+    const val BRAND_MARK = "T"
     const val INK = 0xff1c302c.toInt()
     const val SECONDARY = 0xff465954.toInt()
     const val BORDER = 0xffd8e1dd.toInt()
