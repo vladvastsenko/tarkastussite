@@ -1,7 +1,7 @@
 name: Site Android instrumentation
 on:
   push:
-    branches: [main]
+    branches: [main, work/site-calendar-event-dot]
     paths:
       - 'app/**'
       - 'tep-core/**'

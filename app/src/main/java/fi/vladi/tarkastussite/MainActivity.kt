@@ -1382,7 +1382,16 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     val count=counts[day] ?: 0
                     val cell=TextView(this).apply{
                         gravity=android.view.Gravity.CENTER;textSize=14f
-                        text=n.toString()+if(count>0)"\n•"+count else ""
+                        text=n.toString()
+                        maxLines=1
+                        // Reserve the same marker space on every day, even without events.
+                        val marker=GradientDrawable().apply{
+                            shape=GradientDrawable.OVAL
+                            setColor(if(count==0)Color.TRANSPARENT else if(selected)Color.WHITE else SiteSuiteStyle.ACCENT)
+                            setBounds(0,0,dp(5),dp(5))
+                        }
+                        compoundDrawablePadding=dp(3)
+                        setCompoundDrawables(null,null,null,marker)
                         setTextColor(if(selected)Color.WHITE else SiteSuiteStyle.INK)
                         if(selected || day==today)setTypeface(null,Typeface.BOLD)
                         minimumHeight=dp(SiteSuiteStyle.TOUCH)
