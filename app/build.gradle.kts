@@ -10,6 +10,7 @@ plugins {
 }
 val siteCheckout = providers.gradleProperty("sitePremiumCheckout").orNull == "true"
 val sitePlayLicenseKey = providers.gradleProperty("sitePlayLicenseKey").orNull.orEmpty()
+val siteDeveloperAds = providers.gradleProperty("siteDeveloperAds").orNull != "false"
 val siteQaAds = providers.gradleProperty("siteQaAds").orNull == "true"
 if (siteCheckout) {
     require(runCatching {
@@ -49,7 +50,7 @@ android {
     }
     for (variant in listOf("debug", "developer", "release")) {
         val isLive = variant == "release" && siteProductionAds
-        val isTest = !siteCheckout && (variant == "developer" || variant == "debug" && siteQaAds)
+        val isTest = !siteCheckout && (variant == "developer" && siteDeveloperAds || variant == "debug" && siteQaAds)
         buildTypes.getByName(variant).apply {
             buildConfigField("boolean", "SITE_CHECKOUT", (variant == "release" && siteCheckout).toString())
             buildConfigField("boolean", "SITE_ONLINE_POLICY", (variant != "debug" || siteQaAds).toString())
@@ -86,7 +87,7 @@ kapt { arguments { arg("room.schemaLocation", "$projectDir/schemas") } }
 dependencies {
     implementation("com.android.billingclient:billing:8.1.0")
     val adVariants = buildList {
-        if (!siteCheckout) add("developer")
+        if (!siteCheckout && siteDeveloperAds) add("developer")
         if (siteQaAds) add("debug")
         if (siteProductionAds) add("release")
     }
