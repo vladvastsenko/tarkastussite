@@ -1,7 +1,7 @@
 name: Site CI (compile and tests)
 on:
   push:
-    branches: [main, 'work/site-full-premium-trial']
+    branches: [main, 'work/site-full-premium-trial', 'work/site-paid-premium-badge']
   pull_request:
   workflow_dispatch:
 permissions:

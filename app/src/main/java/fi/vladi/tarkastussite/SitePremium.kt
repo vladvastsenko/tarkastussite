@@ -42,7 +42,9 @@ internal class SitePremium(private val activity:Activity,private val online:()->
     }
 
     fun developerFree()=qa.free(BuildConfig.SITE_DEVELOPER_TEST)
-    fun offlinePremium()=qa.premium(BuildConfig.SITE_DEVELOPER_TEST) || checkoutEnabled && (cache.active() || online() && recentlyChecked())
+    fun offlinePremium()=qa.premium(BuildConfig.SITE_DEVELOPER_TEST) || checkoutEnabled && verifiedPaidAccess()
+    private fun verifiedPaidAccess()=cache.active() || online() && recentlyChecked()
+    fun verifiedPaidForBadge()=SitePaidPremiumBadge.show(checkoutEnabled,BuildConfig.SITE_DEVELOPER_TEST,::verifiedPaidAccess)
     /** Paid Drive eligibility requires a freshly verified purchase; MainActivity checks trial access separately. */
     fun premium()=qa.premium(BuildConfig.SITE_DEVELOPER_TEST) || checkoutEnabled && online() && recentlyChecked()
     private fun recentlyChecked()=verifiedInProcess?.let{SystemClock.elapsedRealtime()-it in 0L..600_000L}==true

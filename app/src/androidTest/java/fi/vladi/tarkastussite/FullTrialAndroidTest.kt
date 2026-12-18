@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import android.widget.Button
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
@@ -59,10 +60,18 @@ class FullTrialAndroidTest {
             tap(waitFor { clickable(Labels.text("en", 3)) })
             val shared = SiteSharedPdfLabels.choose("en")
             runner.runOnMainSync { assertNull(clickable(shared)) }
+            fun assertNormalPremiumIcon() {
+                val row=waitFor { clickable("Premium") } as Button
+                runner.runOnMainSync {
+                    assertEquals(SiteSuiteStyle.ACCENT, row.compoundDrawableTintList?.defaultColor)
+                }
+            }
+            assertNormalPremiumIcon()
             tap(waitFor { clickable("Premium") })
             tap(waitFor { clickable(GuestTrialLabels.get("en").start) })
             assertTrue(GuestTrial.active(GuestTrialStore(context).current()))
             tap(waitFor { clickable("‹ " + Labels.text("en", 3)) })
+            assertNormalPremiumIcon()
             waitFor { clickable(shared) }
             waitFor { clickable(Labels.text("en", 263)) }
             waitFor { clickable(DriveWorkspaceLabels.get("en").chooseFolder) }

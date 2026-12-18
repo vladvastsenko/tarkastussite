@@ -144,6 +144,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         override fun run(){
             if(!premiumForeground || isFinishing || isDestroyed)return
             showOrHideOfflineGate()
+            refreshPaidPremiumBadge()
             offlineHandler.postDelayed(this,15_000L)
         }
     }
@@ -252,6 +253,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private val adsDelegate=lazy{SiteAds(this)}
     private val ads by adsDelegate
     private var premiumPageOpen=false
+    private var paidPremiumRow: Button? = null
     private lateinit var dao: SiteDao
     private lateinit var root: LinearLayout
     private lateinit var body: LinearLayout
@@ -853,6 +855,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         timerHandler.removeCallbacks(timerTick);timerText=null;timerState=null
         timerHandler.removeCallbacks(crewTimerTick);crewTimerViews.clear()
         if(adsDelegate.isInitialized())ads.detach()
+        paidPremiumRow=null
         root.removeAllViews()
         val appLocked=locked()
         root.setBackgroundColor(if(appLocked || welcomeVisible) SiteSuiteStyle.ENTRY_CANVAS else SiteSuiteStyle.CANVAS)
@@ -4526,7 +4529,10 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         body.addView(outlineButton(PdfLayoutLabels.get(language,0),R.drawable.ic_suite_pdf){pdfLayoutOpen=true;render()})
         biometricSettings()
         if(premium.enabled){
-            body.addView(outlineButton("Premium",R.drawable.ic_suite_backup){premiumPageOpen=true;render();refreshPremium()})
+            val row=outlineButton("Premium",R.drawable.ic_suite_backup){premiumPageOpen=true;render();refreshPremium()}
+            paidPremiumRow=row
+            refreshPaidPremiumBadge()
+            body.addView(row)
             if(ads.privacyRequired())body.addView(button(t(364)){ads.privacy{render()}})
         }
         privateBackupSettings()
@@ -4825,7 +4831,16 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun refreshPremium(){
         if(premium.enabled && premium.checkoutEnabled && internet.online) premium.refresh()
     }
+    private fun refreshPaidPremiumBadge(){
+        val row=paidPremiumRow ?: return
+        val tint=SitePaidPremiumBadge.tint(premium.verifiedPaidForBadge())
+        if(row.compoundDrawableTintList?.defaultColor==tint)return
+        row.compoundDrawableTintList=android.content.res.ColorStateList(
+            arrayOf(intArrayOf(-android.R.attr.state_enabled),intArrayOf()),
+            intArrayOf(SiteSuiteStyle.DISABLED_INK,tint))
+    }
     private fun onPremiumChanged(){
+        refreshPaidPremiumBadge()
         showOrHideOfflineGate()
         if(!isDestroyed && !isFinishing && !busy && ::root.isInitialized && !welcomeVisible){
             if(screen==3 && !personalSettingsOpen && !pdfLayoutOpen)render()
