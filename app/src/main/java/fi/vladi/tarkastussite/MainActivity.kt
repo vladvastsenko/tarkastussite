@@ -4756,7 +4756,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         d.show()
     }
     private fun trialAvailable() = !premium.developerFree() && GuestTrial.offered(premium.enabled,
-        premium.checkoutEnabled, BuildConfig.SITE_DEVELOPER_TEST)
+        premium.checkoutEnabled, BuildConfig.SITE_DEVELOPER_TEST || BuildConfig.SITE_TRIAL_UI_TEST)
     private fun trialEnded() = trialAvailable() && guestTrial?.remaining == 0L && !premium.offlinePremium()
     private fun startSiteTrial(){
         if(!trialAvailable() || premium.offlinePremium() || !guestTrialStore.start()){

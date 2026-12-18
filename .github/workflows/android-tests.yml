@@ -1,7 +1,7 @@
 name: Site Android instrumentation
 on:
   push:
-    branches: [main]
+    branches: [main, 'work/site-full-premium-trial']
     paths:
       - 'app/**'
       - 'tep-core/**'
@@ -79,6 +79,9 @@ jobs:
           script: |
             gradle --no-daemon :app:connectedDebugAndroidTest
             if [ "${{ matrix.api }}" = 36 ]; then bash scripts/site-suite-screens.sh; fi
+            if [ "${{ github.ref_name }}" = 'work/site-full-premium-trial' ]; then
+              gradle --no-daemon :app:connectedDebugAndroidTest -PsiteTrialUiTest=true -Pandroid.testInstrumentationRunnerArguments.class=fi.vladi.tarkastussite.FullTrialAndroidTest
+            fi
       - name: Native Site UI evidence
         if: always() && matrix.api == 36
         uses: actions/upload-artifact@v4

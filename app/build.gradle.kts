@@ -11,6 +11,8 @@ plugins {
 val siteCheckout = providers.gradleProperty("sitePremiumCheckout").orNull == "true"
 val sitePlayLicenseKey = providers.gradleProperty("sitePlayLicenseKey").orNull.orEmpty()
 val siteQaAds = providers.gradleProperty("siteQaAds").orNull == "true"
+val siteTrialUiTest = providers.gradleProperty("siteTrialUiTest").orNull == "true"
+require(!siteTrialUiTest || !siteCheckout && !siteQaAds) { "Trial UI instrumentation must not enable billing or ads" }
 if (siteCheckout) {
     require(runCatching {
         val key=KeyFactory.getInstance("RSA").generatePublic(
@@ -52,7 +54,8 @@ android {
         val isTest = !siteCheckout && (variant == "developer" || variant == "debug" && siteQaAds)
         buildTypes.getByName(variant).apply {
             buildConfigField("boolean", "SITE_CHECKOUT", (variant == "release" && siteCheckout).toString())
-            buildConfigField("boolean", "SITE_ONLINE_POLICY", (variant != "debug" || siteQaAds).toString())
+            buildConfigField("boolean", "SITE_TRIAL_UI_TEST", (variant == "debug" && siteTrialUiTest).toString())
+            buildConfigField("boolean", "SITE_ONLINE_POLICY", (variant != "debug" || siteQaAds || siteTrialUiTest).toString())
             buildConfigField("String", "SITE_PLAY_LICENSE_KEY", "\"${if (variant == "release" && siteCheckout) sitePlayLicenseKey else ""}\"")
             buildConfigField("boolean", "SITE_ADS_ENABLED", (isLive || isTest).toString())
             buildConfigField("boolean", "SITE_PRODUCTION_ADS", isLive.toString())

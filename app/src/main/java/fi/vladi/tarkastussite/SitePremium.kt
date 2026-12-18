@@ -43,8 +43,7 @@ internal class SitePremium(private val activity:Activity,private val online:()->
 
     fun developerFree()=qa.free(BuildConfig.SITE_DEVELOPER_TEST)
     fun offlinePremium()=qa.premium(BuildConfig.SITE_DEVELOPER_TEST) || checkoutEnabled && (cache.active() || online() && recentlyChecked())
-    /** Folder actions need validated internet and a freshly checked purchase in this process.
-     * Guest trial never confers Drive access. Private QA only exercises the same SAF entry points. */
+    /** Paid Drive eligibility requires a freshly verified purchase; MainActivity checks trial access separately. */
     fun premium()=qa.premium(BuildConfig.SITE_DEVELOPER_TEST) || checkoutEnabled && online() && recentlyChecked()
     private fun recentlyChecked()=verifiedInProcess?.let{SystemClock.elapsedRealtime()-it in 0L..600_000L}==true
     fun adsAllowed()=inventoryKnown && !offlinePremium()
