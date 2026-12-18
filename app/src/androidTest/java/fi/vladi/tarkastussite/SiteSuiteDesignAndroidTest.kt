@@ -66,7 +66,7 @@ class SiteSuiteDesignAndroidTest {
     private fun capture(name:String) {
         val tag=InstrumentationRegistry.getArguments().getString("suiteCapture") ?: "phone"
         require(tag in setOf("phone","narrow", "landscape"))
-        require(name in setOf("home-calendar","calendar-editor","settings","shared-pdf-picker"))
+        require(name in setOf("home-calendar","calendar-editor","settings","shared-pdf-picker","home-modules"))
         // AGP uninstalls the target package after tests. Save the actual framebuffer
         // through UiAutomation's shell, outside the app sandbox, before teardown.
         val command="screencap -p /data/local/tmp/site-suite-$tag-$name.png"
@@ -98,6 +98,27 @@ class SiteSuiteDesignAndroidTest {
             await{activity.window.decorView.all().filterIsInstance<TextView>().any{it.text==t(345) && it.isShown}}
             instrumentation.runOnMainSync{assertBrandBar(activity as MainActivity)}
             capture("home-calendar")
+            if(lang=="en" && scenario=="phone"){
+                val view=activity.window.decorView
+                lateinit var modules:TextView
+                instrumentation.runOnMainSync{
+                    modules=view.all().filterIsInstance<TextView>().first{it.text==t(274)}
+                    var p=modules.parent
+                    while(p is View && p !is android.widget.ScrollView) p=p.parent
+                    val scroll=p as android.widget.ScrollView
+                    val where=android.graphics.Rect(0,0,modules.width,modules.height)
+                    scroll.offsetDescendantRectToMyCoords(modules,where)
+                    scroll.scrollTo(0,where.top)
+                }
+                instrumentation.waitForIdleSync()
+                capture("home-modules")
+                instrumentation.runOnMainSync{
+                    var p=modules.parent
+                    while(p is View && p !is android.widget.ScrollView) p=p.parent
+                    (p as android.widget.ScrollView).scrollTo(0,0)
+                }
+                instrumentation.waitForIdleSync()
+            }
             instrumentation.runOnMainSync{
                 val views=activity.window.decorView.all().toList()
                 val density=activity.resources.displayMetrics.density
