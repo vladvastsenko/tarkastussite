@@ -132,6 +132,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     refreshPremium()
                     if(::root.isInitialized && screen!=3 && adsDelegate.isInitialized())ads.attach(root,siteAdsAllowed())
                 } else if(!online && adsDelegate.isInitialized()) ads.detach()
+                if(::root.isInitialized && premiumForeground && !busy && !welcomeVisible &&
+                    screen==3 && !personalSettingsOpen && !pdfLayoutOpen && activeGuestTrialNow()) render()
             }
         }
     }
@@ -146,7 +148,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
     }
     private fun hasSiteOfflineEntitlement():Boolean =
-        siteOfflineEntitled(premium.developerFree(),premium.offlinePremium(),GuestTrial.active(guestTrial))
+        siteOfflineEntitled(premium.developerFree(),premium.offlinePremium(),activeGuestTrialNow())
     private fun workRestricted():Boolean=premium.enabled && !internet.online && !hasSiteOfflineEntitlement()
     private fun interceptOfflineWork():Boolean {
         if(firstWelcome || locked() || !workRestricted())return false
@@ -319,7 +321,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
     }
     private val guestTrialStore by lazy { GuestTrialStore(this) }
-    private var guestTrial: GuestTrial.Record? = null
+    @Volatile private var guestTrial: GuestTrial.Record? = null
     private var premiumForeground=false
     private val trialTick=Runnable { updateGuestTrial() }
     private val premiumTick=object:Runnable{
@@ -4763,7 +4765,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         updateGuestTrial(refreshUi=false);showOrHideOfflineGate();render()
     }
     private fun siteAdsAllowed() = BuildConfig.SITE_ADS_ENABLED && premium.enabled && internet.online &&
-        GuestTrial.adsAllowed(premium.adsAllowed(),guestTrial.takeUnless{premium.developerFree()})
+        premium.adsAllowed() && !activeGuestTrialNow()
     private fun updateGuestTrial(refreshUi: Boolean = true) {
         premiumHandler.removeCallbacks(trialTick)
         if (!trialAvailable()) return
@@ -4773,7 +4775,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         showOrHideOfflineGate()
         if (premiumForeground && remaining > 0L) premiumHandler.postDelayed(trialTick, remaining.coerceAtMost(60000L))
         if (!refreshUi || wasActive == (remaining > 0L) || !::root.isInitialized || welcomeVisible || isDestroyed || isFinishing) return
-        if (!busy && (screen == SiteNavigation.HOME || (screen == 3 && premiumPageOpen))) render()
+        if (!busy && (screen == SiteNavigation.HOME || (screen == 3 && !personalSettingsOpen && !pdfLayoutOpen))) render()
         else if (screen != 3) ads.attach(root, siteAdsAllowed())
     }
     private fun addTrialOffer() {
@@ -4801,7 +4803,13 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             } else Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
         })
     }
-    private fun sharedWorkspaceAllowed():Boolean = premium.enabled && internet.online && premium.premium()
+    private fun activeGuestTrialNow(): Boolean =
+        trialAvailable() && guestTrialStore.activeNow(guestTrial)
+
+    // Check at use time, not just when the settings view or document picker opened.
+    private fun sharedWorkspaceAllowed():Boolean = GuestTrial.driveAllowed(
+        premium.enabled, internet.validated(), premium.premium(), activeGuestTrialNow()
+    )
     // Operation marker only. Android's persisted SAF grant, not any app identity,
     // determines which folder may be used. Do not silently adopt previously account-bound folders.
     private fun driveAuthorization():String? = if(sharedWorkspaceAllowed()) "site-saf-v1" else null

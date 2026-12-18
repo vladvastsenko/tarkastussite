@@ -33,6 +33,17 @@ class GuestTrialTest {
         assertNull(GuestTrial.start(expired, restarted))
     }
 
+    @Test fun fullTrialOpensDriveOnlyWhileOnlineAndNotExpired() {
+        val deadline = start.copy(wall = start.wall + GuestTrial.DURATION,
+            elapsed = start.elapsed + GuestTrial.DURATION)
+        val before = deadline.copy(wall = deadline.wall - 1, elapsed = deadline.elapsed - 1)
+        assertTrue(GuestTrial.driveAllowed(true, true, false, GuestTrial.active(new.observe(before))))
+        assertFalse(GuestTrial.driveAllowed(true, true, false, GuestTrial.active(new.observe(deadline))))
+        assertFalse(GuestTrial.driveAllowed(true, false, false, true))
+        assertFalse(GuestTrial.driveAllowed(false, true, false, true))
+        assertTrue(GuestTrial.driveAllowed(true, true, true, false))
+    }
+
     @Test fun trialCanOnlySuppressExistingAdEligibility() {
         assertFalse(GuestTrial.adsAllowed(true, new))
         val expired = new.copy(remaining = 0)

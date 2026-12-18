@@ -1,6 +1,6 @@
 package fi.vladi.tarkastussite
 
-/** Device-local offline and ad-free trial. Drive is not enabled by a guest trial. */
+/** Device-local Premium trial; Drive operations additionally require validated Internet. */
 internal object GuestTrial {
     const val DURATION = 7L * 24 * 60 * 60 * 1000
 
@@ -25,6 +25,9 @@ internal object GuestTrial {
         premiumOptionsEnabled && (checkoutEnabled || developerBuild)
 
     fun active(record: Record?) = (record?.remaining ?: 0L) > 0L
+
+    fun driveAllowed(premiumEnabled: Boolean, online: Boolean, paidOrQa: Boolean, activeTrial: Boolean) =
+        premiumEnabled && online && (paidOrQa || activeTrial)
 
     fun adsAllowed(baselineAllowsAds: Boolean, record: Record?) = baselineAllowsAds && !active(record)
 

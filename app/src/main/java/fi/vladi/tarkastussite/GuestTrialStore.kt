@@ -30,6 +30,9 @@ internal class GuestTrialStore(private val context: Context) {
         .putLong("elapsed", record.time.elapsed).putInt("boot", record.time.boot)
         .putBoolean("dismissed", record.dismissed).commit()
 
+    // Non-mutating check safe on Drive worker paths while the UI checkpoints time.
+    fun activeNow(record: GuestTrial.Record?): Boolean = GuestTrial.active(record?.observe(time()))
+
     fun current(): GuestTrial.Record? {
         val record = read() ?: return null
         val updated = record.observe(time())
