@@ -78,10 +78,7 @@ jobs:
           emulator-boot-timeout: 1800
           script: |
             gradle --no-daemon :app:connectedDebugAndroidTest
-            if [ "${{ matrix.api }}" = 36 ]; then bash scripts/site-suite-screens.sh; fi
-            if [ "${{ github.ref_name }}" = 'work/site-full-premium-trial' ]; then
-              gradle --no-daemon :app:connectedDebugAndroidTest -PsiteTrialUiTest=true -Pandroid.testInstrumentationRunnerArguments.class=fi.vladi.tarkastussite.FullTrialAndroidTest
-            fi
+            bash scripts/site-full-trial-ci.sh "${{ matrix.api }}" "${{ github.ref_name }}"
       - name: Native Site UI evidence
         if: always() && matrix.api == 36
         uses: actions/upload-artifact@v4
