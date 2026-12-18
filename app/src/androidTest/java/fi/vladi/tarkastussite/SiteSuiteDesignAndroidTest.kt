@@ -99,25 +99,24 @@ class SiteSuiteDesignAndroidTest {
             instrumentation.runOnMainSync{assertBrandBar(activity as MainActivity)}
             capture("home-calendar")
             if(lang=="en" && scenario=="phone"){
-                val view=activity.window.decorView
-                lateinit var modules:TextView
-                instrumentation.runOnMainSync{
-                    modules=view.all().filterIsInstance<TextView>().first{it.text==t(274)}
-                    var p=modules.parent
-                    while(p is View && p !is android.widget.ScrollView) p=p.parent
-                    val scroll=p as android.widget.ScrollView
-                    val where=android.graphics.Rect(0,0,modules.width,modules.height)
-                    scroll.offsetDescendantRectToMyCoords(modules,where)
-                    scroll.scrollTo(0,where.top)
+                val frame=activity.window.decorView
+                val x=frame.width/2
+                fun swipe(up:Boolean){
+                    val a=if(up)frame.height*83/100 else frame.height*30/100
+                    val b=if(up)frame.height*31/100 else frame.height*84/100
+                    val fd=instrumentation.uiAutomation.executeShellCommand("input swipe $x $a $x $b 500")
+                    ParcelFileDescriptor.AutoCloseInputStream(fd).use{it.readBytes()}
+                    SystemClock.sleep(450)
+                    instrumentation.waitForIdleSync()
                 }
-                instrumentation.waitForIdleSync()
+                fun visible(text:String)=instrumentation.uiAutomation.rootInActiveWindow
+                    ?.findAccessibilityNodeInfosByText(text).orEmpty().any{it.text?.toString()==text && it.isVisibleToUser}
+                repeat(6){if(!visible(t(274)) || !visible(t(63)))swipe(true)}
+                assertTrue("Site management heading is not visible",visible(t(274)))
+                assertTrue("Task planning module is not visible",visible(t(63)))
                 capture("home-modules")
-                instrumentation.runOnMainSync{
-                    var p=modules.parent
-                    while(p is View && p !is android.widget.ScrollView) p=p.parent
-                    (p as android.widget.ScrollView).scrollTo(0,0)
-                }
-                instrumentation.waitForIdleSync()
+                repeat(6){if(!visible(t(345)))swipe(false)}
+                assertTrue("Calendar header is not visible",visible(t(345)))
             }
             instrumentation.runOnMainSync{
                 val views=activity.window.decorView.all().toList()
