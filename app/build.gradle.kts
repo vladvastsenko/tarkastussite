@@ -54,6 +54,11 @@ android {
         val isTest = !siteCheckout && (variant == "developer" || variant == "debug" && siteQaAds)
         buildTypes.getByName(variant).apply {
             buildConfigField("boolean", "SITE_CHECKOUT", (variant == "release" && siteCheckout).toString())
+            if (variant == "debug" && siteTrialUiTest) {
+                applicationIdSuffix = ".trialqa"
+                versionNameSuffix = "-trialqa"
+                manifestPlaceholders["siteAppLabel"] = "Tarkastus Site Trial QA"
+            }
             buildConfigField("boolean", "SITE_TRIAL_UI_TEST", (variant == "debug" && siteTrialUiTest).toString())
             buildConfigField("boolean", "SITE_ONLINE_POLICY", (variant != "debug" || siteQaAds || siteTrialUiTest).toString())
             buildConfigField("String", "SITE_PLAY_LICENSE_KEY", "\"${if (variant == "release" && siteCheckout) sitePlayLicenseKey else ""}\"")
@@ -73,6 +78,7 @@ android {
     defaultConfig {
         buildConfigField("boolean","SITE_DEVELOPER_TEST","false")
         applicationId = "fi.vladi.tarkastussite"
+        manifestPlaceholders["siteAppLabel"] = "Tarkastus Site"
         minSdk = 26
         targetSdk = 36
         versionCode = providers.gradleProperty("siteVersionCode").orNull?.toInt() ?: 1

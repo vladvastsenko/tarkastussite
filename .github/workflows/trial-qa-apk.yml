@@ -1,0 +1,46 @@
+name: Site standalone trial QA APK
+on:
+  push:
+    branches: ['work/site-full-trial-apk']
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Build separately installable signed APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          manager="$(find "$sdk/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
+          "$manager" --sdk_root="$sdk" "platforms;android-36" "build-tools;35.0.0"
+          gradle --no-daemon :app:assembleDebug -PsiteTrialUiTest=true -PsiteVersionName=0.1.26 -PsiteVersionCode=27
+          config=app/build/generated/source/buildConfig/debug/fi/vladi/tarkastussite/BuildConfig.java
+          grep -F 'SITE_TRIAL_UI_TEST = true;' "$config"
+          grep -F 'SITE_DEVELOPER_TEST = false;' "$config"
+          grep -F 'SITE_CHECKOUT = false;' "$config"
+          grep -F 'SITE_ADS_ENABLED = false;' "$config"
+          mkdir -p dist
+          apk=dist/Tarkastus-Site-0.1.26-trialqa.apk
+          cp app/build/outputs/apk/debug/app-debug.apk "$apk"
+          "$sdk/build-tools/35.0.0/aapt" dump badging "$apk" > dist/badging.txt
+          grep -F "package: name='fi.vladi.tarkastussite.trialqa'" dist/badging.txt
+          grep -F "application-label:'Tarkastus Site Trial QA'" dist/badging.txt
+          grep -F "sdkVersion:'26'" dist/badging.txt
+          "$sdk/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" | tee dist/signing.txt
+          (cd dist && sha256sum *.apk | tee SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site-trialqa-apk
+          path: dist/
+          if-no-files-found: error
