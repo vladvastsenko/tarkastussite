@@ -2,7 +2,7 @@ name: Capture Tarkastus Site Play phone screenshots (English)
 on:
   push:
     branches: ['qa/play-screens-site-en']
-    paths: ['.github/workflows/qa-play-screens-site.yml']
+    paths: ['.github/workflows/qa-play-screens-site.yml', 'app/src/androidTest/java/fi/vladi/tarkastussite/SiteSuiteDesignAndroidTest.kt']
 permissions:
   contents: read
 concurrency:
@@ -68,7 +68,7 @@ jobs:
             adb exec-out cat /data/local/tmp/site-suite-phone-home-modules.png > screens/02-site-management.png
             adb exec-out cat /data/local/tmp/site-suite-phone-calendar-editor.png > screens/03-calendar-editor.png
             adb exec-out cat /data/local/tmp/site-suite-phone-settings.png > screens/04-settings.png
-            python3 -c 'from pathlib import Path; import struct; paths=list(Path("screens").glob("*.png")); assert len(paths)==4; assert all((b:=p.read_bytes()).startswith(bytes.fromhex("89504e470d0a1a0a")) and struct.unpack(">II",b[16:24])==(1080,1920) for p in paths)'
+            python3 -c 'from pathlib import Path; import struct; paths=list(Path("screens").glob("*.png")); assert len(paths)==4; assert all((b:=p.read_bytes()).startswith(bytes.fromhex("89504e470d0a1a0a")) and struct.unpack(">II",b[16:24])==(1080,1920) for p in paths); assert len({p.read_bytes() for p in paths})==4'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
