@@ -3,6 +3,8 @@ package fi.vladi.tarkastussite
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
@@ -93,7 +95,20 @@ class CalendarHomeAgendaAndroidTest {
                 assertTrue(texts.any { it.contains("09:15 · " + manual.title) })
                 assertFalse(texts.any { it.contains(future.title) })
                 assertFalse(texts.any { it.contains(linked.title) })
-                assertTrue(checkNotNull(dayCell()).performClick())
+                val occupied = checkNotNull(dayCell()) as TextView
+                val blank = panel.descendants().filterIsInstance<TextView>().first { candidate ->
+                    candidate.isClickable && candidate.compoundDrawables[3] is GradientDrawable &&
+                        runCatching { LocalDate.parse(candidate.contentDescription) }.isSuccess
+                }
+                val occupiedDot = occupied.compoundDrawables[3] as GradientDrawable
+                val blankDot = blank.compoundDrawables[3] as GradientDrawable
+                assertEquals(today.dayOfMonth.toString(), occupied.text.toString())
+                assertNotEquals(Color.TRANSPARENT, occupiedDot.color?.defaultColor)
+                assertEquals(Color.TRANSPARENT, blankDot.color?.defaultColor)
+                assertEquals(occupiedDot.bounds.height(), blankDot.bounds.height())
+                assertEquals(occupied.height, blank.height)
+                assertTrue(occupied.height > 0)
+                assertTrue(occupied.performClick())
             }
             waitUntil("Today's calendar detail must still list both entries") {
                 val root = instrumentation.uiAutomation.rootInActiveWindow

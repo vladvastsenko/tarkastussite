@@ -1,7 +1,7 @@
 name: Site Google Play bundle
 on:
   push:
-    branches: [release/site-play-0.1.26]
+    branches: [release/site-play-0.1.27]
 permissions:
   contents: read
 concurrency:
@@ -9,13 +9,12 @@ concurrency:
   cancel-in-progress: false
 jobs:
   verify-bundle:
-    if: github.repository == 'vladvastsenko/tarkastussite' && github.ref == 'refs/heads/release/site-play-0.1.26'
+    if: github.repository == 'vladvastsenko/tarkastussite' && github.ref == 'refs/heads/release/site-play-0.1.27'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      SITE_SIGN: ${{ contains(github.event.head_commit.message, '[site-play-sign]') }}
-      SITE_VERSION: '0.1.26'
-      SITE_CODE: '27'
+      SITE_VERSION: '0.1.27'
+      SITE_CODE: '28'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,9 +24,34 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          base=2dd9e8c097020b6a3f436fc1db596951eb5d2df8
+          git merge-base --is-ancestor 51dc1930e85dba9508cf879007004d505902a2ec HEAD
+          base=16a61b1076d19bd78c653b8107eeae6a7a24f547
           git merge-base --is-ancestor "$base" HEAD
-          git diff --exit-code "$base" HEAD -- app tep-core build.gradle.kts settings.gradle.kts gradle.properties
+          git diff --exit-code "$base" HEAD -- app tep-core build.gradle.kts settings.gradle.kts gradle.properties \
+            ':(exclude)app/src/main/java/fi/vladi/tarkastussite/MainActivity.kt' ':(exclude)app/src/androidTest/java/fi/vladi/tarkastussite/CalendarHomeAgendaAndroidTest.kt'
+          git show b06b05d55818b3cdc1ff50356681bf36f0a6f0d7:"app/src/androidTest/java/fi/vladi/tarkastussite/CalendarHomeAgendaAndroidTest.kt" | cmp - "app/src/androidTest/java/fi/vladi/tarkastussite/CalendarHomeAgendaAndroidTest.kt"
+      - name: Check production configuration without exposing values
+        shell: bash
+        env:
+          SITE_PLAY_LICENSE_KEY: ${{ vars.SITE_PLAY_LICENSE_KEY }}
+          SITE_ADMOB_APP_ID: ${{ vars.SITE_ADMOB_APP_ID }}
+          SITE_ADMOB_BANNER_ID: ${{ vars.SITE_ADMOB_BANNER_ID }}
+          SITE_PLAY_UPLOAD_CERT_SHA256: ${{ vars.SITE_PLAY_UPLOAD_CERT_SHA256 }}
+          SITE_KEYSTORE_B64: ${{ secrets.SITE_KEYSTORE_B64 }}
+          SITE_KEYSTORE_PASSWORD: ${{ secrets.SITE_KEYSTORE_PASSWORD }}
+          SITE_KEY_ALIAS: ${{ secrets.SITE_KEY_ALIAS }}
+          SITE_KEY_PASSWORD: ${{ secrets.SITE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          ready=true
+          for name in SITE_PLAY_LICENSE_KEY SITE_ADMOB_APP_ID SITE_ADMOB_BANNER_ID SITE_PLAY_UPLOAD_CERT_SHA256 SITE_KEYSTORE_B64 SITE_KEYSTORE_PASSWORD SITE_KEY_ALIAS SITE_KEY_PASSWORD; do
+            if [[ -z "${!name}" ]]; then
+              echo "::notice::Missing verified production configuration: $name"
+              ready=false
+            fi
+          done
+          echo "SITE_SIGN=$ready" >> "$GITHUB_ENV"
+          if [[ "$ready" != true ]]; then echo "Structural verification only; not a signed upload artifact." >> "$GITHUB_STEP_SUMMARY"; fi
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -72,6 +96,7 @@ jobs:
           gradle "${args[@]}" :tep-core:test :app:testDebugUnitTest :app:bundleRelease
           config=app/build/generated/source/buildConfig/release/fi/vladi/tarkastussite/BuildConfig.java
           grep -qF 'SITE_DEVELOPER_TEST = false;' "$config"
+          grep -qF 'SITE_TRIAL_UI_TEST = false;' "$config"
           grep -qF "SITE_CHECKOUT = $SITE_SIGN;" "$config"
           grep -qF "SITE_ADS_ENABLED = $SITE_SIGN;" "$config"
           grep -qF "SITE_PRODUCTION_ADS = $SITE_SIGN;" "$config"
@@ -122,7 +147,7 @@ jobs:
         if: env.SITE_SIGN == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: TarkastusSite-0.1.26-27-play-upload
+          name: TarkastusSite-0.1.27-28-play-upload
           path: dist/
           if-no-files-found: error
           retention-days: 7
