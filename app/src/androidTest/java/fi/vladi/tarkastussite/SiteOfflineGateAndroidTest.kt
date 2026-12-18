@@ -87,7 +87,7 @@ class SiteOfflineGateAndroidTest {
                     trialField.set(activity,trial)
                     update.invoke(activity)
                     assertFalse("Active guest trial also unlocks offline work",gate.isShowing)
-                    assertFalse("The guest timer cannot grant the Drive entitlement",account.premium())
+                    assertFalse("The guest timer does not confer a paid subscription",account.premium())
                     trialField.set(activity,trial?.copy(remaining=0L))
                     update.invoke(activity)
                     val expiredGate=gateField.get(activity) as AlertDialog

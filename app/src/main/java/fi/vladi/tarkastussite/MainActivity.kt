@@ -4804,7 +4804,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         })
     }
     private fun activeGuestTrialNow(): Boolean =
-        trialAvailable() && guestTrialStore.activeNow(guestTrial)
+        // The record is loaded or created only when trialAvailable(); QA Free can still override it.
+        premium.enabled && !premium.developerFree() && guestTrialStore.activeNow(guestTrial)
 
     // Check at use time, not just when the settings view or document picker opened.
     private fun sharedWorkspaceAllowed():Boolean = GuestTrial.driveAllowed(
