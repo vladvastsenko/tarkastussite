@@ -525,7 +525,6 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             }
         })
         sharedFolderPickerAuthorization=state?.getString("sharedFolderPickerAuthorization")
-        language = prefs.getString("ui_language", "en") ?: "en"
         checklistProjectId=state?.getString("checklistProjectId");stockProjectId=state?.getString("stockProjectId")
         screen = state?.getInt("screen") ?: SiteNavigation.HOME
         if(screen !in SiteNavigation.screens) screen=SiteNavigation.HOME
@@ -541,6 +540,10 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         homeProjectId=state?.getString("homeProjectId") ?: prefs.getString("home_project",null)
         estimateProjectId=state?.getString("estimateProjectId")
         val completed=SiteProfile.onboarded(prefs.getBoolean("onboarding_complete",false),prefs.contains("skip_welcome"))
+        language = SiteProfile.startupLanguage(
+            prefs.getString("ui_language",null), completed,
+            android.content.res.Resources.getSystem().configuration.locales[0]?.language.orEmpty()
+        )
         if(completed && !prefs.getBoolean("onboarding_complete",false))prefs.edit().putBoolean("onboarding_complete",true).apply()
         firstWelcome=state?.getBoolean("firstWelcome") ?: !completed
         guideVisible=state?.getBoolean("guideVisible") == true
@@ -1642,7 +1645,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 text=t(151); isAllCaps=false
                 setOnClickListener {
                     // Legacy skip flag remains true for compatibility with existing logical backups.
-                    if(!prefs.edit().putBoolean("onboarding_complete",true).putBoolean("skip_welcome",true).commit()){
+                    if(!prefs.edit().putString("ui_language",language).putBoolean("onboarding_complete",true).putBoolean("skip_welcome",true).commit()){
                         Toast.makeText(this@MainActivity,t(18),Toast.LENGTH_LONG).show();return@setOnClickListener
                     }
                     firstWelcome=false;welcomeVisible=false
