@@ -1,0 +1,28 @@
+name: Site first upload public certificate
+on:
+  push:
+    branches: ['work/site-first-upload-public-certificate']
+    paths: ['.github/workflows/site-upload-public-cert.yml']
+permissions: {}
+jobs:
+  public-fingerprint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Print SHA-256 of only the public certificate from the existing upload key
+        shell: bash
+        env:
+          SITE_KEYSTORE_B64: ${{ secrets.SITE_KEYSTORE_B64 }}
+          SITE_KEYSTORE_PASSWORD: ${{ secrets.SITE_KEYSTORE_PASSWORD }}
+          SITE_KEY_ALIAS: ${{ secrets.SITE_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ -n "$SITE_KEYSTORE_B64" && -n "$SITE_KEYSTORE_PASSWORD" && -n "$SITE_KEY_ALIAS" ]]
+          key="$(mktemp)"
+          trap 'rm -f -- "$key"' EXIT
+          printf '%s' "$SITE_KEYSTORE_B64" | base64 --decode > "$key"
+          unset SITE_KEYSTORE_B64
+          fingerprint="$(keytool -exportcert -keystore "$key" -storepass:env SITE_KEYSTORE_PASSWORD -alias "$SITE_KEY_ALIAS" | sha256sum | cut -d' ' -f1)"
+          [[ "$fingerprint" =~ ^[0-9a-f]{64}$ ]]
+          printf 'Site public upload certificate SHA-256: %s\n' "$fingerprint"
