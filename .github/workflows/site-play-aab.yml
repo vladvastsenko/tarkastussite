@@ -1,7 +1,8 @@
 name: Site Google Play bundle
 on:
   push:
-    branches: [release/site-play-0.1.27]
+    branches: [release/site-play-0.1.28]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -9,12 +10,12 @@ concurrency:
   cancel-in-progress: false
 jobs:
   verify-bundle:
-    if: github.repository == 'vladvastsenko/tarkastussite' && github.ref == 'refs/heads/release/site-play-0.1.27'
+    if: github.repository == 'vladvastsenko/tarkastussite' && github.ref == 'refs/heads/release/site-play-0.1.28'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      SITE_VERSION: '0.1.27'
-      SITE_CODE: '28'
+      SITE_VERSION: '0.1.28'
+      SITE_CODE: '29'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,19 +25,22 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          git merge-base --is-ancestor 51dc1930e85dba9508cf879007004d505902a2ec HEAD
-          base=16a61b1076d19bd78c653b8107eeae6a7a24f547
-          git merge-base --is-ancestor "$base" HEAD
-          git diff --exit-code "$base" HEAD -- app tep-core build.gradle.kts settings.gradle.kts gradle.properties \
-            ':(exclude)app/src/main/java/fi/vladi/tarkastussite/MainActivity.kt' ':(exclude)app/src/androidTest/java/fi/vladi/tarkastussite/CalendarHomeAgendaAndroidTest.kt'
-          git show b06b05d55818b3cdc1ff50356681bf36f0a6f0d7:"app/src/androidTest/java/fi/vladi/tarkastussite/CalendarHomeAgendaAndroidTest.kt" | cmp - "app/src/androidTest/java/fi/vladi/tarkastussite/CalendarHomeAgendaAndroidTest.kt"
+          calendar=552443544754d5199aa5f4f070eb15c90de96783
+          picker=a02c4df29c18b6ab379c41f046c5a501ca64bc77
+          git merge-base --is-ancestor 62802da60e01e50c5a19f5b1e73b0dc6facbc715 HEAD
+          git merge-base --is-ancestor "$calendar" HEAD
+          ui_test=app/src/androidTest/java/fi/vladi/tarkastussite/SiteAllInterfaceLanguagesTest.kt
+          git diff --exit-code "$calendar" HEAD -- app tep-core build.gradle.kts settings.gradle.kts gradle.properties ":(exclude)$ui_test"
+          git fetch origin "$picker"
+          git show "$picker:$ui_test" | cmp - "$ui_test"
+      # Use Actions secrets so GitHub masks credential values in step headers and logs.
       - name: Check production configuration without exposing values
         shell: bash
         env:
-          SITE_PLAY_LICENSE_KEY: ${{ vars.SITE_PLAY_LICENSE_KEY }}
-          SITE_ADMOB_APP_ID: ${{ vars.SITE_ADMOB_APP_ID }}
-          SITE_ADMOB_BANNER_ID: ${{ vars.SITE_ADMOB_BANNER_ID }}
-          SITE_PLAY_UPLOAD_CERT_SHA256: ${{ vars.SITE_PLAY_UPLOAD_CERT_SHA256 }}
+          SITE_PLAY_LICENSE_KEY: ${{ secrets.SITE_PLAY_LICENSE_KEY }}
+          SITE_ADMOB_APP_ID: ${{ secrets.SITE_ADMOB_APP_ID }}
+          SITE_ADMOB_BANNER_ID: ${{ secrets.SITE_ADMOB_BANNER_ID }}
+          SITE_PLAY_UPLOAD_CERT_SHA256: ${{ secrets.SITE_PLAY_UPLOAD_CERT_SHA256 }}
           SITE_KEYSTORE_B64: ${{ secrets.SITE_KEYSTORE_B64 }}
           SITE_KEYSTORE_PASSWORD: ${{ secrets.SITE_KEYSTORE_PASSWORD }}
           SITE_KEY_ALIAS: ${{ secrets.SITE_KEY_ALIAS }}
@@ -77,10 +81,10 @@ jobs:
       - name: Build and verify exact bundle, without QA
         shell: bash
         env:
-          SITE_PLAY_LICENSE_KEY: ${{ vars.SITE_PLAY_LICENSE_KEY }}
-          SITE_ADMOB_APP_ID: ${{ vars.SITE_ADMOB_APP_ID }}
-          SITE_ADMOB_BANNER_ID: ${{ vars.SITE_ADMOB_BANNER_ID }}
-          SITE_PLAY_UPLOAD_CERT_SHA256: ${{ vars.SITE_PLAY_UPLOAD_CERT_SHA256 }}
+          SITE_PLAY_LICENSE_KEY: ${{ secrets.SITE_PLAY_LICENSE_KEY }}
+          SITE_ADMOB_APP_ID: ${{ secrets.SITE_ADMOB_APP_ID }}
+          SITE_ADMOB_BANNER_ID: ${{ secrets.SITE_ADMOB_BANNER_ID }}
+          SITE_PLAY_UPLOAD_CERT_SHA256: ${{ secrets.SITE_PLAY_UPLOAD_CERT_SHA256 }}
         run: |
           set -euo pipefail
           args=(--no-daemon --max-workers=1 -PsiteQaAds=false -PsiteArm64=false "-PsiteVersionName=$SITE_VERSION" "-PsiteVersionCode=$SITE_CODE")
@@ -122,7 +126,7 @@ jobs:
           SITE_KEYSTORE_PASSWORD: ${{ secrets.SITE_KEYSTORE_PASSWORD }}
           SITE_KEY_ALIAS: ${{ secrets.SITE_KEY_ALIAS }}
           SITE_KEY_PASSWORD: ${{ secrets.SITE_KEY_PASSWORD }}
-          SITE_PLAY_UPLOAD_CERT_SHA256: ${{ vars.SITE_PLAY_UPLOAD_CERT_SHA256 }}
+          SITE_PLAY_UPLOAD_CERT_SHA256: ${{ secrets.SITE_PLAY_UPLOAD_CERT_SHA256 }}
         run: |
           set -euo pipefail
           for name in SITE_KEYSTORE_B64 SITE_KEYSTORE_PASSWORD SITE_KEY_ALIAS SITE_KEY_PASSWORD SITE_PLAY_UPLOAD_CERT_SHA256; do
@@ -147,7 +151,7 @@ jobs:
         if: env.SITE_SIGN == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: TarkastusSite-0.1.27-28-play-upload
+          name: TarkastusSite-0.1.28-29-play-upload
           path: dist/
           if-no-files-found: error
           retention-days: 7

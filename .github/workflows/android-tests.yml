@@ -1,7 +1,7 @@
 name: Site Android instrumentation
 on:
   push:
-    branches: [main, 'work/site-full-premium-trial', 'work/site-paid-premium-badge', 'release/site-play-0.1.27']
+    branches: [main, 'work/site-full-premium-trial', 'work/site-paid-premium-badge', 'release/site-play-0.1.27', 'release/site-play-0.1.28']
     paths:
       - 'app/**'
       - 'tep-core/**'
@@ -9,6 +9,7 @@ on:
       - 'gradle.properties'
       - '.github/workflows/android-tests.yml'
       - 'scripts/site-suite-screens.sh'
+      - 'scripts/site-full-trial-ci.sh'
   pull_request:
     paths:
       - 'app/**'
