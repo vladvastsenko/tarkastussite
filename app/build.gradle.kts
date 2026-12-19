@@ -26,17 +26,20 @@ require(siteProductionAdsValue in listOf(null, "true", "false")) { "siteProducti
 val siteProductionAds = siteProductionAdsValue == "true"
 val siteAdsAppId = providers.gradleProperty("siteAdMobAppId").orNull
 val siteBannerId = providers.gradleProperty("siteBannerId").orNull
+val siteInterstitialId = providers.gradleProperty("siteInterstitialId").orNull
 val siteTestPublisher = "3940256099942544"
 val siteTestAppId = "ca-app-pub-$siteTestPublisher~3347511713"
 val siteTestBannerId = "ca-app-pub-$siteTestPublisher/6300978111"
 if (siteProductionAds) {
     val appPublisher = Regex("ca-app-pub-([0-9]{16})~[0-9]{10}").matchEntire(siteAdsAppId.orEmpty())?.groupValues?.get(1)
     val bannerPublisher = Regex("ca-app-pub-([0-9]{16})/[0-9]{10}").matchEntire(siteBannerId.orEmpty())?.groupValues?.get(1)
-    require(appPublisher != null && appPublisher == bannerPublisher && appPublisher != siteTestPublisher) {
-        "Production Site ads require the owner's non-test siteAdMobAppId and siteBannerId from the same AdMob publisher"
+    val interstitialPublisher = Regex("ca-app-pub-([0-9]{16})/[0-9]{10}").matchEntire(siteInterstitialId.orEmpty())?.groupValues?.get(1)
+    require(appPublisher != null && appPublisher == bannerPublisher && appPublisher == interstitialPublisher &&
+        appPublisher != siteTestPublisher && siteBannerId != siteInterstitialId) {
+        "Production Site ads require non-test app ID and distinct banner/interstitial IDs from the same publisher"
     }
 } else {
-    require(siteAdsAppId == null && siteBannerId == null) { "AdMob production IDs require siteProductionAds=true" }
+    require(siteAdsAppId == null && siteBannerId == null && siteInterstitialId == null) { "AdMob production IDs require siteProductionAds=true" }
 }
 android {
     namespace = "fi.vladi.tarkastussite"
@@ -59,6 +62,7 @@ android {
             buildConfigField("String", "SITE_PLAY_LICENSE_KEY", "\"${if (variant == "release" && siteCheckout) sitePlayLicenseKey else ""}\"")
             buildConfigField("boolean", "SITE_ADS_ENABLED", (isLive || isTest).toString())
             buildConfigField("boolean", "SITE_PRODUCTION_ADS", isLive.toString())
+            buildConfigField("String", "SITE_INTERSTITIAL_ID", "\"${if (isLive) requireNotNull(siteInterstitialId) else ""}\"")
             if (isLive || isTest) {
                 val banner = if (isLive) requireNotNull(siteBannerId) else siteTestBannerId
                 buildConfigField("String", "SITE_BANNER_ID", "\"$banner\"")

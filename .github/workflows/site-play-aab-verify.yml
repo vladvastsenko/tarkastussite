@@ -8,6 +8,8 @@ on:
         required: false
       SITE_ADMOB_BANNER_ID:
         required: false
+      SITE_ADMOB_INTERSTITIAL_ID:
+        required: false
       SITE_PLAY_UPLOAD_CERT_SHA256:
         required: false
       SITE_KEYSTORE_B64:
@@ -42,7 +44,15 @@ jobs:
           git merge-base --is-ancestor 62802da60e01e50c5a19f5b1e73b0dc6facbc715 HEAD
           git merge-base --is-ancestor "$calendar" HEAD
           ui_test=app/src/androidTest/java/fi/vladi/tarkastussite/SiteAllInterfaceLanguagesTest.kt
-          git diff --exit-code "$calendar" HEAD -- app tep-core build.gradle.kts settings.gradle.kts gradle.properties ":(exclude)$ui_test"
+          # Permit only the approved report interstitial integration and pinned language test.
+          git diff --exit-code "$calendar" HEAD -- app tep-core build.gradle.kts settings.gradle.kts gradle.properties \
+            ":(exclude)$ui_test" ':(exclude)app/src/main/java/fi/vladi/tarkastussite/MainActivity.kt' ':(exclude)app/build.gradle.kts' ':(exclude)app/src/adsEnabled/java/fi/vladi/tarkastussite/SiteAds.kt' ':(exclude)app/src/adsDisabled/java/fi/vladi/tarkastussite/SiteAds.kt' ':(exclude)app/src/main/java/fi/vladi/tarkastussite/SiteReportInterstitialPlacement.kt' ':(exclude)app/src/test/java/fi/vladi/tarkastussite/SiteReportInterstitialPlacementTest.kt'
+          git diff --name-only "$calendar" HEAD -- 'app/src/main/java/fi/vladi/tarkastussite/MainActivity.kt' | grep -Fxq 'app/src/main/java/fi/vladi/tarkastussite/MainActivity.kt'
+          git diff --name-only "$calendar" HEAD -- 'app/build.gradle.kts' | grep -Fxq 'app/build.gradle.kts'
+          git diff --name-only "$calendar" HEAD -- 'app/src/adsEnabled/java/fi/vladi/tarkastussite/SiteAds.kt' | grep -Fxq 'app/src/adsEnabled/java/fi/vladi/tarkastussite/SiteAds.kt'
+          git diff --name-only "$calendar" HEAD -- 'app/src/adsDisabled/java/fi/vladi/tarkastussite/SiteAds.kt' | grep -Fxq 'app/src/adsDisabled/java/fi/vladi/tarkastussite/SiteAds.kt'
+          git diff --name-only "$calendar" HEAD -- 'app/src/main/java/fi/vladi/tarkastussite/SiteReportInterstitialPlacement.kt' | grep -Fxq 'app/src/main/java/fi/vladi/tarkastussite/SiteReportInterstitialPlacement.kt'
+          git diff --name-only "$calendar" HEAD -- 'app/src/test/java/fi/vladi/tarkastussite/SiteReportInterstitialPlacementTest.kt' | grep -Fxq 'app/src/test/java/fi/vladi/tarkastussite/SiteReportInterstitialPlacementTest.kt'
           git fetch origin "$picker"
           git show "$picker:$ui_test" | cmp - "$ui_test"
       # Use Actions secrets so GitHub masks credential values in step headers and logs.
@@ -52,6 +62,7 @@ jobs:
           SITE_PLAY_LICENSE_KEY: ${{ secrets.SITE_PLAY_LICENSE_KEY }}
           SITE_ADMOB_APP_ID: ${{ secrets.SITE_ADMOB_APP_ID }}
           SITE_ADMOB_BANNER_ID: ${{ secrets.SITE_ADMOB_BANNER_ID }}
+          SITE_ADMOB_INTERSTITIAL_ID: ${{ secrets.SITE_ADMOB_INTERSTITIAL_ID }}
           SITE_PLAY_UPLOAD_CERT_SHA256: ${{ secrets.SITE_PLAY_UPLOAD_CERT_SHA256 }}
           SITE_KEYSTORE_B64: ${{ secrets.SITE_KEYSTORE_B64 }}
           SITE_KEYSTORE_PASSWORD: ${{ secrets.SITE_KEYSTORE_PASSWORD }}
@@ -60,7 +71,7 @@ jobs:
         run: |
           set -euo pipefail
           ready=true
-          for name in SITE_PLAY_LICENSE_KEY SITE_ADMOB_APP_ID SITE_ADMOB_BANNER_ID SITE_PLAY_UPLOAD_CERT_SHA256 SITE_KEYSTORE_B64 SITE_KEYSTORE_PASSWORD SITE_KEY_ALIAS SITE_KEY_PASSWORD; do
+          for name in SITE_PLAY_LICENSE_KEY SITE_ADMOB_APP_ID SITE_ADMOB_BANNER_ID SITE_ADMOB_INTERSTITIAL_ID SITE_PLAY_UPLOAD_CERT_SHA256 SITE_KEYSTORE_B64 SITE_KEYSTORE_PASSWORD SITE_KEY_ALIAS SITE_KEY_PASSWORD; do
             if [[ -z "${!name}" ]]; then
               echo "::notice::Missing verified production configuration: $name"
               ready=false
@@ -96,16 +107,17 @@ jobs:
           SITE_PLAY_LICENSE_KEY: ${{ secrets.SITE_PLAY_LICENSE_KEY }}
           SITE_ADMOB_APP_ID: ${{ secrets.SITE_ADMOB_APP_ID }}
           SITE_ADMOB_BANNER_ID: ${{ secrets.SITE_ADMOB_BANNER_ID }}
+          SITE_ADMOB_INTERSTITIAL_ID: ${{ secrets.SITE_ADMOB_INTERSTITIAL_ID }}
           SITE_PLAY_UPLOAD_CERT_SHA256: ${{ secrets.SITE_PLAY_UPLOAD_CERT_SHA256 }}
         run: |
           set -euo pipefail
           args=(--no-daemon --max-workers=1 -PsiteQaAds=false -PsiteArm64=false "-PsiteVersionName=$SITE_VERSION" "-PsiteVersionCode=$SITE_CODE")
           if [[ "$SITE_SIGN" == true ]]; then
-            for name in SITE_PLAY_LICENSE_KEY SITE_ADMOB_APP_ID SITE_ADMOB_BANNER_ID SITE_PLAY_UPLOAD_CERT_SHA256; do
+            for name in SITE_PLAY_LICENSE_KEY SITE_ADMOB_APP_ID SITE_ADMOB_BANNER_ID SITE_ADMOB_INTERSTITIAL_ID SITE_PLAY_UPLOAD_CERT_SHA256; do
               [[ -n "${!name}" ]] || { echo "::error::Missing verified production configuration: $name"; exit 1; }
             done
             [[ "$SITE_PLAY_UPLOAD_CERT_SHA256" =~ ^[A-Fa-f0-9]{64}$ ]]
-            args+=(-PsitePremiumCheckout=true -PsiteProductionAds=true "-PsitePlayLicenseKey=$SITE_PLAY_LICENSE_KEY" "-PsiteAdMobAppId=$SITE_ADMOB_APP_ID" "-PsiteBannerId=$SITE_ADMOB_BANNER_ID")
+            args+=(-PsitePremiumCheckout=true -PsiteProductionAds=true "-PsitePlayLicenseKey=$SITE_PLAY_LICENSE_KEY" "-PsiteAdMobAppId=$SITE_ADMOB_APP_ID" "-PsiteBannerId=$SITE_ADMOB_BANNER_ID" "-PsiteInterstitialId=$SITE_ADMOB_INTERSTITIAL_ID")
           else
             args+=(-PsitePremiumCheckout=false -PsiteProductionAds=false)
           fi
@@ -121,6 +133,9 @@ jobs:
           if [[ "$SITE_SIGN" == true ]]; then
             grep -qF "SITE_PLAY_LICENSE_KEY = \"$SITE_PLAY_LICENSE_KEY\";" "$config"
             grep -qF "SITE_BANNER_ID = \"$SITE_ADMOB_BANNER_ID\";" "$config"
+            grep -qF "SITE_INTERSTITIAL_ID = \"$SITE_ADMOB_INTERSTITIAL_ID\";" "$config"
+          else
+            grep -qF 'SITE_INTERSTITIAL_ID = "";' "$config"
           fi
           bundle=app/build/outputs/bundle/release/app-release.aab
           tool="$RUNNER_TEMP/bundletool-1.18.2.jar"

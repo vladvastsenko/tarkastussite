@@ -6,5 +6,8 @@ internal class SiteAds(activity:Activity){
     fun privacy(done:()->Unit)=done()
     fun detach(){}
     fun attach(target:LinearLayout,allowed:Boolean){}
+    fun prepareReportInterstitial(allowed: () -> Boolean) {}
+    fun showReportInterstitial(allowed: () -> Boolean) {}
+    fun clearReportInterstitial() {}
     fun close(){}
 }

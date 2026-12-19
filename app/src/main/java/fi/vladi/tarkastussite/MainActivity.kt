@@ -131,7 +131,10 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 if(online && premiumForeground){
                     refreshPremium()
                     if(::root.isInitialized && screen!=3 && adsDelegate.isInitialized())ads.attach(root,siteAdsAllowed())
-                } else if(!online && adsDelegate.isInitialized()) ads.detach()
+                } else if(!online) {
+                    cancelReportInterstitial()
+                    if(adsDelegate.isInitialized()) ads.detach()
+                }
                 if(::root.isInitialized && premiumForeground && !busy && !welcomeVisible &&
                     screen==3 && !personalSettingsOpen && !pdfLayoutOpen && activeGuestTrialNow()) render()
             }
@@ -252,6 +255,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private val premium by premiumDelegate
     private val adsDelegate=lazy{SiteAds(this)}
     private val ads by adsDelegate
+    private val reportInterstitial = SiteReportInterstitialPlacement()
     private var premiumPageOpen=false
     private var paidPremiumRow: Button? = null
     private lateinit var dao: SiteDao
@@ -661,6 +665,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
     }
     override fun onPause(){
+        cancelReportInterstitial()
         guideForeground = false
         timerHandler.removeCallbacks(shiftDeadlineCheck)
         timerHandler.removeCallbacks(timerTick)
@@ -792,8 +797,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             }
         }
     }
-    private fun navigate(id:Int,projectScope:Boolean=false) {
+    private fun navigate(id:Int,projectScope:Boolean=false,explicitExportHome:Boolean=false) {
         if(busy || id !in SiteNavigation.screens)return
+        val showReportAd = explicitExportHome && id == SiteNavigation.HOME && screen != id &&
+            reportInterstitial.consumeExplicitHome(screen, mayShowReportInterstitial(), android.os.SystemClock.elapsedRealtime())
+        if(screen != id && !showReportAd) cancelReportInterstitial()
         personalSettingsOpen=false;pdfLayoutOpen=false;premiumPageOpen=false
         val project=if(projectScope)projects.find{it.id==homeProjectId}?.id else null
         when(id){
@@ -814,6 +822,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
         if(screen!=id)crewTimerScroll=null
         screen=id;render()
+        if(showReportAd && adsDelegate.isInitialized()) ads.showReportInterstitial(::mayShowReportInterstitial)
     }
     /** Handle the same screens for a button or the modern system Back gesture. */
     private fun handleSiteBack():Boolean {
@@ -873,7 +882,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val brandSize=dp(SiteSuiteStyle.HEADER_ICON_DP)
         header.addView(headerBrandIcon(),LinearLayout.LayoutParams(brandSize,brandSize))
         header.addView(View(this),LinearLayout.LayoutParams(0,0,1f))
-        if(screen!=SiteNavigation.HOME)header.addView(button(t(270)){navigate(SiteNavigation.HOME)}.apply{
+        if(screen!=SiteNavigation.HOME)header.addView(button(t(270)){navigate(SiteNavigation.HOME,explicitExportHome=true)}.apply{
             maxWidth=dp((resources.configuration.screenWidthDp/3).coerceIn(72,160))
             if(screen==SiteNavigation.CREW_TIMERS)tag="site-crew-home"
         })
@@ -2276,6 +2285,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
         if(requestCode==SitePdfDestination.REQUEST) finishSharedPdfSave(resultCode,data)
         if(requestCode==102) {
+            cancelReportInterstitial()
             val name=pendingPdf; pendingPdf=null
             val exportName=pendingExportName; pendingExportName=null
             val uri=data?.data
@@ -2298,7 +2308,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                         runOnUiThread {
                             busy=false
                             if(!isDestroyed && !isFinishing) {
-                                if(result.isSuccess) Toast.makeText(this,if(file.name.startsWith("backup-"))BackupLabels.saved(language) else t(when(file.extension){"xlsx"->61;"zip"->234;else->41}),Toast.LENGTH_SHORT).show()
+                                if(result.isSuccess) {
+                                    Toast.makeText(this,if(file.name.startsWith("backup-"))BackupLabels.saved(language) else t(when(file.extension){"xlsx"->61;"zip"->234;else->41}),Toast.LENGTH_SHORT).show()
+                                    if(reportInterstitial.completedLocalExport(file.name, screen, mayShowReportInterstitial(), android.os.SystemClock.elapsedRealtime()))
+                                        ads.prepareReportInterstitial(::mayShowReportInterstitial)
+                                }
                                 else { Toast.makeText(this,t(18),Toast.LENGTH_LONG).show(); if(file.isFile) reopenExport(file,exportName) }
                             }
                         }
@@ -4779,6 +4793,14 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     private fun siteAdsAllowed() = BuildConfig.SITE_ADS_ENABLED && premium.enabled && internet.online &&
         premium.adsAllowed() && !activeGuestTrialNow()
+    private fun mayShowReportInterstitial() = BuildConfig.SITE_PRODUCTION_ADS && !BuildConfig.DEBUG &&
+        !BuildConfig.SITE_DEVELOPER_TEST && !BuildConfig.SITE_TRIAL_UI_TEST && premiumForeground &&
+        !isDestroyed && !isFinishing && !locked() && !welcomeVisible && !guideVisible && !busy &&
+        SiteReportInterstitialSession.process.available() && siteAdsAllowed() && internet.validated()
+    private fun cancelReportInterstitial() {
+        reportInterstitial.clear()
+        if(adsDelegate.isInitialized()) ads.clearReportInterstitial()
+    }
     private fun updateGuestTrial(refreshUi: Boolean = true) {
         premiumHandler.removeCallbacks(trialTick)
         if (!trialAvailable()) return
