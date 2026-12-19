@@ -128,7 +128,7 @@ class SiteAllInterfaceLanguagesTest {
     private fun inspect(activity: MainActivity, predicate: (List<View>) -> Boolean): Boolean {
         var result = false
         instrumentation.runOnMainSync {
-            result = predicate(activity.window.decorView.allViews().filter(View::isShown).toList())
+            result = predicate(activity.window.decorView.allViews().filter { it.isShown }.toList())
         }
         return result
     }
