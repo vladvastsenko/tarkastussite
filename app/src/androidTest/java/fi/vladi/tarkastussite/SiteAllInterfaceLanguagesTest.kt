@@ -61,7 +61,8 @@ class SiteAllInterfaceLanguagesTest {
         val keys = listOf("ui_language", "onboarding_complete", "skip_welcome", SiteBiometric.PREFERENCE)
         val previous = prefs.all.filterKeys { it in keys }
         val suppress = guide.all[SiteGuidePreference.DONT_SHOW] as? Boolean
-        check(prefs.edit().putString("ui_language", "en").putBoolean("onboarding_complete", true)
+        val initial = expectations.first { it.code == "fi" }
+        check(prefs.edit().putString("ui_language", initial.code).putBoolean("onboarding_complete", true)
             .putBoolean("skip_welcome", true).putBoolean(SiteBiometric.PREFERENCE, false).commit())
         check(guide.edit().putBoolean(SiteGuidePreference.DONT_SHOW, true).commit())
         var activity: MainActivity? = null
@@ -71,16 +72,18 @@ class SiteAllInterfaceLanguagesTest {
             ) as MainActivity
             activity = current
             waitFor("Settings entry point") { inspect(current) { views ->
-                views.firstOrNull { it.contentDescription == "Settings" && it.isClickable }?.performClick() == true
+                views.firstOrNull { it.contentDescription == initial.settings && it.isClickable }?.performClick() == true
             } }
             waitFor("personal settings") { inspect(current) { views ->
                 views.filterIsInstance<TextView>().firstOrNull {
-                    it.isClickable && it.text.toString() == "Configure personal information"
+                    it.isClickable && it.text.toString() == "Määritä henkilötiedot"
                 }?.performClick() == true
             } }
-            var before = expectations.first()
+            var before = initial
             verify(current, before)
-            for (after in expectations.drop(1) + expectations.first()) {
+            // English and Finnish are adjacent. Then only scroll forward through the list;
+            // old emulator accessibility can drop a backward action across the entire list.
+            for (after in expectations) {
                 waitFor("open language picker for ${before.code}") { inspect(current) { views ->
                     views.filterIsInstance<TextView>().firstOrNull {
                         it.isClickable && it.text.toString() == pickerText(before)
