@@ -1,0 +1,59 @@
+name: Site Android 16 dialog A/B
+on:
+  push:
+    branches: [work/site-release-dialog-ab]
+    paths: [.github/workflows/site-release-dialog-ab.yml]
+permissions:
+  contents: read
+jobs:
+  dialogs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - case: baseline
+            ref: 76ca81938accbb4dabe6789d4288f15c9f8744a2
+          - case: signed
+            ref: 409d9a029d0cacb5f9b8b71d57d069e5680367e8
+    name: Android 16 dialogs (${{ matrix.case }})
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = "${{ matrix.ref }}"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Enable KVM
+        run: sudo chmod a+rw /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: |
+            adb shell wm size
+            adb shell wm density
+            adb logcat -c
+            checks=fi.vladi.tarkastussite.CalendarHomeAgendaAndroidTest,fi.vladi.tarkastussite.SitePdfLanguageSettingsTest,fi.vladi.tarkastussite.SiteCrewTimersAndroidTest,fi.vladi.tarkastussite.SitePersonalSettingsNavigationTest
+            if ! gradle --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class="$checks"; then
+              adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true
+              adb logcat -d -s AndroidRuntime:E WindowManager:W AccessibilityManagerService:W || true
+              exit 1
+            fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Site-dialog-ab-${{ matrix.case }}
+          path: app/build/outputs/androidTest-results/connected/**
+          if-no-files-found: warn
