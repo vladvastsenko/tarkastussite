@@ -45,12 +45,7 @@ jobs:
             adb shell wm size
             adb shell wm density
             adb logcat -c
-            checks=fi.vladi.tarkastussite.CalendarHomeAgendaAndroidTest,fi.vladi.tarkastussite.SitePdfLanguageSettingsTest,fi.vladi.tarkastussite.SiteCrewTimersAndroidTest,fi.vladi.tarkastussite.SitePersonalSettingsNavigationTest
-            if ! gradle --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class="$checks"; then
-              adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true
-              adb logcat -d -s AndroidRuntime:E WindowManager:W AccessibilityManagerService:W || true
-              exit 1
-            fi
+            gradle --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=fi.vladi.tarkastussite.CalendarHomeAgendaAndroidTest,fi.vladi.tarkastussite.SitePdfLanguageSettingsTest,fi.vladi.tarkastussite.SiteCrewTimersAndroidTest,fi.vladi.tarkastussite.SitePersonalSettingsNavigationTest || { adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true; adb logcat -d -s AndroidRuntime:E WindowManager:W AccessibilityManagerService:W || true; exit 1; }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
