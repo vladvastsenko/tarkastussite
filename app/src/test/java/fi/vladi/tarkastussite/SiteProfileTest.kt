@@ -10,6 +10,17 @@ class SiteProfileTest {
         assertTrue(SiteProfile.onboarded(false,true))
         assertEquals(2500L,SiteProfile.GREETING_MS)
     }
+    @Test fun phoneLanguageIsOnlySuggestedForNewUsers() {
+        for (locale in Labels.names.keys) {
+            assertEquals(locale, SiteProfile.startupLanguage(null, false, locale))
+        }
+        assertEquals("nb", SiteProfile.startupLanguage(null, false, "no"))
+        assertEquals("en", SiteProfile.startupLanguage(null, false, "ja"))
+        assertEquals("en", SiteProfile.startupLanguage(null, false, ""))
+        assertEquals("ru", SiteProfile.startupLanguage("ru", false, "fi"))
+        assertEquals("ru", SiteProfile.startupLanguage("ru", true, "de"))
+        assertEquals("en", SiteProfile.startupLanguage(null, true, "fi"))
+    }
     @Test fun localizedTimeAndFirstName(){
         assertEquals("Доброе утро, Иван",SiteProfile.greeting("ru",5," Иван "))
         assertEquals("Доброе утро",SiteProfile.greeting("ru",11,""))

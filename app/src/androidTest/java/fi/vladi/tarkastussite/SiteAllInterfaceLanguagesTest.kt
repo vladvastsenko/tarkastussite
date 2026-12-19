@@ -108,6 +108,64 @@ class SiteAllInterfaceLanguagesTest {
         }
     }
 
+    @Test fun firstLaunchSuggestsPhoneLanguageAndKeepsManualChoiceAfterRestart() {
+        val prefs = context.getSharedPreferences("site_settings", Context.MODE_PRIVATE)
+        val guide = context.getSharedPreferences(SiteGuidePreference.PREFS, Context.MODE_PRIVATE)
+        val keys = listOf("ui_language", "onboarding_complete", "skip_welcome", SiteBiometric.PREFERENCE)
+        val previous = prefs.all.filterKeys { it in keys }
+        val suppress = guide.all[SiteGuidePreference.DONT_SHOW] as? Boolean
+        check(prefs.edit().remove("ui_language").remove("onboarding_complete")
+            .remove("skip_welcome").putBoolean(SiteBiometric.PREFERENCE, false).commit())
+        check(guide.edit().putBoolean(SiteGuidePreference.DONT_SHOW, true).commit())
+        var activity: MainActivity? = null
+        fun launch() = instrumentation.startActivitySync(
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        ) as MainActivity
+        fun button(activity: MainActivity, label: String, click: Boolean = false) =
+            inspect(activity) { views ->
+                val item = views.filterIsInstance<TextView>().firstOrNull {
+                    it.isClickable && it.text.toString() == label
+                }
+                if (click) item?.performClick() == true else item != null
+            }
+        try {
+            val phone = android.content.res.Resources.getSystem().configuration.locales[0]?.language
+            val suggested = expectations.firstOrNull { it.code == if (phone == "no") "nb" else phone } ?: expectations.first()
+            val manual = if (suggested.code == "en") expectations[1] else expectations.first()
+            val first = launch()
+            activity = first
+            waitFor("phone language on first screen") {
+                button(first, suggested.name) && button(first, Labels.text(suggested.code, 151))
+            }
+            assertFalse(prefs.contains("ui_language"))
+            waitFor("open first-run language chooser") { button(first, suggested.name, click = true) }
+            select(manual.name, forward = true)
+            waitFor("confirm manual first-run language") { button(first, Labels.text(manual.code, 151), click = true) }
+            assertEquals(manual.code, prefs.getString("ui_language", null))
+            assertTrue(prefs.getBoolean("onboarding_complete", false))
+            instrumentation.runOnMainSync { first.finish() }
+            waitFor("first activity destroyed") { first.isDestroyed }
+            val reopened = launch()
+            activity = reopened
+            waitFor("main screen uses manually chosen language") {
+                inspect(reopened) { views -> views.any { it.contentDescription == manual.settings && it.isClickable } }
+            }
+        } finally {
+            instrumentation.runOnMainSync { activity?.finish() }
+            val restore = prefs.edit()
+            for (key in keys) when (val value = previous[key]) {
+                is String -> restore.putString(key, value)
+                is Boolean -> restore.putBoolean(key, value)
+                else -> restore.remove(key)
+            }
+            check(restore.commit())
+            val restoreGuide = guide.edit()
+            if (suppress == null) restoreGuide.remove(SiteGuidePreference.DONT_SHOW)
+            else restoreGuide.putBoolean(SiteGuidePreference.DONT_SHOW, suppress)
+            check(restoreGuide.commit())
+        }
+    }
+
     private fun pickerText(e: Expectation) = "${e.language} · ${e.name}"
 
     private fun verify(activity: MainActivity, e: Expectation) {
