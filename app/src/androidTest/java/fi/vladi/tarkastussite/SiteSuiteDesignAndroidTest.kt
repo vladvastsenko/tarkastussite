@@ -102,8 +102,14 @@ class SiteSuiteDesignAndroidTest {
                 val views=activity.window.decorView.all().toList()
                 val density=activity.resources.displayMetrics.density
                 val date=views.first{it.isClickable && it.contentDescription?.toString()?.substringBefore(" ·")?.matches(Regex("[0-9]{4}-[0-9]{2}-01"))==true}
-                assertTrue("Calendar must keep a 48dp hit area; width=${date.width} height=${date.height} density=$density",
-                    date.width+1>=SiteSuiteStyle.TOUCH*density && date.height+1>=SiteSuiteStyle.TOUCH*density)
+                val grid=checkNotNull(activity.window.decorView.findViewWithTag<View>("site-home-calendar-grid"))
+                // Below 7×48dp, fitting all seven days requires narrower columns.
+                // Keep the 48dp height and fill the available column width, minus two 1dp gutters.
+                val expectedColumnWidth=grid.width/7 - 2*kotlin.math.round(density).toInt()
+                assertTrue("Calendar date must fill its column; width=${date.width} expected=$expectedColumnWidth",
+                    kotlin.math.abs(date.width-expectedColumnWidth)<=2)
+                assertTrue("Calendar date must retain a 48dp height; height=${date.height}",
+                    date.height+1>=SiteSuiteStyle.TOUCH*density)
                 assertTrue(date.performClick())
             }
             // Date one may have fixture events on device; the calendar editor remains reachable.
