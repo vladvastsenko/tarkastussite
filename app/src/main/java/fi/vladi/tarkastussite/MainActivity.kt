@@ -1363,11 +1363,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }.apply{isEnabled=month<java.time.YearMonth.of(2100,12)},LinearLayout.LayoutParams(dp(48),-2))
         panel.addView(navigation)
         val firstDay=java.time.temporal.WeekFields.of(locale).firstDayOfWeek
-        // Preserve a seven-day week and 48dp touch targets simultaneously at narrow widths.
-        // Only the month grid scrolls horizontally; agenda and navigation remain fixed.
+        // Like MyNest, keep the full week visible and divide the available width
+        // among seven columns. Preserve the date cells' vertical touch area.
         val grid=LinearLayout(this).apply{
             orientation=LinearLayout.VERTICAL
-            minimumWidth=dp(7*SiteSuiteStyle.CALENDAR_CELL)
+            tag="site-home-calendar-grid"
         }
         val names=LinearLayout(this)
         for(j in 0..6)names.addView(label(firstDay.plus(j.toLong()).getDisplayName(java.time.format.TextStyle.SHORT,locale),12f).apply{
@@ -1380,7 +1380,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             val row=LinearLayout(this)
             repeat(7){column->
                 val n=week*7+column-offset+1
-                if(n !in 1..month.lengthOfMonth())row.addView(View(this),LinearLayout.LayoutParams(0,-1,1f))
+                val cellLayout=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(1),dp(1),dp(1),dp(1))}
+                if(n !in 1..month.lengthOfMonth())row.addView(View(this),cellLayout)
                 else{
                     val day=month.atDay(n)
                     val selected=day==calendarDay
@@ -1409,15 +1410,12 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             calendarDayDialog(day,monthEvents.filter{it.date==day},monthLinked.filter{it.date==day})
                         }}
                     }
-                    row.addView(cell,LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(1),dp(1),dp(1),dp(1))})
+                    row.addView(cell,cellLayout)
                 }
             }
             grid.addView(row,LinearLayout.LayoutParams(-1,-2))
         }
-        panel.addView(android.widget.HorizontalScrollView(this).apply{
-            isFillViewport=true
-            addView(grid,android.widget.FrameLayout.LayoutParams(-2,-2))
-        },LinearLayout.LayoutParams(-1,-2))
+        panel.addView(grid,LinearLayout.LayoutParams(-1,-2))
         if(month!=java.time.YearMonth.from(today))panel.addView(button(t(56)){
             calendarDay=today;calendarStart=java.time.YearMonth.from(today);render()
         })
