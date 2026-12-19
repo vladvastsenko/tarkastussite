@@ -32,7 +32,6 @@ internal object SiteSuiteStyle {
     const val SPACE = 8
     const val MAX_CONTENT = 760
     const val PANEL_COLUMNS_MIN = 412
-    const val CALENDAR_CELL = 50 // 48dp touch plus two 1dp gutters
 
     enum class Action { SECONDARY, PRIMARY, DANGER }
 

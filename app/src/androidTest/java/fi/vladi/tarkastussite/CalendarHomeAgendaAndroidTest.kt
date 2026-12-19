@@ -42,6 +42,88 @@ class CalendarHomeAgendaAndroidTest {
         fail(message)
     }
 
+    @Test fun aSixWeekMonthFitsAllSevenColumnsInANarrowHomePanel() {
+        val prefs = context.getSharedPreferences("site_settings", Context.MODE_PRIVATE)
+        val guide = context.getSharedPreferences(SiteGuidePreference.PREFS, Context.MODE_PRIVATE)
+        val previous = prefs.all
+        val oldGuide = guide.all[SiteGuidePreference.DONT_SHOW] as? Boolean
+        var activity: Activity? = null
+        try {
+            check(prefs.edit().putString("ui_language", "en").putBoolean("onboarding_complete", true)
+                .remove(SiteBiometric.PREFERENCE).commit())
+            check(guide.edit().putBoolean(SiteGuidePreference.DONT_SHOW, true).commit())
+            val home = instrumentation.startActivitySync(Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                .putExtra("calendar_day", "2026-08-31"))
+            activity = home
+            val density = home.resources.displayMetrics.density
+            val constrainedWidth = (285 * density).toInt()
+            lateinit var panel: ViewGroup
+            lateinit var grid: ViewGroup
+            waitUntil("Home Calendar must render August 2026") {
+                var ready = false
+                instrumentation.runOnMainSync {
+                    val rendered = home.window.decorView.findViewWithTag<ViewGroup>("site-home-calendar")
+                    val renderedGrid = rendered?.findViewWithTag<ViewGroup>("site-home-calendar-grid")
+                    if (rendered != null && renderedGrid != null && renderedGrid.width > 0) {
+                        panel = rendered
+                        grid = renderedGrid
+                        ready = true
+                    }
+                }
+                ready
+            }
+            instrumentation.runOnMainSync {
+                panel.layoutParams = panel.layoutParams.apply { width = constrainedWidth }
+            }
+            waitUntil("The 285dp panel and its grid must finish relayout") {
+                var ready = false
+                instrumentation.runOnMainSync {
+                    ready = panel.width == constrainedWidth &&
+                        grid.width == panel.width - panel.paddingLeft - panel.paddingRight
+                }
+                ready
+            }
+            instrumentation.runOnMainSync {
+                assertSame("The grid must be directly visible, not in a horizontal scroller", panel, grid.parent)
+                assertEquals("Weekday labels and six weeks", 7, grid.childCount)
+                val dates = mutableListOf<Int>()
+                for (i in 0 until grid.childCount) {
+                    val row = grid.getChildAt(i) as ViewGroup
+                    assertEquals(7, row.childCount)
+                    var lastRight = 0
+                    for (j in 0 until 7) {
+                        val cell = row.getChildAt(j)
+                        assertTrue("Column ${j + 1} must fit inside the viewport", cell.left >= lastRight &&
+                            cell.right <= grid.width && cell.width > 0)
+                        lastRight = cell.right
+                        if (i > 0 && cell is TextView) {
+                            dates += cell.text.toString().toInt()
+                            assertTrue("Date must retain its minimum touch height",
+                                cell.height >= (47 * density).toInt())
+                        }
+                    }
+                }
+                assertEquals((1..31).toList(), dates)
+            }
+        } finally {
+            activity?.let { home -> instrumentation.runOnMainSync { home.finish() } }
+            prefs.edit().apply {
+                for (key in listOf("ui_language", "onboarding_complete", SiteBiometric.PREFERENCE)) {
+                    when (val value = previous[key]) {
+                        is String -> putString(key, value)
+                        is Boolean -> putBoolean(key, value)
+                        else -> remove(key)
+                    }
+                }
+            }.commit()
+            guide.edit().apply {
+                if (oldGuide == null) remove(SiteGuidePreference.DONT_SHOW)
+                else putBoolean(SiteGuidePreference.DONT_SHOW, oldGuide)
+            }.commit()
+        }
+    }
+
     @Test fun onlyDirectEntriesDatedTodayAppearAboveCalendar() {
         val today = LocalDate.now()
         val manual = CalendarEvent(title = "Home agenda manual today", date = today, time = LocalTime.of(9, 15))
