@@ -118,7 +118,7 @@ internal class SiteAds(private val activity:Activity){
         try {
             ad.fullScreenContentCallback = object : FullScreenContentCallback() {
                 override fun onAdShowedFullScreenContent() {
-                    BalancedInterstitialRate.displayed(activity, reservation)
+                    BalancedInterstitialRate.displayed(reservation)
                 }
                 override fun onAdDismissedFullScreenContent() = BalancedInterstitialRate.release(reservation)
                 override fun onAdFailedToShowFullScreenContent(error: AdError) = BalancedInterstitialRate.release(reservation)
