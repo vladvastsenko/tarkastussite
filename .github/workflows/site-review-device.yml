@@ -36,6 +36,8 @@ jobs:
           manager="$(find "$sdk/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
           test -n "$manager"
           "$manager" --sdk_root="$sdk" "platforms;android-36" "build-tools;35.0.0"
+      - name: Build only the review fixture and its tests
+        run: gradle --no-daemon --max-workers=1 -PsiteReviewUiTest=true :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Configure emulator acceleration
         id: acceleration
         shell: bash
@@ -55,12 +57,15 @@ jobs:
           emulator-options: ${{ steps.acceleration.outputs.options }}
           emulator-boot-timeout: 1800
           script: |
-            adb shell svc wifi disable
-            adb shell svc data disable
-            gradle --no-daemon :app:connectedDebugAndroidTest -PsiteReviewUiTest=true -Pandroid.testInstrumentationRunnerArguments.class=fi.vladi.tarkastussite.SiteReviewFlowTest
+            adb install -t app/build/outputs/apk/debug/app-debug.apk
+            adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            if [ "${{ matrix.sdk }}" = "36" ]; then adb shell cmd connectivity airplane-mode enable || true; adb shell settings get global airplane_mode_on; fi
+            adb shell am instrument -w -r -e class fi.vladi.tarkastussite.SiteReviewFlowTest fi.vladi.tarkastussite.test/androidx.test.runner.AndroidJUnitRunner > "$RUNNER_TEMP/site-review-results.txt"
+            cat "$RUNNER_TEMP/site-review-results.txt"
+            grep -Fx 'OK (3 tests)' "$RUNNER_TEMP/site-review-results.txt"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: site-review-tests-api-${{ matrix.sdk }}
-          path: app/build/outputs/androidTest-results/connected/**
+          path: ${{ runner.temp }}/site-review-results.txt
           if-no-files-found: warn
