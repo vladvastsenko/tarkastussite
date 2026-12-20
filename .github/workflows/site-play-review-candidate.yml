@@ -1,3 +1,4 @@
+# Signed internal-test candidate; no Google Play deployment.
 name: Build Tarkastus Site review candidate
 on:
   push:
