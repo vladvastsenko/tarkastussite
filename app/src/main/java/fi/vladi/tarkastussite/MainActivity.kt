@@ -2435,6 +2435,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         file: File, allowSave:Boolean=true, sharedName:String?=null, exportName:String?=null,
         allowed:()->Boolean={true},
     ) {
+        if(workRestricted()){file.delete();showOrHideOfflineGate();return}
         val suggestedName=SiteExportName.pdfCopy(sharedName ?: exportName ?: "Tarkastus.pdf")
         var index=0
         var count=0
@@ -2471,7 +2472,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 }
             }
         }
-        val dialog=AlertDialog.Builder(this).setTitle(t(36)).setView(ScrollView(this).apply{addView(f)})
+        val dialog=workDialog().setTitle(t(36)).setView(ScrollView(this).apply{addView(f)})
             .setNegativeButton(t(14),null).apply{
                 if(allowSave){
                     setPositiveButton(t(40),null)
@@ -2850,6 +2851,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
     }
     private fun reopenExport(file: File, exportName: String? = null) {
+        if(workRestricted()){file.delete();showOrHideOfflineGate();return}
         if(file.extension=="pdf") {
             if(file.name.startsWith("drive-preview-")) {
                 file.delete()
@@ -2862,7 +2864,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         var keep=false
         val localBackup=SitePrivateBackupAccess.isBackupExport(file.name)
         if(localBackup && !hasLocalBackupPremium()){file.delete();return}
-        val dialog=AlertDialog.Builder(this).setTitle(t(key)).setMessage(if(localBackup)t(265) else exportName ?: file.name)
+        val dialog=workDialog().setTitle(t(key)).setMessage(if(localBackup)t(265) else exportName ?: file.name)
             .setNegativeButton(t(14),null).setPositiveButton(t(key)) { _,_ ->
                 if(workRestricted() || localBackup && !hasLocalBackupPremium())return@setPositiveButton
                 pendingPdf=file.name;pendingExportName=exportName
@@ -5363,15 +5365,15 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val workspace=prefs.getString("tep_workspace",null)
         val localProjects=projects.toList()
         if(workspace==null || localProjects.isEmpty()){Toast.makeText(this,t(15),Toast.LENGTH_LONG).show();return}
-        fun builder()=if(readOnly)AlertDialog.Builder(this) else workDialog()
-        builder().setTitle(t(258)).setItems(localProjects.map{it.name+" · "+it.street}.toTypedArray()){_,i->
+        if(workRestricted())return
+        workDialog().setTitle(t(258)).setItems(localProjects.map{it.name+" · "+it.street}.toTypedArray()){_,i->
             val project=localProjects[i].id;busy=true;worker.execute{
                 val result=runCatching{dao.workspaceDocuments(project,workspace)}
                 runOnUiThread{
-                    busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
+                    busy=false;if(isDestroyed || isFinishing || workRestricted())return@runOnUiThread
                     result.onSuccess{rows->
                         if(rows.isEmpty()){Toast.makeText(this,t(15),Toast.LENGTH_LONG).show();return@onSuccess}
-                        builder().setTitle(t(258)).setItems(rows.map{documentLabel(it)}.toTypedArray()){_,j->openWorkspacePdf(rows[j],allowSave=!readOnly)}.show()
+                        workDialog().setTitle(t(258)).setItems(rows.map{documentLabel(it)}.toTypedArray()){_,j->openWorkspacePdf(rows[j],allowSave=!readOnly)}.show()
                     }.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
                 }
             }
