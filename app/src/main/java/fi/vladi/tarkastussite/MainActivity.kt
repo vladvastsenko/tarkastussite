@@ -4856,7 +4856,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun mayShowReportInterstitial() = BuildConfig.SITE_PRODUCTION_ADS && !BuildConfig.DEBUG &&
         !BuildConfig.SITE_DEVELOPER_TEST && !BuildConfig.SITE_TRIAL_UI_TEST && premiumForeground &&
         !isDestroyed && !isFinishing && !locked() && !welcomeVisible && !guideVisible && !busy &&
-        SiteReportInterstitialSession.process.available() && siteAdsAllowed() && internet.validated()
+        siteAdsAllowed() && internet.validated()
     private fun cancelReportInterstitial() {
         reportInterstitial.clear()
         if(adsDelegate.isInitialized()) ads.clearReportInterstitial()

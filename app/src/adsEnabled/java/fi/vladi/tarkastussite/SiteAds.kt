@@ -3,6 +3,8 @@ package fi.vladi.tarkastussite
 import android.app.Activity
 import android.view.ViewGroup
 import android.widget.LinearLayout
+import com.google.android.gms.ads.AdError
+import com.google.android.gms.ads.FullScreenContentCallback
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.AdSize
 import com.google.android.gms.ads.AdView
@@ -91,7 +93,7 @@ internal class SiteAds(private val activity:Activity){
 
     fun prepareReportInterstitial(allowed: () -> Boolean) {
         clearReportInterstitial()
-        if (!canUseReportInterstitial(allowed) || !SiteReportInterstitialSession.process.available()) return
+        if (!canUseReportInterstitial(allowed) || !BalancedInterstitialRate.available(activity)) return
         val generation = interstitialGeneration
         runCatching {
             InterstitialAd.load(activity, BuildConfig.SITE_INTERSTITIAL_ID, AdRequest.Builder().build(),
@@ -111,8 +113,18 @@ internal class SiteAds(private val activity:Activity){
     fun showReportInterstitial(allowed: () -> Boolean) {
         val ad = reportInterstitial
         clearReportInterstitial() // Never show later after the user has left this transition.
-        if (ad == null || !canUseReportInterstitial(allowed) || !SiteReportInterstitialSession.process.claim()) return
-        runCatching { ad.show(activity) }
+        if (ad == null || !canUseReportInterstitial(allowed) || !activity.hasWindowFocus()) return
+        val reservation = BalancedInterstitialRate.reserve(activity) ?: return
+        try {
+            ad.fullScreenContentCallback = object : FullScreenContentCallback() {
+                override fun onAdShowedFullScreenContent() {
+                    BalancedInterstitialRate.displayed(activity, reservation)
+                }
+                override fun onAdDismissedFullScreenContent() = BalancedInterstitialRate.release(reservation)
+                override fun onAdFailedToShowFullScreenContent(error: AdError) = BalancedInterstitialRate.release(reservation)
+            }
+            ad.show(activity)
+        } catch (_: Exception) { BalancedInterstitialRate.release(reservation) }
     }
 
     fun close(){closed=true;clearReportInterstitial();detach();banner?.destroy();banner=null}
