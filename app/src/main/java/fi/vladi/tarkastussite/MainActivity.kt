@@ -255,6 +255,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun returnToOfflineHome(){
         if(!workRestricted())return
         offlineHome=true
+        // Explicit Back skips any timed greeting still active from startup.
+        welcomeHandler.removeCallbacks(finishGreeting)
+        welcomeVisible=false
         offlineDialog?.dismiss();offlineDialog=null
         workDialogs.filter{it.isShowing && it !== savingDialog}.forEach{it.dismiss()}
         workDialogs.clear()
