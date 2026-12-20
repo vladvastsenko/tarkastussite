@@ -5,6 +5,7 @@ on:
     branches: [release/site-play-0.1.30]
     paths:
       - '.github/workflows/site-play-review-candidate.yml'
+      - 'app/**'
   pull_request:
     paths:
       - "app/**"

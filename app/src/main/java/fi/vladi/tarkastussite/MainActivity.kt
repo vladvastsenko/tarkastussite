@@ -2289,7 +2289,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
         handleActivityResult(requestCode,resultCode,data)
     }
-    private fun sitePhotoAccess(uri:Uri)=sharedWorkspaceAllowed() || SitePdfDestination.isLocalDestination(uri)
+    private fun sitePhotoAccess(uri:Uri)=sharedWorkspaceAllowed() || SitePdfDestination.isLocalDestination(uri) ||
+        (uri.scheme=="content" && uri.authority=="${packageName}.camera")
     private fun handleActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if(requestCode==1901 || requestCode==1902){
             if(resultCode==RESULT_OK && !workRestricted())data?.data?.takeIf(::sitePhotoAccess)?.let{saveProfileImage(if(requestCode==1901)"logo" else "signature",it)}
