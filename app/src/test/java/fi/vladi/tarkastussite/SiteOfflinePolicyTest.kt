@@ -39,7 +39,7 @@ class SiteOfflinePolicyTest {
         assertEquals(Labels.names.keys.map { if(it=="nb")"no" else it }.toSet(),SiteOfflineLabels.languages())
         for(code in Labels.names.keys){
             val copy=SiteOfflineLabels.get(code)
-            assertTrue(code,listOf(copy.title,copy.note,copy.retry,copy.learn,copy.benefit,copy.documents,copy.network,copy.subscription).all{it.isNotBlank()})
+            assertTrue(code,listOf(copy.title,copy.note,copy.retry,copy.learn,copy.benefit,copy.back,copy.network,copy.subscription).all{it.isNotBlank()})
             if(code!="en")assertNotEquals(code,SiteOfflineLabels.get("en"),copy)
         }
     }

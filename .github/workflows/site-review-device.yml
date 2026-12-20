@@ -1,5 +1,7 @@
 name: Site Google Play review mode
 on:
+  push:
+    branches: [release/site-play-0.1.30]
   pull_request:
     paths:
       - "app/**"
@@ -63,9 +65,15 @@ jobs:
             adb shell am instrument -w -r -e class fi.vladi.tarkastussite.SiteReviewFlowTest fi.vladi.tarkastussite.test/androidx.test.runner.AndroidJUnitRunner > "$RUNNER_TEMP/site-review-results.txt"
             cat "$RUNNER_TEMP/site-review-results.txt"
             grep -Fx 'OK (3 tests)' "$RUNNER_TEMP/site-review-results.txt"
+            adb shell am force-stop fi.vladi.tarkastussite
+            adb shell am instrument -w -r -e class fi.vladi.tarkastussite.SiteOfflineGateAndroidTest fi.vladi.tarkastussite.test/androidx.test.runner.AndroidJUnitRunner > "$RUNNER_TEMP/site-offline-results.txt"
+            cat "$RUNNER_TEMP/site-offline-results.txt"
+            grep -Fx 'OK (3 tests)' "$RUNNER_TEMP/site-offline-results.txt"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: site-review-tests-api-${{ matrix.sdk }}
-          path: ${{ runner.temp }}/site-review-results.txt
+          path: |
+            ${{ runner.temp }}/site-review-results.txt
+            ${{ runner.temp }}/site-offline-results.txt
           if-no-files-found: warn

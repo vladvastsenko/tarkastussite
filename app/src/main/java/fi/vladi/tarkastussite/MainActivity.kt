@@ -143,6 +143,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private val internet: SiteValidatedInternet by internetDelegate
     private val offlineHandler=android.os.Handler(android.os.Looper.getMainLooper())
     private var offlineDialog:AlertDialog?=null
+    private var offlineHome = false
+    private val workDialogs = mutableSetOf<AlertDialog>()
     private val offlineTick=object:Runnable{
         override fun run(){
             if(!premiumForeground || isFinishing || isDestroyed)return
@@ -164,6 +166,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             val dialog=super.create()
             val window=dialog.window
             val callback=window?.callback
+            workDialogs.removeAll{!it.isShowing}
+            workDialogs.add(dialog)
             if(window!=null && callback!=null)window.callback=object:android.view.Window.Callback by callback{
                 override fun dispatchTouchEvent(event:android.view.MotionEvent):Boolean =
                     interceptOfflineWork() || callback.dispatchTouchEvent(event)
@@ -217,28 +221,16 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun showOrHideOfflineGate(){
         if(!premiumForeground || isFinishing || isDestroyed || locked() || firstWelcome)return
         if(!workRestricted()){
-            offlineDialog?.dismiss();offlineDialog=null;return
+            offlineDialog?.dismiss();offlineDialog=null
+            if(offlineHome){offlineHome=false;render()}
+            return
         }
-        if(offlineDialog?.isShowing==true)return
+        if(offlineHome || offlineDialog?.isShowing==true)return
         val copy=SiteOfflineLabels.get(language)
         val actions=form()
-        actions.addView(label(copy.note,16f))
-        if(SiteReviewAccess.enabled())actions.addView(reviewEntry())
-        actions.addView(button(copy.retry){internet.check();showOrHideOfflineGate()})
-        if(canStartOfflineTrial()){
-            val trial=GuestTrialLabels.get(language)
-            actions.addView(label(trial.scope,14f))
-            actions.addView(button(trial.start){startSiteTrial()})
-        }
-
-        actions.addView(button(copy.learn){offlinePremiumInfo(copy).show()})
-        actions.addView(button(copy.documents){
-            AlertDialog.Builder(this).setTitle(copy.documents).setItems(arrayOf(copy.documents,t(258))){_,index->
-                if(index==0)pickDrivePdf() else chooseLocalDocumentProject(readOnly=true)
-            }.setNegativeButton(t(14),null).show()
-        })
-        actions.addView(button(copy.network){
-            safeOfflineIntent(Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS))
+        addOfflineActions(actions,copy)
+        actions.addView(button(copy.back,::returnToOfflineHome).apply{
+            tag="site-offline-back";setOnClickListener{ returnToOfflineHome() }
         })
         val dialog=AlertDialog.Builder(this).setTitle(copy.title).setView(ScrollView(this).apply{addView(actions)})
             .setCancelable(false).create()
@@ -246,8 +238,37 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         offlineDialog=dialog
         dialog.show()
     }
+    private fun addOfflineActions(panel:LinearLayout,copy:SiteOfflineLabels.Copy){
+        panel.addView(label(copy.note,16f))
+        if(SiteReviewAccess.enabled())panel.addView(reviewEntry())
+        panel.addView(button(copy.retry){internet.check();showOrHideOfflineGate()})
+        if(canStartOfflineTrial()){
+            val trial=GuestTrialLabels.get(language)
+            panel.addView(label(trial.scope,14f))
+            panel.addView(button(trial.start){startSiteTrial()})
+        }
+        panel.addView(button(copy.learn){offlinePremiumInfo(copy).show()})
+        panel.addView(button(copy.network){
+            safeOfflineIntent(Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS))
+        })
+    }
+    private fun returnToOfflineHome(){
+        if(!workRestricted())return
+        offlineHome=true
+        // Explicit Back skips any timed greeting still active from startup.
+        welcomeHandler.removeCallbacks(finishGreeting)
+        welcomeVisible=false
+        offlineDialog?.dismiss();offlineDialog=null
+        workDialogs.filter{it.isShowing && it !== savingDialog}.forEach{it.dismiss()}
+        workDialogs.clear()
+        cancelReportInterstitial()
+        guideVisible=false
+        personalSettingsOpen=false;pdfLayoutOpen=false;premiumPageOpen=false
+        screen=SiteNavigation.HOME
+        render()
+    }
     override fun dispatchTouchEvent(event:android.view.MotionEvent):Boolean {
-        if(!locked() && !firstWelcome && interceptOfflineWork())return true
+        if(!offlineHome && !locked() && !firstWelcome && interceptOfflineWork())return true
         return super.dispatchTouchEvent(event)
     }
 
@@ -799,7 +820,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
     }
     private fun navigate(id:Int,projectScope:Boolean=false,explicitExportHome:Boolean=false) {
-        if(busy || id !in SiteNavigation.screens)return
+        if(busy || id !in SiteNavigation.screens || workRestricted())return
         val showReportAd = explicitExportHome && id == SiteNavigation.HOME && screen != id &&
             reportInterstitial.consumeExplicitHome(screen, mayShowReportInterstitial(), android.os.SystemClock.elapsedRealtime())
         if(screen != id && !showReportAd) cancelReportInterstitial()
@@ -875,6 +896,24 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             val manual = siteGuideManual()
             if (manual != null) { renderSiteGuide(manual); return }
             guideVisible = false
+        }
+        if(offlineHome && workRestricted()){
+            val panel=form().apply{tag="site-offline-home"}
+            val copy=SiteOfflineLabels.get(language)
+            panel.addView(label(t(270),22f))
+            panel.addView(label(copy.title,20f))
+            addOfflineActions(panel,copy)
+            for(group in SiteNavigation.homeGroups){
+                panel.addView(label(t(group.label),18f))
+                group.modules.forEach{module->
+                    panel.addView(navigationTile(module.id,module.label).apply{
+                        setOnClickListener(null)
+                        isEnabled=false;isClickable=false;isFocusable=false;alpha=.55f
+                    })
+                }
+            }
+            root.addView(ScrollView(this).apply{addView(panel)})
+            return
         }
         val header=LinearLayout(this).apply{
             orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER_VERTICAL
@@ -2036,6 +2075,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }.setNegativeButton(t(14)){_,_->clearPhotoTarget(target)}.setOnCancelListener{clearPhotoTarget(target)}.show()
     }
     private fun pickGallery(request:Int) {
+        if(workRestricted())return
+        if(!sharedWorkspaceAllowed()){pickImageFiles(request);return}
         for(intent in SitePhotoSources.galleryIntents()){
             try{startActivityForResult(intent,request);return}
             catch(e:android.content.ActivityNotFoundException){continue}
@@ -2045,7 +2086,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
     }
     private fun pickImageFiles(request:Int) {
-        try{startActivityForResult(SitePhotoSources.filesIntent(),request)}
+        if(workRestricted())return
+        try{
+            val intent=SitePhotoSources.filesIntent()
+            startActivityForResult(if(sharedWorkspaceAllowed())intent else SiteLocalDocuments.restrict(this,intent),request)
+        }
         catch(e:Exception){clearPhotoTarget(request);Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
     }
     private fun handlePhotoResult(target:Int,uri:Uri?,cameraFile:File?) {
@@ -2247,16 +2292,18 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
         handleActivityResult(requestCode,resultCode,data)
     }
+    private fun sitePhotoAccess(uri:Uri)=sharedWorkspaceAllowed() || SitePdfDestination.isLocalDestination(uri) ||
+        (uri.scheme=="content" && uri.authority=="${packageName}.camera")
     private fun handleActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if(requestCode==1901 || requestCode==1902){
-            if(resultCode==RESULT_OK)data?.data?.let{saveProfileImage(if(requestCode==1901)"logo" else "signature",it)}
+            if(resultCode==RESULT_OK && !workRestricted())data?.data?.takeIf(::sitePhotoAccess)?.let{saveProfileImage(if(requestCode==1901)"logo" else "signature",it)}
             return
         }
         if(requestCode==PhotoCapture.REQUEST) {
             val name=pendingCameraName;val target=pendingCameraTarget
             pendingCameraName=null;pendingCameraTarget=0
             val file=name?.takeIf{PhotoCapture.validName(it)}?.let{runCatching{PhotoCapture.file(this,it)}.getOrNull()}
-            if(target in PhotoCapture.targets && file!=null && resultCode==RESULT_OK && file.length() in 1L..64L*1024*1024) {
+            if(target in PhotoCapture.targets && file!=null && !workRestricted() && resultCode==RESULT_OK && file.length() in 1L..64L*1024*1024) {
                 val uri=runCatching{PhotoCapture.uri(this,file)}.getOrNull()
                 handlePhotoResult(target,uri,file)
             } else {
@@ -2267,14 +2314,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             return
         }
         if(requestCode in PhotoCapture.targets){
-            if(resultCode==RESULT_OK && data?.data!=null)handlePhotoResult(requestCode,data.data,null)
+            val photo=data?.data?.takeIf(::sitePhotoAccess)
+            if(resultCode==RESULT_OK && photo!=null && !workRestricted())handlePhotoResult(requestCode,photo,null)
             else clearPhotoTarget(requestCode)
-            return
-        }
-        if(requestCode==DrivePdfPreview.REQUEST) {
-            if(resultCode==RESULT_OK)data?.data?.takeIf{it.scheme=="content"}?.let{uri->
-                openDrivePdf { uri }
-            }
             return
         }
         if(requestCode==WorkspaceAccess.SHARED_FOLDER_REQUEST) finishSharedFolderPicker(resultCode,data)
@@ -2294,13 +2336,14 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             if(name!=null && name.matches(Regex("(diary|time|tasks|estimate|offer|change|finance|safety|purchase|handover|warranty|shared|checklist)-[a-f0-9-]+[.](pdf|xlsx)|(bundle|tep|backup)-[a-f0-9-]+[.]zip|backup-[a-f0-9-]+[.]tsbackup|drive-preview-[0-9]+[.]pdf"))) {
                 val file=File(cacheDir,name)
                 val privateBackup=SitePrivateBackupAccess.isBackupExport(name)
-                if(privateBackup && !hasLocalBackupPremium()){file.delete();return}
+                if(workRestricted() || privateBackup && !hasLocalBackupPremium()){file.delete();return}
                 if(resultCode==RESULT_OK && uri!=null) {
                     busy=true
                     worker.execute {
                         val result=runCatching {
                             require(file.isFile)
-                            if(file.extension=="pdf")require(SitePdfDestination.isLocalDestination(uri))
+                            check(!workRestricted())
+                            if(file.extension=="pdf" || !sharedWorkspaceAllowed())require(SitePdfDestination.isLocalDestination(uri))
                             if(privateBackup)require(SitePrivateBackupAccess.mayWriteDeviceCopy(hasLocalBackupPremium(),uri))
                             requireNotNull(contentResolver.openOutputStream(uri,"wt")).use { out -> file.inputStream().use { it.copyTo(out) } }
                             val actual=requireNotNull(contentResolver.openInputStream(uri)).use { DiaryPhotoCodec.digest(it) }
@@ -2395,6 +2438,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         file: File, allowSave:Boolean=true, sharedName:String?=null, exportName:String?=null,
         allowed:()->Boolean={true},
     ) {
+        if(workRestricted()){file.delete();showOrHideOfflineGate();return}
         val suggestedName=SiteExportName.pdfCopy(sharedName ?: exportName ?: "Tarkastus.pdf")
         var index=0
         var count=0
@@ -2418,20 +2462,20 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         f.addView(label(android.text.format.Formatter.formatFileSize(this,file.length()),14f))
         f.addView(image,LinearLayout.LayoutParams(-1,dp((resources.configuration.screenHeightDp*.56f).toInt().coerceIn(160,640))))
         fun shareCurrentPdf(){
-            if(busy || loading || transferring || count==0 || !allowed())return
+            if(busy || loading || transferring || count==0 || !allowed() || workRestricted())return
             transfer(true);busy=true
             worker.execute{
                 val result=runCatching { CommonDrivePdf.shareIntent(this,file,suggestedName) }
                 runOnUiThread{
                     busy=false;transfer(false)
-                    if(!closed && !isDestroyed && !isFinishing && allowed()){
+                    if(!closed && !isDestroyed && !isFinishing && allowed() && !workRestricted()){
                         val launched=result.mapCatching{ startActivity(Intent.createChooser(it,null)) }
                         if(launched.isFailure)Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
                     }
                 }
             }
         }
-        val dialog=AlertDialog.Builder(this).setTitle(t(36)).setView(ScrollView(this).apply{addView(f)})
+        val dialog=workDialog().setTitle(t(36)).setView(ScrollView(this).apply{addView(f)})
             .setNegativeButton(t(14),null).apply{
                 if(allowSave){
                     setPositiveButton(t(40),null)
@@ -2474,12 +2518,12 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         next.setOnClickListener{go(index+1)}
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener{shareCurrentPdf()}
         dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener{
-            if(loading || transferring || count==0 || !allowed())return@setOnClickListener
+            if(loading || transferring || count==0 || !allowed() || workRestricted())return@setOnClickListener
             val copy=SitePdfDestination.labels(language)
             fun saveOnDevice(){
                 pendingPdf=file.name; pendingExportName=suggestedName
                 try{
-                    startActivityForResult(SitePdfDestination.deviceIntent(suggestedName),102)
+                    startActivityForResult(SiteLocalDocuments.restrict(this,SitePdfDestination.deviceIntent(suggestedName)),102)
                     keep=true;dialog.dismiss()
                 }catch(e:Exception){pendingPdf=null;pendingExportName=null;Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
             }
@@ -2510,7 +2554,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     }
                 }
             }
-            AlertDialog.Builder(this).setTitle(t(40)).setItems(arrayOf(copy.device,copy.shared)){_,which->
+            if(!sharedWorkspaceAllowed()){saveOnDevice();return@setOnClickListener}
+            workDialog().setTitle(t(40)).setItems(arrayOf(copy.device,copy.shared)){_,which->
                 if(!closed && !busy && !transferring && allowed()){
                     if(which==0)saveOnDevice() else saveInSharedFolder()
                 }
@@ -2809,6 +2854,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
     }
     private fun reopenExport(file: File, exportName: String? = null) {
+        if(workRestricted()){file.delete();showOrHideOfflineGate();return}
         if(file.extension=="pdf") {
             if(file.name.startsWith("drive-preview-")) {
                 file.delete()
@@ -2821,12 +2867,12 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         var keep=false
         val localBackup=SitePrivateBackupAccess.isBackupExport(file.name)
         if(localBackup && !hasLocalBackupPremium()){file.delete();return}
-        val dialog=AlertDialog.Builder(this).setTitle(t(key)).setMessage(if(localBackup)t(265) else exportName ?: file.name)
+        val dialog=workDialog().setTitle(t(key)).setMessage(if(localBackup)t(265) else exportName ?: file.name)
             .setNegativeButton(t(14),null).setPositiveButton(t(key)) { _,_ ->
-                if(localBackup && !hasLocalBackupPremium())return@setPositiveButton
+                if(workRestricted() || localBackup && !hasLocalBackupPremium())return@setPositiveButton
                 pendingPdf=file.name;pendingExportName=exportName
                 try {
-                    startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                         type=if(zip)"application/zip" else if(encrypted)"application/octet-stream" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                         addCategory(Intent.CATEGORY_OPENABLE)
                         if(localBackup)putExtra(Intent.EXTRA_LOCAL_ONLY,true)
@@ -2835,7 +2881,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             "Tarkastus_Site_backup_$timestamp."+file.extension
                         }else exportName ?: "Tarkastus_" + LocalDate.now() + "." + file.extension
                         putExtra(Intent.EXTRA_TITLE,filename)
-                    },102)
+                    }
+                    startActivityForResult(if(sharedWorkspaceAllowed() && !localBackup)intent else SiteLocalDocuments.restrict(this,intent),102)
                     keep=true
                 } catch(e:Exception) { pendingPdf=null; pendingExportName=null; Toast.makeText(this,t(18),Toast.LENGTH_LONG).show() }
             }.create()
@@ -4567,10 +4614,10 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             paidPremiumRow=row
             refreshPaidPremiumBadge()
             body.addView(row)
-            if(ads.privacyRequired())body.addView(button(t(364)){ads.privacy{render()}})
         }
         privateBackupSettings()
         driveWorkspaceSettings()
+        if(premium.enabled && ads.privacyRequired())body.addView(button(t(364)){ads.privacy{render()}})
     }
     private fun pdfPhotoQualitySettings(panel:LinearLayout) {
         val labels=PdfQualityLabels.get(language)
@@ -4919,8 +4966,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 }else Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()
             })
         }
-        if(ads.privacyRequired())body.addView(button(t(364)){ads.privacy{render()}})
         body.addView(button(t(270)){navigate(SiteNavigation.HOME)})
+        if(ads.privacyRequired())body.addView(button(t(364)){ads.privacy{render()}})
     }
     private fun privateBackupFolder():String? =
         prefs.getString("site_play_private_tree",null)?.takeIf{
@@ -5230,10 +5277,6 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             runOnUiThread{completeSiteRestore(result)}
         }
     }
-    private fun pickDrivePdf() {
-        try{ startActivityForResult(DrivePdfPreview.pickerIntent(),DrivePdfPreview.REQUEST) }
-        catch(e:Exception){Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
-    }
     private var drivePreviewCancelled:java.util.concurrent.atomic.AtomicBoolean?=null
     private fun openDrivePdf(
         allowed: () -> Boolean = {true}, name:String?=null, commonActions:Boolean=false,
@@ -5325,21 +5368,22 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val workspace=prefs.getString("tep_workspace",null)
         val localProjects=projects.toList()
         if(workspace==null || localProjects.isEmpty()){Toast.makeText(this,t(15),Toast.LENGTH_LONG).show();return}
-        fun builder()=if(readOnly)AlertDialog.Builder(this) else workDialog()
-        builder().setTitle(t(258)).setItems(localProjects.map{it.name+" · "+it.street}.toTypedArray()){_,i->
+        if(workRestricted())return
+        workDialog().setTitle(t(258)).setItems(localProjects.map{it.name+" · "+it.street}.toTypedArray()){_,i->
             val project=localProjects[i].id;busy=true;worker.execute{
                 val result=runCatching{dao.workspaceDocuments(project,workspace)}
                 runOnUiThread{
-                    busy=false;if(isDestroyed || isFinishing)return@runOnUiThread
+                    busy=false;if(isDestroyed || isFinishing || workRestricted())return@runOnUiThread
                     result.onSuccess{rows->
                         if(rows.isEmpty()){Toast.makeText(this,t(15),Toast.LENGTH_LONG).show();return@onSuccess}
-                        builder().setTitle(t(258)).setItems(rows.map{documentLabel(it)}.toTypedArray()){_,j->openWorkspacePdf(rows[j],allowSave=!readOnly)}.show()
+                        workDialog().setTitle(t(258)).setItems(rows.map{documentLabel(it)}.toTypedArray()){_,j->openWorkspacePdf(rows[j],allowSave=!readOnly)}.show()
                     }.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
                 }
             }
         }.show()
     }
     private fun openWorkspacePdf(v:WorkspaceDocument,allowSave:Boolean=true) {
+        if(workRestricted())return
         busy=true;worker.execute{
             val result=runCatching {
                 val original=WorkspaceLocalPdf.verified(filesDir,v)
@@ -5347,7 +5391,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 try{original.copyTo(temp,overwrite=false);temp}catch(e:Exception){temp.delete();throw e}
             }
             runOnUiThread{
-                busy=false;if(isDestroyed || isFinishing){result.getOrNull()?.delete();return@runOnUiThread}
+                busy=false;if(isDestroyed || isFinishing || workRestricted()){result.getOrNull()?.delete();return@runOnUiThread}
                 result.onSuccess{previewPdf(it,allowSave=allowSave,exportName=v.title)}.onFailure{Toast.makeText(this,t(18),Toast.LENGTH_LONG).show()}
             }
         }

@@ -29,6 +29,25 @@ class SiteOfflineGateAndroidTest {
         }finally{context.deleteSharedPreferences(name)}
     }
 
+    @Test fun freeFileRoutesUseLocalDocumentsUiAndRejectDriveResults() {
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val photo=SiteLocalDocuments.restrict(context,SitePhotoSources.filesIntent())
+        val pdf=SiteLocalDocuments.restrict(context,SitePdfDestination.deviceIntent("sample.pdf"))
+        for(intent in listOf(photo,pdf)){
+            assertTrue(intent.getBooleanExtra(Intent.EXTRA_LOCAL_ONLY,false))
+            assertTrue(intent.component!!.packageName in setOf("com.android.documentsui","com.google.android.documentsui"))
+        }
+        assertEquals(Intent.ACTION_OPEN_DOCUMENT,photo.action)
+        assertEquals(Intent.ACTION_CREATE_DOCUMENT,pdf.action)
+        assertTrue(SitePdfDestination.isLocalDestination(android.net.Uri.parse(
+            "content://com.android.externalstorage.documents/document/primary%3ADownload%2Fsample.pdf"
+        )))
+        assertFalse(SitePdfDestination.isLocalDestination(android.net.Uri.parse(
+            "content://com.google.android.apps.docs.storage/document/remote"
+        )))
+        assertEquals(setOf("Back","Назад","Takaisin"),setOf("en","ru","fi").map { SiteOfflineLabels.get(it).back }.toSet())
+    }
+
     @Suppress("DEPRECATION")
     @Test fun gateBlocksInputWithoutDiscardingTheActiveWorkForm() {
         val instrumentation=InstrumentationRegistry.getInstrumentation()
@@ -58,6 +77,7 @@ class SiteOfflineGateAndroidTest {
                 val update=method("showOrHideOfflineGate")
                 enabled.setBoolean(account,true)
                 try{
+                    online.setBoolean(net,false)
                     update.invoke(activity) // offline on first sample
                     val startup=gateField.get(activity) as AlertDialog
                     assertTrue(startup.isShowing)
@@ -101,6 +121,31 @@ class SiteOfflineGateAndroidTest {
                     assertFalse(expiredGate.isShowing)
                     assertTrue(draftWindow!!.isShowing)
                     assertEquals("An unfinished project report",input.text.toString())
+                    online.setBoolean(net,false)
+                    update.invoke(activity)
+                    val modal=gateField.get(activity) as AlertDialog
+                    val matches=ArrayList<android.view.View>()
+                    modal.window!!.decorView.findViewsWithText(matches,"Open an existing PDF",android.view.View.FIND_VIEWS_WITH_TEXT)
+                    assertTrue("No ready PDF command in offline Free",matches.isEmpty())
+                    assertEquals("Back",(modal.window!!.decorView.findViewWithTag<android.widget.Button>("site-offline-back")).text)
+                    modal.window!!.decorView.findViewWithTag<android.view.View>("site-offline-back").performClick()
+                    assertFalse(modal.isShowing)
+                    assertFalse(draftWindow!!.isShowing)
+                    val home=activity.window.decorView.findViewWithTag<android.view.ViewGroup>("site-offline-home")
+                    assertNotNull(home)
+                    fun matching(view:android.view.View,predicate:(android.view.View)->Boolean):List<android.view.View> =
+                        (if(predicate(view))listOf(view) else emptyList())+
+                            (if(view is android.view.ViewGroup)(0 until view.childCount).flatMap{matching(view.getChildAt(it),predicate)} else emptyList())
+                    assertTrue(matching(home){it is android.widget.TextView && it.text==copy.title}.isNotEmpty())
+                    val module=SiteNavigation.homeGroups.first().modules.first()
+                    val tile=matching(home){it.contentDescription==Labels.text("en",module.label)}.single()
+                    assertFalse(tile.isEnabled)
+                    assertFalse(tile.performClick())
+                    assertFalse(method("sharedWorkspaceAllowed").invoke(activity) as Boolean)
+                    online.setBoolean(net,true)
+                    update.invoke(activity)
+                    assertNull(activity.window.decorView.findViewWithTag<android.view.View>("site-offline-home"))
+                    assertFalse("Online alone does not grant Drive in Free",method("sharedWorkspaceAllowed").invoke(activity) as Boolean)
                 }finally{enabled.setBoolean(account,false)}
             }
         }finally{
