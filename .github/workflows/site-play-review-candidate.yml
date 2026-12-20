@@ -1,0 +1,166 @@
+name: Build Tarkastus Site review candidate
+on:
+  pull_request:
+    paths:
+      - "app/**"
+      - ".github/workflows/site-play-review-candidate.yml"
+  workflow_dispatch:
+    inputs:
+      sign:
+        description: Create the signed reviewer-enabled upload bundle (approved release branch only)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  verify-bundle:
+    if: github.repository == 'vladvastsenko/tarkastussite'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      SITE_VERSION: '0.1.29'
+      SITE_CODE: '30'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Confirm Site application source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          base=409d9a029d0cacb5f9b8b71d57d069e5680367e8
+          git merge-base --is-ancestor "$base" HEAD
+          # Never consume credentials on PRs or sign from an arbitrary branch.
+          if [[ "${{ github.event_name == 'workflow_dispatch' && inputs.sign }}" == true && "$GITHUB_REF" != "refs/heads/release/site-play-0.1.29" ]]; then
+            echo "::error::Signed review candidates require release/site-play-0.1.29."
+            exit 1
+          fi
+          git diff --exit-code "$base" HEAD -- app tep-core build.gradle.kts settings.gradle.kts gradle.properties \
+            ':(exclude)app/build.gradle.kts' ':(exclude)app/src/main/AndroidManifest.xml' \
+            ':(exclude)app/src/main/java/fi/vladi/tarkastussite/MainActivity.kt' \
+            ':(exclude)app/src/main/java/fi/vladi/tarkastussite/SiteApplication.kt' \
+            ':(exclude)app/src/main/java/fi/vladi/tarkastussite/SiteReviewActivity.kt' \
+            ':(exclude)app/src/main/java/fi/vladi/tarkastussite/SiteReviewLabels.kt' \
+            ':(exclude)app/src/main/java/fi/vladi/tarkastussite/SiteReviewProvider.kt' \
+            ':(exclude)app/src/main/java/fi/vladi/tarkastussite/SiteReviewSession.kt' \
+            ':(exclude)app/src/androidTest/java/fi/vladi/tarkastussite/SiteReviewFlowTest.kt'
+          echo "SITE_SIGN=${{ github.event_name == 'workflow_dispatch' && inputs.sign && github.ref == 'refs/heads/release/site-play-0.1.29' }}" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+          cache-read-only: true
+      - name: Prepare Android SDK and pinned bundletool
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          if [[ ! -f "$sdk/platforms/android-36/android.jar" || ! -d "$sdk/build-tools/35.0.0" ]]; then
+            manager="$(find "$sdk/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
+            test -n "$manager"
+            "$manager" --sdk_root="$sdk" "platforms;android-36" "build-tools;35.0.0"
+          fi
+          tool="$RUNNER_TEMP/bundletool-1.18.2.jar"
+          curl --retry 3 -fsSLo "$tool" https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar
+          printf '378b5434cd1378bef6b2bc527b8c7f0ff2584b273830335bce54d6d0813c8584  %s\n' "$tool" | sha256sum --check
+      - name: Build and verify exact bundle, without QA
+        shell: bash
+        env:
+          SITE_REVIEW_CODE_SHA256: ${{ env.SITE_SIGN == 'true' && secrets.SITE_REVIEW_CODE_SHA256 || '' }}
+          SITE_PLAY_LICENSE_KEY: ${{ env.SITE_SIGN == 'true' && (secrets.SITE_PLAY_LICENSE_KEY || vars.SITE_PLAY_LICENSE_KEY) || '' }}
+          SITE_ADMOB_APP_ID: ${{ env.SITE_SIGN == 'true' && (secrets.SITE_ADMOB_APP_ID || vars.SITE_ADMOB_APP_ID) || '' }}
+          SITE_ADMOB_BANNER_ID: ${{ env.SITE_SIGN == 'true' && (secrets.SITE_ADMOB_BANNER_ID || vars.SITE_ADMOB_BANNER_ID) || '' }}
+          SITE_ADMOB_INTERSTITIAL_ID: ${{ env.SITE_SIGN == 'true' && (secrets.SITE_ADMOB_INTERSTITIAL_ID || vars.SITE_ADMOB_INTERSTITIAL_ID) || '' }}
+          SITE_PLAY_UPLOAD_CERT_SHA256: ${{ env.SITE_SIGN == 'true' && (secrets.SITE_PLAY_UPLOAD_CERT_SHA256 || vars.SITE_PLAY_UPLOAD_CERT_SHA256) || '' }}
+        run: |
+          set -euo pipefail
+          args=(--no-daemon --max-workers=1 -PsiteQaAds=false -PsiteArm64=false "-PsiteVersionName=$SITE_VERSION" "-PsiteVersionCode=$SITE_CODE")
+          if [[ "$SITE_SIGN" == true ]]; then
+            for name in SITE_REVIEW_CODE_SHA256 SITE_PLAY_LICENSE_KEY SITE_ADMOB_APP_ID SITE_ADMOB_BANNER_ID SITE_ADMOB_INTERSTITIAL_ID SITE_PLAY_UPLOAD_CERT_SHA256; do
+              [[ -n "${!name}" ]] || { echo "::error::Missing verified production configuration: $name"; exit 1; }
+            done
+            [[ "$SITE_PLAY_UPLOAD_CERT_SHA256" =~ ^[A-Fa-f0-9]{64}$ ]]
+            [[ "$SITE_REVIEW_CODE_SHA256" =~ ^[0-9a-f]{64}$ ]]
+            args+=(-PsitePremiumCheckout=true -PsiteProductionAds=true "-PsitePlayLicenseKey=$SITE_PLAY_LICENSE_KEY" "-PsiteAdMobAppId=$SITE_ADMOB_APP_ID" "-PsiteBannerId=$SITE_ADMOB_BANNER_ID" "-PsiteInterstitialId=$SITE_ADMOB_INTERSTITIAL_ID")
+          else
+            args+=(-PsitePremiumCheckout=false -PsiteProductionAds=false)
+          fi
+          gradle "${args[@]}" :tep-core:test :app:testDebugUnitTest :app:bundleRelease
+          config=app/build/generated/source/buildConfig/release/fi/vladi/tarkastussite/BuildConfig.java
+          grep -qF 'SITE_DEVELOPER_TEST = false;' "$config"
+          grep -qF 'SITE_TRIAL_UI_TEST = false;' "$config"
+          grep -qF "SITE_CHECKOUT = $SITE_SIGN;" "$config"
+          grep -qF "SITE_ADS_ENABLED = $SITE_SIGN;" "$config"
+          grep -qF "SITE_PRODUCTION_ADS = $SITE_SIGN;" "$config"
+          grep -qF 'SITE_ONLINE_POLICY = true;' "$config"
+          if grep -qF '3940256099942544' "$config"; then echo "::error::Google QA IDs in release"; exit 1; fi
+          if [[ "$SITE_SIGN" == true ]]; then
+            grep -qF "SITE_REVIEW_CODE_SHA256 = \"$SITE_REVIEW_CODE_SHA256\";" "$config"
+            grep -qF "SITE_PLAY_LICENSE_KEY = \"$SITE_PLAY_LICENSE_KEY\";" "$config"
+            grep -qF "SITE_BANNER_ID = \"$SITE_ADMOB_BANNER_ID\";" "$config"
+            grep -qF "SITE_INTERSTITIAL_ID = \"$SITE_ADMOB_INTERSTITIAL_ID\";" "$config"
+          else
+            grep -qF 'SITE_INTERSTITIAL_ID = "";' "$config"
+            grep -qF 'SITE_REVIEW_CODE_SHA256 = "";' "$config"
+          fi
+          bundle=app/build/outputs/bundle/release/app-release.aab
+          tool="$RUNNER_TEMP/bundletool-1.18.2.jar"
+          test -s "$bundle"
+          java -jar "$tool" validate --bundle="$bundle"
+          java -jar "$tool" dump config --bundle="$bundle" | tee "$RUNNER_TEMP/site-bundle-config.json"
+          grep -qF 'PAGE_ALIGNMENT_16K' "$RUNNER_TEMP/site-bundle-config.json"
+          java -jar "$tool" dump manifest --bundle="$bundle" --module=base > "$RUNNER_TEMP/site-manifest.xml"
+          python3 scripts/verify-site-play-bundle.py "$bundle" "$RUNNER_TEMP/site-manifest.xml"
+          python3 - "$RUNNER_TEMP/site-manifest.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          android = "{http://schemas.android.com/apk/res/android}"
+          manifest = ET.parse(sys.argv[1]).getroot()
+          app = manifest.find("application")
+          for tag, name in [("activity",".SiteReviewActivity"),("provider",".SiteReviewProvider")]:
+              component = next(c for c in app.findall(tag) if c.get(android+"name").endswith(name))
+              assert component.get(android+"exported") == "false"
+              if tag == "provider":
+                  assert component.get(android+"grantUriPermissions") == "false"
+          PY
+      - name: Sign and verify against the Play upload certificate
+        if: env.SITE_SIGN == 'true'
+        shell: bash
+        env:
+          SITE_KEYSTORE_B64: ${{ secrets.SITE_KEYSTORE_B64 }}
+          SITE_KEYSTORE_PASSWORD: ${{ secrets.SITE_KEYSTORE_PASSWORD }}
+          SITE_KEY_ALIAS: ${{ secrets.SITE_KEY_ALIAS }}
+          SITE_KEY_PASSWORD: ${{ secrets.SITE_KEY_PASSWORD }}
+          SITE_PLAY_UPLOAD_CERT_SHA256: ${{ secrets.SITE_PLAY_UPLOAD_CERT_SHA256 || vars.SITE_PLAY_UPLOAD_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          for name in SITE_KEYSTORE_B64 SITE_KEYSTORE_PASSWORD SITE_KEY_ALIAS SITE_KEY_PASSWORD SITE_PLAY_UPLOAD_CERT_SHA256; do
+            [[ -n "${!name}" ]] || { echo "::error::Missing authorized upload signing configuration: $name"; exit 1; }
+          done
+          umask 077
+          key="$(mktemp "$RUNNER_TEMP/site-upload-key.XXXXXXXX")"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$SITE_KEYSTORE_B64" | base64 --decode > "$key"
+          actual="$(keytool -exportcert -keystore "$key" -storepass:env SITE_KEYSTORE_PASSWORD -alias "$SITE_KEY_ALIAS" | sha256sum | cut -d' ' -f1)"
+          [[ "$actual" == "${SITE_PLAY_UPLOAD_CERT_SHA256,,}" ]] || { echo '::error::Configured signer does not match the confirmed Play upload certificate'; exit 1; }
+          mkdir -p dist
+          signed="dist/TarkastusSite-$SITE_VERSION-$SITE_CODE-play-upload.aab"
+          jarsigner -keystore "$key" -storepass:env SITE_KEYSTORE_PASSWORD -keypass:env SITE_KEY_PASSWORD \
+            -signedjar "$signed" app/build/outputs/bundle/release/app-release.aab "$SITE_KEY_ALIAS"
+          java scripts/VerifySiteBundleSignature.java "$signed" "$actual"
+          java -jar "$RUNNER_TEMP/bundletool-1.18.2.jar" validate --bundle="$signed"
+          printf '%s\n' "$actual" > dist/upload-certificate-sha256.txt
+          printf '%s\n' "$GITHUB_SHA" > dist/commit.txt
+          (cd dist && sha256sum ./*.aab > SHA256SUMS.txt)
+      - name: Keep candidate artifact in GitHub only
+        if: env.SITE_SIGN == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: TarkastusSite-0.1.29-30-play-review-upload
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
