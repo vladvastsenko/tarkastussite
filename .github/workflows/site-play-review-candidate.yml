@@ -2,7 +2,7 @@
 name: Build Tarkastus Site review candidate
 on:
   push:
-    branches: [release/site-play-0.1.29]
+    branches: [release/site-play-0.1.30]
     paths:
       - '.github/workflows/site-play-review-candidate.yml'
   pull_request:
@@ -23,8 +23,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      SITE_VERSION: '0.1.29'
-      SITE_CODE: '30'
+      SITE_VERSION: '0.1.30'
+      SITE_CODE: '31'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,23 +34,19 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          base=409d9a029d0cacb5f9b8b71d57d069e5680367e8
+          base=ba4f7ba359cb9d83afcfca442ffc79bb3c9b962b
           git merge-base --is-ancestor "$base" HEAD
           # Never consume credentials on PRs or sign from an arbitrary branch.
-          if [[ "${{ github.event_name == 'workflow_dispatch' && inputs.sign }}" == true && "$GITHUB_REF" != "refs/heads/release/site-play-0.1.29" ]]; then
-            echo "::error::Signed review candidates require release/site-play-0.1.29."
+          if [[ "${{ github.event_name == 'workflow_dispatch' && inputs.sign }}" == true && "$GITHUB_REF" != "refs/heads/release/site-play-0.1.30" ]]; then
+            echo "::error::Signed review candidates require release/site-play-0.1.30."
             exit 1
           fi
           git diff --exit-code "$base" HEAD -- app tep-core build.gradle.kts settings.gradle.kts gradle.properties \
-            ':(exclude)app/build.gradle.kts' ':(exclude)app/src/main/AndroidManifest.xml' \
+            ':(exclude)app/src/main/AndroidManifest.xml' \
             ':(exclude)app/src/main/java/fi/vladi/tarkastussite/MainActivity.kt' \
-            ':(exclude)app/src/main/java/fi/vladi/tarkastussite/SiteApplication.kt' \
-            ':(exclude)app/src/main/java/fi/vladi/tarkastussite/SiteReviewActivity.kt' \
-            ':(exclude)app/src/main/java/fi/vladi/tarkastussite/SiteReviewLabels.kt' \
-            ':(exclude)app/src/main/java/fi/vladi/tarkastussite/SiteReviewProvider.kt' \
-            ':(exclude)app/src/main/java/fi/vladi/tarkastussite/SiteReviewSession.kt' \
-            ':(exclude)app/src/androidTest/java/fi/vladi/tarkastussite/SiteReviewFlowTest.kt'
-          echo "SITE_SIGN=${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.sign)) && github.ref == 'refs/heads/release/site-play-0.1.29' }}" >> "$GITHUB_ENV"
+            ':(exclude)app/src/main/java/fi/vladi/tarkastussite/SiteLocalDocuments.kt' \
+            ':(exclude)app/src/androidTest/java/fi/vladi/tarkastussite/SiteOfflineGateAndroidTest.kt'
+          echo "SITE_SIGN=${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.sign)) && github.ref == 'refs/heads/release/site-play-0.1.30' }}" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -165,7 +161,7 @@ jobs:
         if: env.SITE_SIGN == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: TarkastusSite-0.1.29-30-play-review-upload
+          name: TarkastusSite-0.1.30-31-play-review-upload
           path: dist/
           if-no-files-found: error
           retention-days: 7
