@@ -101,7 +101,11 @@ class SiteReviewActivity : Activity() {
             button(words.open,"site-review-activate"){
                 val ok=SiteReviewAccess.accepts(field.text)
                 field.text.clear()
-                if(ok) runAction({SiteReviewSession(applicationContext,language,words.sample)}){workspace=it;notes=words.sample}
+                if(ok) runAction({SiteReviewSession(applicationContext,language,words.sample)}){
+                    workspace=it;notes=words.sample
+                    // Allow reviewer screenshots of sample workflows, never of the code form.
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
                 else {notice=words.invalid;render()}
             }
         } else {
@@ -178,7 +182,6 @@ class SiteReviewActivity : Activity() {
         AlertDialog.Builder(this).setTitle(t(36)).setView(ScrollView(this).apply{addView(preview)})
             .setPositiveButton(android.R.string.ok,null).create().apply{
                 setOnDismissListener{preview.setImageDrawable(null);bitmap.recycle()}
-                window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 show()
             }
     }

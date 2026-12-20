@@ -1,9 +1,6 @@
 package fi.vladi.tarkastussite
 
 import android.content.Context
-import android.net.Uri
-import android.os.ParcelFileDescriptor
-import android.provider.DocumentsContract
 import androidx.room.Room
 import fi.vladi.tarkastussite.data.Client
 import fi.vladi.tarkastussite.data.DiaryEntry
@@ -15,7 +12,16 @@ import java.time.LocalDate
 
 /** Owns only a throwaway database and cache. No real app database, URI grants or preferences. */
 internal class SiteReviewSession(context: Context, private val language: String, sample: String) : Closeable {
-    private val cache = File(context.cacheDir, "review-workspaces").apply { check(isDirectory || mkdirs()) }
+    companion object {
+        private const val CACHE_DIR = "review-workspaces"
+
+        // Application startup occurs before any reviewer Activity can own a live session.
+        fun cleanupInterruptedSessions(cacheDir:File) {
+            runCatching { File(cacheDir,CACHE_DIR).deleteRecursively() }
+        }
+    }
+
+    private val cache = File(context.cacheDir, CACHE_DIR).apply { check(isDirectory || mkdirs()) }
     private val root = kotlin.io.path.createTempDirectory(cache.toPath(), "session-").toFile()
     private val privateTree = SiteReviewProvider.createTree(context, File(root, "private"))
     private val sharedTree = SiteReviewProvider.createTree(context, File(root, "shared"))
@@ -83,7 +89,7 @@ internal class SiteReviewSession(context: Context, private val language: String,
             PrivateDriveBackup.validateSelection(privateDrive)
             val created = PrivateDriveBackup.publish(privateDrive,file,root){open}
             val list = PrivateDriveBackup.list(privateDrive)
-            check(list.first() == created)
+            check(created in list)
             return list.size
         } finally { file.delete() }
     }
