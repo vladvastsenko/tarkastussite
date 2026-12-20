@@ -12,6 +12,15 @@ val siteCheckout = providers.gradleProperty("sitePremiumCheckout").orNull == "tr
 val sitePlayLicenseKey = providers.gradleProperty("sitePlayLicenseKey").orNull.orEmpty()
 val siteQaAds = providers.gradleProperty("siteQaAds").orNull == "true"
 val siteTrialUiTest = providers.gradleProperty("siteTrialUiTest").orNull == "true"
+val siteReviewUiTest = providers.gradleProperty("siteReviewUiTest").orNull == "true"
+val siteReviewCodeSha256 = providers.gradleProperty("siteReviewCodeSha256")
+    .orElse(providers.environmentVariable("SITE_REVIEW_CODE_SHA256")).orNull.orEmpty()
+val siteReviewFixtureHash = "f117d1854c48facbd5bcda5d91baba528248b2baa3a465c6987cec0d519531d0"
+require(siteReviewCodeSha256.isEmpty() || siteReviewCodeSha256.matches(Regex("[0-9a-f]{64}")) &&
+        siteReviewCodeSha256 != siteReviewFixtureHash) { "Invalid production Site review configuration" }
+require(!siteReviewUiTest || !siteCheckout && !siteQaAds && siteReviewCodeSha256.isEmpty()) {
+    "Site review UI test must not include checkout, ads or production review credentials"
+}
 require(!siteTrialUiTest || !siteCheckout && !siteQaAds) { "Trial UI instrumentation must not enable billing or ads" }
 if (siteCheckout) {
     require(runCatching {
@@ -57,6 +66,12 @@ android {
         val isTest = !siteCheckout && (variant == "developer" || variant == "debug" && siteQaAds)
         buildTypes.getByName(variant).apply {
             buildConfigField("boolean", "SITE_CHECKOUT", (variant == "release" && siteCheckout).toString())
+            val reviewConfig = when {
+                variant == "release" && siteCheckout -> siteReviewCodeSha256
+                variant == "debug" && siteReviewUiTest -> siteReviewFixtureHash
+                else -> ""
+            }
+            buildConfigField("String","SITE_REVIEW_CODE_SHA256", "\"$reviewConfig\"")
             buildConfigField("boolean", "SITE_TRIAL_UI_TEST", (variant == "debug" && siteTrialUiTest).toString())
             buildConfigField("boolean", "SITE_ONLINE_POLICY", (variant != "debug" || siteQaAds || siteTrialUiTest).toString())
             buildConfigField("String", "SITE_PLAY_LICENSE_KEY", "\"${if (variant == "release" && siteCheckout) sitePlayLicenseKey else ""}\"")

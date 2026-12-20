@@ -223,6 +223,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val copy=SiteOfflineLabels.get(language)
         val actions=form()
         actions.addView(label(copy.note,16f))
+        if(SiteReviewAccess.enabled())actions.addView(reviewEntry())
         actions.addView(button(copy.retry){internet.check();showOrHideOfflineGate()})
         if(canStartOfflineTrial()){
             val trial=GuestTrialLabels.get(language)
@@ -1632,6 +1633,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         else content.addView(picture,LinearLayout.LayoutParams(-1,0,1f))
         controls.addView(greetingView)
         if(firstWelcome){
+            if(SiteReviewAccess.enabled())controls.addView(reviewEntry(),LinearLayout.LayoutParams(-1,-2))
             controls.addView(welcomeLabel(t(21),14f))
             controls.addView(Button(this).apply {
                 text=Labels.names[language] ?: "English"
@@ -4540,11 +4542,16 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             .setPositiveButton(t(151)){_,_->if(!busy && !isDestroyed && !isFinishing)generate(codes[selected])}
             .show()
     }
+    private fun reviewEntry():Button=button(SiteReviewLabels.get(language).title){
+        if(!locked() && SiteReviewAccess.enabled())startActivity(SiteReviewAccess.intent(this,language))
+    }.apply{tag="site-review-entry"}
+
     private fun settings() {
         if(personalSettingsOpen){personalSettingsEditor();return}
         if(pdfLayoutOpen){pdfLayoutEditor();return}
         if(premiumPageOpen){premiumPage();return}
         body.addView(label(t(3),22f))
+        if(SiteReviewAccess.enabled())body.addView(reviewEntry())
         body.addView(outlineButton(SiteGuideLabels.reminder(language).open,R.drawable.ic_suite_guide,::openSiteGuide))
         personalSettings()
         body.addView(outlineButton(PdfLayoutLabels.get(language,0),R.drawable.ic_suite_pdf){pdfLayoutOpen=true;render()})
