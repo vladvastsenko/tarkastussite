@@ -42,9 +42,11 @@ jobs:
             exit 1
           fi
           git diff --exit-code "$base" HEAD -- app tep-core build.gradle.kts settings.gradle.kts gradle.properties \
+            ':(exclude)app/src/test/java/fi/vladi/tarkastussite/SiteOfflinePolicyTest.kt' \
             ':(exclude)app/src/main/AndroidManifest.xml' \
             ':(exclude)app/src/main/java/fi/vladi/tarkastussite/MainActivity.kt' \
             ':(exclude)app/src/main/java/fi/vladi/tarkastussite/SiteLocalDocuments.kt' \
+            ':(exclude)app/src/main/java/fi/vladi/tarkastussite/SiteOfflineLabels.kt' \
             ':(exclude)app/src/androidTest/java/fi/vladi/tarkastussite/SiteOfflineGateAndroidTest.kt'
           echo "SITE_SIGN=${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.sign)) && github.ref == 'refs/heads/release/site-play-0.1.30' }}" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4

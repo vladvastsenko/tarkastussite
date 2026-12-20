@@ -68,7 +68,7 @@ jobs:
             adb shell am force-stop fi.vladi.tarkastussite
             adb shell am instrument -w -r -e class fi.vladi.tarkastussite.SiteOfflineGateAndroidTest fi.vladi.tarkastussite.test/androidx.test.runner.AndroidJUnitRunner > "$RUNNER_TEMP/site-offline-results.txt"
             cat "$RUNNER_TEMP/site-offline-results.txt"
-            grep -Fx 'OK (2 tests)' "$RUNNER_TEMP/site-offline-results.txt"
+            grep -Fx 'OK (3 tests)' "$RUNNER_TEMP/site-offline-results.txt"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

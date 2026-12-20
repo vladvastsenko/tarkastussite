@@ -229,7 +229,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val copy=SiteOfflineLabels.get(language)
         val actions=form()
         addOfflineActions(actions,copy)
-        actions.addView(button(t(14),::returnToOfflineHome).apply{
+        actions.addView(button(copy.back,::returnToOfflineHome).apply{
             tag="site-offline-back";setOnClickListener{ returnToOfflineHome() }
         })
         val dialog=AlertDialog.Builder(this).setTitle(copy.title).setView(ScrollView(this).apply{addView(actions)})
@@ -904,8 +904,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 panel.addView(label(t(group.label),18f))
                 group.modules.forEach{module->
                     panel.addView(navigationTile(module.id,module.label).apply{
-                        isEnabled=false;isClickable=false;isFocusable=false;alpha=.55f
                         setOnClickListener(null)
+                        isEnabled=false;isClickable=false;isFocusable=false;alpha=.55f
                     })
                 }
             }
