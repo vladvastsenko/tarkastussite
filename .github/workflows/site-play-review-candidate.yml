@@ -1,5 +1,9 @@
 name: Build Tarkastus Site review candidate
 on:
+  push:
+    branches: [release/site-play-0.1.29]
+    paths:
+      - '.github/workflows/site-play-review-candidate.yml'
   pull_request:
     paths:
       - "app/**"
@@ -45,7 +49,7 @@ jobs:
             ':(exclude)app/src/main/java/fi/vladi/tarkastussite/SiteReviewProvider.kt' \
             ':(exclude)app/src/main/java/fi/vladi/tarkastussite/SiteReviewSession.kt' \
             ':(exclude)app/src/androidTest/java/fi/vladi/tarkastussite/SiteReviewFlowTest.kt'
-          echo "SITE_SIGN=${{ github.event_name == 'workflow_dispatch' && inputs.sign && github.ref == 'refs/heads/release/site-play-0.1.29' }}" >> "$GITHUB_ENV"
+          echo "SITE_SIGN=${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.sign)) && github.ref == 'refs/heads/release/site-play-0.1.29' }}" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
