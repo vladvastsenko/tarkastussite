@@ -4542,9 +4542,15 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             .setPositiveButton(t(151)){_,_->if(!busy && !isDestroyed && !isFinishing)generate(codes[selected])}
             .show()
     }
-    private fun reviewEntry():Button=button(SiteReviewLabels.get(language).title){
-        if(!locked() && SiteReviewAccess.enabled())startActivity(SiteReviewAccess.intent(this,language))
-    }.apply{tag="site-review-entry"}
+    private fun reviewEntry():Button=Button(this).apply{
+        text=SiteReviewLabels.get(language).title
+        tag="site-review-entry"
+        SiteSuiteStyle.button(this)
+        // The isolated workspace need not wait for an ordinary startup database refresh.
+        setOnClickListener {
+            if(!locked() && SiteReviewAccess.enabled())startActivity(SiteReviewAccess.intent(this@MainActivity,language))
+        }
+    }
 
     private fun settings() {
         if(personalSettingsOpen){personalSettingsEditor();return}
