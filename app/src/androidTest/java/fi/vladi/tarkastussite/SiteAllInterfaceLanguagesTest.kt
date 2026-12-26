@@ -108,6 +108,64 @@ class SiteAllInterfaceLanguagesTest {
         }
     }
 
+    @Test fun settingsBrandFooterOpensTheExactWebsite() {
+        val prefs = context.getSharedPreferences("site_settings", Context.MODE_PRIVATE)
+        val guide = context.getSharedPreferences(SiteGuidePreference.PREFS, Context.MODE_PRIVATE)
+        val keys = listOf("ui_language", "onboarding_complete", "skip_welcome", SiteBiometric.PREFERENCE)
+        val previous = prefs.all.filterKeys { it in keys }
+        val suppress = guide.all[SiteGuidePreference.DONT_SHOW] as? Boolean
+        check(prefs.edit().putString("ui_language", "en").putBoolean("onboarding_complete", true)
+            .putBoolean("skip_welcome", true).putBoolean(SiteBiometric.PREFERENCE, false).commit())
+        check(guide.edit().putBoolean(SiteGuidePreference.DONT_SHOW, true).commit())
+        var activity: MainActivity? = null
+        // Intercept the exact public URI without launching a remote website or browser.
+        val filter = android.content.IntentFilter(Intent.ACTION_VIEW).apply {
+            addDataScheme("https")
+            addDataAuthority("vladi.fi", null)
+            addDataPath("/", android.os.PatternMatcher.PATTERN_LITERAL)
+        }
+        val monitor = instrumentation.addMonitor(
+            filter, android.app.Instrumentation.ActivityResult(android.app.Activity.RESULT_CANCELED, null), true
+        )
+        try {
+            val current = instrumentation.startActivitySync(
+                Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ) as MainActivity
+            activity = current
+            waitFor("Settings entry point") { inspect(current) { views ->
+                views.firstOrNull { it.contentDescription == "Settings" && it.isClickable }?.performClick() == true
+            } }
+            waitFor("Settings brand footer") { inspect(current) { views ->
+                val footer = views.filterIsInstance<TextView>().singleOrNull { it.tag == "settings-vladi-website" }
+                    ?: return@inspect false
+                assertEquals("VLADI Mobile Tools & Vision · vladi.fi", footer.text.toString())
+                assertTrue(footer.isFocusable)
+                assertTrue(footer.isClickable)
+                footer.requestRectangleOnScreen(Rect(0, 0, footer.width, footer.height), true)
+                footer.getGlobalVisibleRect(Rect())
+            } }
+            assertEquals("Do not open the website before the user taps", 0, monitor.hits)
+            waitFor("Tap Settings brand footer") { inspect(current) { views ->
+                views.singleOrNull { it.tag == "settings-vladi-website" }?.performClick() == true
+            } }
+            assertEquals(1, monitor.hits)
+        } finally {
+            instrumentation.removeMonitor(monitor)
+            instrumentation.runOnMainSync { activity?.finish() }
+            val restore = prefs.edit()
+            for (key in keys) when (val value = previous[key]) {
+                is String -> restore.putString(key, value)
+                is Boolean -> restore.putBoolean(key, value)
+                else -> restore.remove(key)
+            }
+            check(restore.commit())
+            val restoreGuide = guide.edit()
+            if (suppress == null) restoreGuide.remove(SiteGuidePreference.DONT_SHOW)
+            else restoreGuide.putBoolean(SiteGuidePreference.DONT_SHOW, suppress)
+            check(restoreGuide.commit())
+        }
+    }
+
     private fun pickerText(e: Expectation) = "${e.language} · ${e.name}"
 
     private fun verify(activity: MainActivity, e: Expectation) {
