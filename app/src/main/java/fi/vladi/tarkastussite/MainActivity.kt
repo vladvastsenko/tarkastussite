@@ -4629,7 +4629,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 setBackgroundResource(ripple.resourceId)
             }
             setOnClickListener {
-                if(!busy)safeOfflineIntent(Intent(Intent.ACTION_VIEW,Uri.parse("https://vladi.fi/")))
+                safeOfflineIntent(Intent(Intent.ACTION_VIEW,Uri.parse("https://vladi.fi/")))
             }
         },LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(8)})
     }
