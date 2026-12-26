@@ -4618,6 +4618,20 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         privateBackupSettings()
         driveWorkspaceSettings()
         if(premium.enabled && ads.privacyRequired())body.addView(button(t(364)){ads.privacy{render()}})
+        body.addView(label("VLADI Mobile Tools & Vision · vladi.fi",14f).apply {
+            tag="settings-vladi-website"
+            minimumHeight=dp(48)
+            gravity=android.view.Gravity.CENTER_VERTICAL
+            paintFlags=paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG
+            isFocusable=true
+            val ripple=android.util.TypedValue()
+            if(theme.resolveAttribute(android.R.attr.selectableItemBackground,ripple,true)){
+                setBackgroundResource(ripple.resourceId)
+            }
+            setOnClickListener {
+                if(!busy)safeOfflineIntent(Intent(Intent.ACTION_VIEW,Uri.parse("https://vladi.fi/")))
+            }
+        },LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(8)})
     }
     private fun pdfPhotoQualitySettings(panel:LinearLayout) {
         val labels=PdfQualityLabels.get(language)
